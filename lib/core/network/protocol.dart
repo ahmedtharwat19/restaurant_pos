@@ -1,0 +1,58 @@
+import 'dart:convert';
+
+class Msg {
+  static String command(
+    String type,
+    String requestId,
+    String deviceId,
+    String userId,
+    Map<String, dynamic> payload,
+  ) =>
+      jsonEncode({
+        'kind': 'command',
+        'type': type,
+        'requestId': requestId,
+        'deviceId': deviceId,
+        'userId': userId,
+        'payload': payload,
+      });
+
+  static String event(String type, int eventId, Map<String, dynamic> payload) =>
+      jsonEncode({
+        'kind': 'event',
+        'type': type,
+        'eventId': eventId,
+        'serverTime': DateTime.now().toUtc().toIso8601String(),
+        'payload': payload,
+      });
+}
+
+abstract class Cmd {
+  static const createOrder = 'CREATE_ORDER',
+      addItems = 'ADD_ITEMS',
+      voidItem = 'VOID_ITEM',
+      setItemStatus = 'SET_ITEM_STATUS',
+      setTableStatus = 'SET_TABLE_STATUS',
+      applyDiscount = 'APPLY_DISCOUNT',
+      payOrder = 'PAY_ORDER',
+      cancelOrder = 'CANCEL_ORDER',
+      openShift = 'OPEN_SHIFT',
+      closeShift = 'CLOSE_SHIFT',
+      updateMenuItem = 'UPDATE_MENU_ITEM',
+      sync = 'SYNC',
+      devicePairApprove = 'DEVICE_PAIR_APPROVE',
+      deviceRevoke = 'DEVICE_REVOKE';
+}
+
+abstract class Evt {
+  static const orderCreated = 'ORDER_CREATED',
+      orderUpdated = 'ORDER_UPDATED',
+      tableUpdated = 'TABLE_UPDATED',
+      menuUpdated = 'MENU_UPDATED',
+      shiftUpdated = 'SHIFT_UPDATED',
+      paymentCompleted = 'PAYMENT_COMPLETED',
+      refundCreated = 'REFUND_CREATED',
+      printerAlert = 'PRINTER_ALERT',
+      devicePaired = 'DEVICE_PAIRED',
+      deviceRevoked = 'DEVICE_REVOKED';
+}

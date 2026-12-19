@@ -1,0 +1,103 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'tables.dart';
+
+part 'app_database.g.dart';
+
+@DriftDatabase(tables: [
+  Settings,
+  Users,
+  Devices,
+  DiningTables,
+  Categories,
+  MenuItems,
+  Orders,
+  OrderItems,
+  Payments,
+  Refunds,
+  Shifts,
+  CashDrops,
+  Events,
+  ProcessedRequests,
+  PrintQueue,
+  Printers,
+  Expenses,
+])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase() : super(_open());
+  AppDatabase.forTesting(super.e);
+
+  @override
+  int get schemaVersion => 1;
+
+  static LazyDatabase _open() => LazyDatabase(() async {
+        final dir = await getApplicationDocumentsDirectory();
+        return NativeDatabase.createInBackground(
+          File(p.join(dir.path, 'restaurant.sqlite')),
+        );
+      });
+
+  /// Professional backup: never copy file while writing.
+  Future<void> backupTo(String path) async {
+    if (path.trim().isEmpty || !path.endsWith('.sqlite.bak')) {
+      throw ArgumentError('backup path must end .sqlite.bak');
+    }
+    final parent = Directory(p.dirname(path));
+    if (!await parent.exists()) {
+      throw ArgumentError('backup folder does not exist: ${parent.path}');
+    }
+    if (await File(path).exists()) {
+      throw StateError('backup file already exists');
+    }
+    await customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
+    await customStatement('VACUUM INTO ?', [path]);
+  }
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        beforeOpen: (details) async {
+          await customStatement('PRAGMA foreign_keys = ON');
+        },
+        onCreate: (m) async {
+          await m.createAll();
+          await customStatement(
+            'CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_order_no ON orders(order_no)',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at)',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_events_device ON events(device_id,id)',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_orders_created_status ON orders(created_at,status)',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_payments_shift ON payments(shift_id,created_at)',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_refunds_shift ON refunds(shift_id,created_at)',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_order_items_order_status ON order_items(order_id,status)',
+          );
+        },
+      );
+
+  Future<bool> integrityOk() async {
+    final r = await customSelect('PRAGMA integrity_check').getSingle();
+    return r.data.values.first == 'ok';
+  }
+
+  String nextOrderNo(int seqToday) {
+    final d = DateTime.now();
+    final ymd =
+        '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
+    return '$ymd-${seqToday.toString().padLeft(4, '0')}';
+  }
+}
