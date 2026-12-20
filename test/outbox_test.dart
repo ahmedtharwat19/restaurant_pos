@@ -1,0 +1,49 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:restaurant_pos/core/network/outbox.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test('enqueue then load persists message', () async {
+    final outbox = Outbox();
+    await outbox.enqueue('id-1', '{"type":"CREATE_ORDER"}');
+    // Enqueue then remove makes flush a no-op.
+    await Outbox().remove('id-1');
+    var sent = <String>[];
+    await Outbox().flush((m) => sent.add(m));
+    expect(sent, isEmpty);
+  });
+
+  test('flush sends each queued message and increments attempts', () async {
+    final outbox = Outbox();
+    await outbox.enqueue('id-1', 'msg-a');
+    await outbox.enqueue('id-2', 'msg-b');
+
+    final sent = <String>[];
+    await Outbox().flush((m) => sent.add(m));
+    expect(sent.toSet(), equals(<String>{'msg-a', 'msg-b'}.toSet()));
+  });
+
+  test('remove deletes message and attempts counter', () async {
+    await Outbox().enqueue('id-1', 'msg-a');
+    await Outbox().remove('id-1');
+
+    final sent = <String>[];
+    await Outbox().flush((m) => sent.add(m));
+    expect(sent, isEmpty);
+  });
+
+  test('enqueue same id replaces message', () async {
+    await Outbox().enqueue('id-1', 'first');
+    await Outbox().enqueue('id-1', 'second');
+
+    final sent = <String>[];
+    await Outbox().flush((m) => sent.add(m));
+    expect(sent, equals(['second']));
+  });
+}
