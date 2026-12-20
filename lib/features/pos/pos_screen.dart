@@ -57,6 +57,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   int _taxRateBp = 1400;
   int _servicePctBp = 0;
   bool _serviceTaxable = true;
+  Map<String, dynamic>? _shift;
+  bool _shiftLoading = false;
 
   @override
   void initState() {
@@ -99,6 +101,93 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         _servicePctBp = svc;
         _serviceTaxable = svcTaxable;
       });
+    }
+    _loadShift();
+  }
+
+  Future<void> _loadShift() async {
+    final db = ref.read(databaseProvider);
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    setState(() => _shiftLoading = true);
+    final rows = await (db.select(db.shifts)
+          ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull()))
+        .get();
+    if (mounted) {
+      setState(() {
+        _shift = rows.isEmpty ? null : {
+          'id': rows.first.id,
+          'openingCash': rows.first.openingCash,
+          'openedAt': rows.first.openedAt,
+        };
+        _shiftLoading = false;
+      });
+    }
+  }
+
+  Future<void> _closeShift() async {
+    if (_shift == null) return;
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    final amountCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إغلاق الوردية'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('الافتتاحي: ${Money.format(_shift!['openingCash'] as int)} ج.م'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: amountCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'النقدية الفعلية (بالقرش)',
+              helperText: 'مثال: 5000 = 50.00 ج.م',
+            ),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final actual = int.tryParse(amountCtrl.text.trim());
+    if (actual == null || actual < 0) {
+      _showSnack('أدخل مبلغًا صحيحًا');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final res = await _sendCommand(Cmd.closeShift, {
+        'shiftId': _shift!['id'] as String,
+        'actualCash': actual,
+      });
+      if (res == null) return;
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('تم إغلاق الوردية'),
+            content: Text(
+              'المتوقع: ${Money.format(res['expectedCash'] as int)} ج.م\n'
+              'الفعلي: ${Money.format(res['actualCash'] as int)} ج.م\n'
+              'الفرق: ${Money.format(res['difference'] as int)} ج.م',
+            ),
+            actions: [
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+            ],
+          ),
+        );
+      }
+      await _loadShift();
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -484,15 +573,28 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 MaterialPageRoute(builder: (_) => const TablesScreen())),
             icon: const Icon(Icons.table_restaurant_outlined),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: FilledButton.tonalIcon(
+          if (_shiftLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: SizedBox(width: 20, height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else if (_shift != null)
+            FilledButton.tonalIcon(
+              onPressed: _busy ? null : _closeShift,
+              icon: const Icon(Icons.lock_open, size: 18),
+              label: const Text('أغلق الوردية'),
+              style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFFDECEA),
+                  foregroundColor: const Color(0xFFB3261E)),
+            )
+          else
+            OutlinedButton.icon(
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const ShiftScreen())),
               icon: const Icon(Icons.access_time, size: 18),
-              label: const Text('الوردية'),
+              label: const Text('افتح وردية'),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: FilledButton.tonalIcon(
@@ -528,6 +630,38 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       icon: const Icon(Icons.close,
                           size: 18, color: Color(0xFFB3261E)))
                 ]),
+              ),
+            ),
+          if (_shift != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF3E0),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFB26A00)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.access_time, color: Color(0xFFB26A00), size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('الوردية مفتوحة',
+                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                        const SizedBox(height: 2),
+                        Text('الافتتاحي: ${Money.format(_shift!['openingCash'] as int)} ج.م • فتحت في ${_shift!['openedAt']}',
+                            style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                      ],
+                    ),
+                  ),
+                  const Text('أغلق من الزر أعلاه',
+                      style: TextStyle(fontSize: 11, color: Color(0xFFB26A00), fontWeight: FontWeight.w600)),
+                ],
               ),
             ),
           Expanded(

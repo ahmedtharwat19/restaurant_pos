@@ -27,6 +27,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   List<Refund> _refundRows = [];
   List<Expense> _expenseRows = [];
   List<CashDrop> _dropRows = [];
+  // deeper reports
+  List<Map<String, dynamic>> _topItems = [];
+  int _avgTicket = 0;
+  int _totalTax = 0;
+  List<Map<String, dynamic>> _salesByTable = [];
 
   @override
   void initState() {
@@ -65,6 +70,58 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     for (final p in pays) {
       byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount;
     }
+    // --- deeper reports ---
+    // paid orders in range for tax, avg ticket, sales by table, item profit
+    final paidOrders = await (db.select(db.orders)
+          ..where((t) => t.createdAt.isBiggerOrEqualValue(from))
+          ..where((t) => t.status.equals('paid'))
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .get();
+    final totalTax = paidOrders.fold<int>(0, (a, o) => a + o.tax);
+    final avgTicket = paidOrders.isEmpty ? 0 : paidOrders.fold<int>(0, (a, o) => a + o.total) ~/ paidOrders.length;
+    // sales by table
+    final salesByTable = <String, int>{};
+    for (final o in paidOrders) {
+      if (o.tableId != null && o.tableId!.isNotEmpty) {
+        salesByTable[o.tableId!] = (salesByTable[o.tableId!] ?? 0) + o.total;
+      }
+    }
+    // table names
+    final tableRows = await (db.select(db.diningTables)).get();
+    final tableNames = {for (final t in tableRows) t.id: t.name};
+    final salesByTableList = salesByTable.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    // item profitability
+    final paidOrderIdSet = paidOrders.map((o) => o.id).toSet();
+    final orderItems = await (db.select(db.orderItems)
+          ..where((t) => t.orderId.isIn([...paidOrderIdSet]))
+          ..where((t) => t.status.equals('delivered') | t.status.equals('served') | t.status.equals('ready') | t.status.equals('cooking') | t.status.equals('pending')))
+        .get();
+    // menu item costs
+    final menuItemIds = orderItems.map((i) => i.menuItemId).toSet();
+    final menuItems = await (db.select(db.menuItems)
+          ..where((t) => t.id.isIn([...menuItemIds])))
+        .get();
+    final menuCost = {for (final m in menuItems) m.id: m.cost};
+    final itemStats = <String, Map<String, dynamic>>{};
+    for (final it in orderItems) {
+      final cost = menuCost[it.menuItemId] ?? 0;
+      final entry = itemStats.putIfAbsent(it.menuItemId, () => {
+        'menuItemId': it.menuItemId,
+        'name': it.nameSnapshot,
+        'qty': 0,
+        'revenue': 0,
+        'cost': 0,
+        'profit': 0,
+      });
+      entry['qty'] = (entry['qty'] as int) + it.qty;
+      entry['revenue'] = (entry['revenue'] as int) + it.priceSnapshot * it.qty;
+      entry['cost'] = (entry['cost'] as int) + cost * it.qty;
+      entry['profit'] = (entry['revenue'] as int) - (entry['cost'] as int);
+    }
+    final topItems = itemStats.values.toList()
+      ..sort((a, b) => (b['profit'] as int).compareTo(a['profit'] as int));
+    final topItemsLimited = topItems.take(10).toList();
     if (mounted) {
       setState(() {
         _sales = pays.fold(0, (a, p) => a + p.amount);
@@ -78,6 +135,17 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         _refundRows = refs;
         _expenseRows = exps;
         _dropRows = drops;
+        // deeper reports
+        _topItems = topItemsLimited;
+        _avgTicket = avgTicket;
+        _totalTax = totalTax;
+        _salesByTable = salesByTableList.map((e) {
+          return {
+            'tableId': e.key,
+            'tableName': tableNames[e.key] ?? e.key,
+            'amount': e.value,
+          };
+        }).toList();
         _loading = false;
       });
     }
@@ -428,7 +496,99 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                               ),
                           ],
                         ),
-                ),
+                      ),
+                    const SizedBox(height: 16),
+                // ---------- deeper reports ----------
+                Text('تقارير متقدمة',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                LayoutBuilder(builder: (context, c) {
+                  final cross = c.maxWidth > 1000 ? 3 : (c.maxWidth > 600 ? 2 : 1);
+                  return GridView.count(
+                    crossAxisCount: cross,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.6,
+                    children: [
+                      _KpiCard(
+                          title: 'متوسط التذكرة',
+                          value: Money.format(_avgTicket),
+                          sub: '${_orders > 0 ? _orders : 0} طلب',
+                          icon: Icons.attach_money,
+                          color: const Color(0xFF1F4E5F)),
+                      _KpiCard(
+                          title: 'الضريبة المحصلة',
+                          value: Money.format(_totalTax),
+                          sub: 'على المبيعات المدفوعة',
+                          icon: Icons.receipt_outlined,
+                          color: const Color(0xFFB26A00)),
+                      _KpiCard(
+                          title: 'ربح الأصناف (الأعلى)',
+                          value: Money.format(_topItems.isEmpty ? 0 : _topItems.fold(0, (a, e) => a + (e['profit'] as int))),
+                          sub: '${_topItems.length} صنف',
+                          icon: Icons.trending_up,
+                          color: const Color(0xFF2E7D5B)),
+                    ],
+                  );
+                }),
+                const SizedBox(height: 16),
+                if (_topItems.isNotEmpty) ...[
+                  Text('الأكثر ربحية',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (final it in _topItems.take(8))
+                          ListTile(
+                            leading: CircleAvatar(
+                              radius: 14,
+                              backgroundColor: const Color(0xFFEAF2F5),
+                              child: Text('${it['qty']}',
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1F4E5F))),
+                            ),
+                            title: Text('${it['name']}'),
+                            subtitle: Text(
+                                'إيراد ${Money.format(it['revenue'] as int)} • تكلفة ${Money.format(it['cost'] as int)}'),
+                            trailing: Text(
+                                Money.format(it['profit'] as int),
+                                style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF2E7D5B))),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (_salesByTable.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text('مبيعات حسب الطاولة',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (final t in _salesByTable.take(8))
+                          ListTile(
+                            leading: const Icon(Icons.table_restaurant_outlined,
+                                color: Color(0xFF1F4E5F)),
+                            title: Text('${t['tableName']}'),
+                            trailing: Text('${Money.format(t['amount'] as int)} ج.م',
+                                style: const TextStyle(fontWeight: FontWeight.w700)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
                 const BrandFooter(),
               ],
             ),

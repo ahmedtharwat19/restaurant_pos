@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:easy_localization/easy_localization.dart';
 
@@ -11,7 +11,8 @@ class BootstrapAdminScreen extends ConsumerStatefulWidget {
   const BootstrapAdminScreen({super.key});
 
   @override
-  ConsumerState<BootstrapAdminScreen> createState() => _BootstrapAdminScreenState();
+  ConsumerState<BootstrapAdminScreen> createState() =>
+      _BootstrapAdminScreenState();
 }
 
 class _BootstrapAdminScreenState extends ConsumerState<BootstrapAdminScreen> {
