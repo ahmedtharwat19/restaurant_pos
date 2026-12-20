@@ -1165,6 +1165,7 @@ class HostServer {
             ..where((t) => t.id.equals(it['menuItemId'] as String)))
           .getSingle();
       final itemId = (it['id'] as String?) ?? const Uuid().v4();
+      final costSnapshot = Value((it['costSnapshot'] as int?) ?? 0);
       await db.into(db.orderItems).insert(OrderItemsCompanion.insert(
             id: itemId,
             orderId: oid,
@@ -1173,6 +1174,7 @@ class HostServer {
             priceSnapshot: mi.price,
             taxRateSnapshot: mi.taxRate,
             qty: qty,
+            costSnapshot: costSnapshot,
             notes: Value(it['notes'] as String?),
           ));
       inserted.add({'id': itemId, 'menuItemId': mi.id});

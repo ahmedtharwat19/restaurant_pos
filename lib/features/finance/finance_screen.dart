@@ -91,21 +91,15 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final tableNames = {for (final t in tableRows) t.id: t.name};
     final salesByTableList = salesByTable.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    // item profitability
+    // item profitability — uses costSnapshot frozen at sale time
     final paidOrderIdSet = paidOrders.map((o) => o.id).toSet();
     final orderItems = await (db.select(db.orderItems)
           ..where((t) => t.orderId.isIn([...paidOrderIdSet]))
           ..where((t) => t.status.equals('served') | t.status.equals('ready') | t.status.equals('cooking') | t.status.equals('pending')))
         .get();
-    // menu item costs
-    final menuItemIds = orderItems.map((i) => i.menuItemId).toSet();
-    final menuItems = await (db.select(db.menuItems)
-          ..where((t) => t.id.isIn([...menuItemIds])))
-        .get();
-    final menuCost = {for (final m in menuItems) m.id: m.cost};
     final itemStats = <String, Map<String, dynamic>>{};
     for (final it in orderItems) {
-      final cost = menuCost[it.menuItemId] ?? 0;
+      final cost = it.costSnapshot; // تكلفة المكونات وقت البيع (لقطة)
       final entry = itemStats.putIfAbsent(it.menuItemId, () => {
         'menuItemId': it.menuItemId,
         'name': it.nameSnapshot,

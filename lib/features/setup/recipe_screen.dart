@@ -1,0 +1,496 @@
+import 'package:drift/drift.dart' hide Column;
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../bootstrap.dart';
+import '../../core/utils/money.dart';
+import '../../core/widgets/app_brand.dart';
+
+/// إدارة المكونات الخام ووصفات الأصناف (Recipe / BOM).
+/// كل صنف يمكن أن يتكون من عدة مكونات، وتُحسب تكلفة الصنف من مجموع
+/// تكلفة مكونات وصفته.
+class RecipeScreen extends ConsumerStatefulWidget {
+  const RecipeScreen({super.key});
+
+  @override
+  ConsumerState<RecipeScreen> createState() => _RecipeScreenState();
+}
+
+class _RecipeScreenState extends ConsumerState<RecipeScreen> {
+  int _tab = 0; // 0 = المكونات, 1 = الوصفات
+  bool _loading = true;
+  List<Ingredient> _ingredients = [];
+  List<MenuItem> _menuItems = [];
+  List<RecipeItem> _recipeItems = [];
+  String? _selectedMenuItemId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final db = ref.read(databaseProvider);
+    final futures = <Future<List<dynamic>>>[
+      (db.select(db.ingredients)..orderBy([(t) => OrderingTerm.asc(t.name)])).get(),
+      (db.select(db.menuItems)..orderBy([(t) => OrderingTerm.asc(t.name)])).get(),
+      (db.select(db.recipeItems)).get(),
+    ];
+    final results = await Future.wait(futures);
+    if (mounted) {
+      setState(() {
+        _ingredients = results[0].cast<Ingredient>();
+        _menuItems = results[1].cast<MenuItem>();
+        _recipeItems = results[2].cast<RecipeItem>();
+        _loading = false;
+      });
+    }
+  }
+
+  int _ingredientCostForMenuItem(String menuItemId) {
+    return _recipeItems
+        .where((r) => r.menuItemId == menuItemId)
+        .fold<int>(0, (sum, r) {
+          final ing = _ingredients.firstWhere(
+            (i) => i.id == r.ingredientId,
+            orElse: () => Ingredient(
+              id: '',
+              name: 'غير معروف',
+              unit: '',
+              costPerUnit: 0,
+              currentStock: 0,
+              minStock: 0,
+              isActive: true,
+              updatedAt: DateTime.now(),
+            ),
+          );
+          return sum + (ing.costPerUnit * r.qty);
+        });
+  }
+
+  Future<void> _addIngredient() async {
+    final nameCtrl = TextEditingController();
+    final unitCtrl = TextEditingController(text: 'جرام');
+    final costCtrl = TextEditingController();
+    final stockCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('مكون جديد'),
+        content: SizedBox(
+          width: 400,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(labelText: 'اسم المكون'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: unitCtrl,
+              decoration: const InputDecoration(labelText: 'الوحدة (جرام/قطعة/مل)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: costCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'تكلفة الوحدة (بالقرش)',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: stockCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'المخزون الحالي'),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final cost = int.tryParse(costCtrl.text.trim()) ?? 0;
+    final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
+    if (nameCtrl.text.trim().isEmpty) {
+      _snack('أدخل اسم المكون');
+      return;
+    }
+    final db = ref.read(databaseProvider);
+    await db.into(db.ingredients).insert(IngredientsCompanion(
+      id: Value(const Uuid().v4()),
+      name: Value(nameCtrl.text.trim()),
+      unit: Value(unitCtrl.text.trim().isEmpty ? 'جرام' : unitCtrl.text.trim()),
+      costPerUnit: Value(cost),
+      currentStock: Value(stock),
+      minStock: Value(0),
+      isActive: Value(true),
+      updatedAt: Value(DateTime.now()),
+    ));
+    _snack('تم إضافة المكون');
+    await _load();
+  }
+
+  Future<void> _editIngredient(Ingredient ing) async {
+    final nameCtrl = TextEditingController(text: ing.name);
+    final unitCtrl = TextEditingController(text: ing.unit);
+    final costCtrl = TextEditingController(text: '${ing.costPerUnit}');
+    final stockCtrl = TextEditingController(text: '${ing.currentStock}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعديل المكون'),
+        content: SizedBox(
+          width: 400,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'اسم المكون')),
+            const SizedBox(height: 10),
+            TextField(controller: unitCtrl, decoration: const InputDecoration(labelText: 'الوحدة')),
+            const SizedBox(height: 10),
+            TextField(controller: costCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تكلفة الوحدة (بالقرش)')),
+            const SizedBox(height: 10),
+            TextField(controller: stockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المخزون الحالي')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final cost = int.tryParse(costCtrl.text.trim()) ?? 0;
+    final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
+    final db = ref.read(databaseProvider);
+    await (db.update(db.ingredients)..where((t) => t.id.equals(ing.id))).write(
+      IngredientsCompanion(
+        name: Value(nameCtrl.text.trim()),
+        unit: Value(unitCtrl.text.trim().isEmpty ? 'جرام' : unitCtrl.text.trim()),
+        costPerUnit: Value(cost),
+        currentStock: Value(stock),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    _snack('تم تحديث المكون');
+    await _load();
+  }
+
+  Future<void> _addRecipeItem() async {
+    if (_selectedMenuItemId == null) {
+      _snack('اختر صنفاً أولاً');
+      return;
+    }
+    final ingredientCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إضافة مكون لوصفة الصنف'),
+        content: SizedBox(
+          width: 400,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButtonFormField<String>(
+              decoration: const InputDecoration(labelText: 'المكون'),
+              items: _ingredients
+                  .where((i) => i.isActive)
+                  .map((i) => DropdownMenuItem<String>(
+                        value: i.id,
+                        child: Text(i.name),
+                      ))
+                  .toList(),
+              onChanged: (v) => ingredientCtrl.text = v ?? '',
+              initialValue: '',
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: qtyCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'الكمية المطلوبة'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: notesCtrl,
+              decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final ingId = ingredientCtrl.text.trim();
+    final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
+    if (ingId.isEmpty || qty <= 0) {
+      _snack('اختر مكونًا وأدخل كمية صحيحة');
+      return;
+    }
+    final db = ref.read(databaseProvider);
+    await db.into(db.recipeItems).insert(RecipeItemsCompanion(
+      id: Value(const Uuid().v4()),
+      menuItemId: Value(_selectedMenuItemId!),
+      ingredientId: Value(ingId),
+      qty: Value(qty),
+      notes: Value(notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim()),
+    ));
+    _snack('تم إضافة المكون لوصفة الصنف');
+    await _load();
+  }
+
+  Future<void> _deleteRecipeItem(RecipeItem r) async {
+    final db = ref.read(databaseProvider);
+    await (db.delete(db.recipeItems)..where((t) => t.id.equals(r.id))).go();
+    _snack('تم حذف المكون من الوصفة');
+    await _load();
+  }
+
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('التكاليف والوصفات'),
+        actions: [
+          SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('المكونات')),
+              ButtonSegment(value: 1, label: Text('وصفات الأصناف')),
+            ],
+            selected: {_tab},
+            onSelectionChanged: (s) => setState(() => _tab = s.first),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _tab == 0
+              ? _buildIngredientsTab()
+              : _buildRecipesTab(),
+      floatingActionButton: _tab == 0
+          ? FloatingActionButton(
+              onPressed: _addIngredient,
+              child: const Icon(Icons.add),
+            )
+          : null,
+    );
+  }
+
+  Widget _buildIngredientsTab() {
+    return Column(
+      children: [
+        Expanded(
+          child: _ingredients.isEmpty
+              ? const Center(child: Text('لا توجد مكونات. أضف مكونًا أولًا.'))
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: _ingredients.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, i) {
+                    final ing = _ingredients[i];
+                    return ListTile(
+                      leading: CircleAvatar(
+                        child: Text('${ing.currentStock}${ing.unit.isNotEmpty ? ing.unit.substring(0, 1) : ''}'),
+                      ),
+                      title: Text(ing.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                        'تكلفة الوحدة: ${Money.format(ing.costPerUnit)} ج.م • المخزون: ${ing.currentStock} ${ing.unit}',
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.edit, color: Color(0xFF1F4E5F)),
+                            onPressed: () => _editIngredient(ing),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete, color: Color(0xFFB3261E)),
+                            onPressed: () {
+                              final db = ref.read(databaseProvider);
+                              (db.delete(db.ingredients)..where((t) => t.id.equals(ing.id))).go();
+                              _snack('تم حذف المكون');
+                              _load();
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        const BrandFooter(),
+      ],
+    );
+  }
+
+  Widget _buildRecipesTab() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: DropdownButtonFormField<String?>(
+            decoration: const InputDecoration(labelText: 'اختر الصنف لعرض وصفته'),
+            items: [
+              const DropdownMenuItem<String?>(value: null, child: Text('-- اختر صنفاً --')),
+              for (final m in _menuItems)
+                DropdownMenuItem<String?>(value: m.id, child: Text(m.name)),
+            ],
+            initialValue: _selectedMenuItemId,
+            onChanged: (v) => setState(() => _selectedMenuItemId = v),
+          ),
+        ),
+        Expanded(
+          child: _selectedMenuItemId == null
+              ? const Center(child: Text('اختر صنفاً لعرض وإدارة وصفته'))
+              : _buildRecipeDetail(),
+        ),
+        const BrandFooter(),
+      ],
+    );
+  }
+
+  Widget _buildRecipeDetail() {
+    final menuItemId = _selectedMenuItemId!;
+    final menuItem = _menuItems.firstWhere((m) => m.id == menuItemId);
+    final recipeForItem =
+        _recipeItems.where((r) => r.menuItemId == menuItemId).toList();
+    final totalCost = _ingredientCostForMenuItem(menuItemId);
+
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          color: const Color(0xFFF4F6F8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(menuItem.name,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _StatBox('سعر البيع', Money.format(menuItem.price)),
+                  _StatBox('تكلفة المكونات', Money.format(totalCost)),
+                  _StatBox('الربح المتوقع',
+                      Money.format(menuItem.price - totalCost),
+                      color: totalCost <= menuItem.price
+                          ? const Color(0xFF2E7D5B)
+                          : const Color(0xFFB3261E)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: recipeForItem.isEmpty
+              ? const Center(child: Text('لا توجد مكونات في وصفة هذا الصنف بعد.'))
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: recipeForItem.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, i) {
+                    final r = recipeForItem[i];
+                    final ing = _ingredients.firstWhere(
+                      (x) => x.id == r.ingredientId,
+                      orElse: () => Ingredient(
+                        id: '',
+                        name: 'تم حذفه',
+                        unit: '',
+                        costPerUnit: 0,
+                        currentStock: 0,
+                        minStock: 0,
+                        isActive: true,
+                        updatedAt: DateTime.now(),
+                      ),
+                    );
+                    final lineCost = ing.costPerUnit * r.qty;
+                    return ListTile(
+                      leading: CircleAvatar(
+                        child: Text('${r.qty}'),
+                      ),
+                      title: Text(ing.name),
+                      subtitle: Text(
+                        '${r.qty} ${ing.unit} • تكلفة الفرع: ${Money.format(lineCost)}',
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete, color: Color(0xFFB3261E)),
+                        onPressed: () => _deleteRecipeItem(r),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: recipeForItem.isNotEmpty ? null : _addRecipeItem,
+                  icon: const Icon(Icons.add),
+                  label: const Text('إضافة مكون أول'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _addRecipeItem,
+                  icon: const Icon(Icons.add),
+                  label: const Text('إضافة مكون'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatBox extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? color;
+  const _StatBox(this.label, this.value, {this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE6E9EE)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+            const SizedBox(height: 4),
+            Text(value,
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: color ?? const Color(0xFF1F4E5F))),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -113,6 +113,7 @@ class OrderItems extends Table {
   IntColumn get taxRateSnapshot => integer()(); // bp
   IntColumn get qty => integer()();
   TextColumn get notes => text().nullable()();
+  IntColumn get costSnapshot => integer().withDefault(const Constant(0))(); // تكلفة المكونات لهذا العنصر وقت البيع
   TextColumn get status => text().withDefault(const Constant('pending'))();
   DateTimeColumn get sentAt => dateTime().nullable()();
   DateTimeColumn get readyAt => dateTime().nullable()();
@@ -270,4 +271,33 @@ class AppMetaTable extends Table {
 
   @override
   Set<Column> get primaryKey => {key};
+}
+
+// ---------------------------------------------------------------------------
+// Schema v4 - نظام التكاليف والوصفات (Recipe / BOM)
+// ---------------------------------------------------------------------------
+
+class Ingredients extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get unit => text().withDefault(const Constant('جرام'))(); // جرام, قطعة, ملليلتر
+  IntColumn get costPerUnit => integer().withDefault(const Constant(0))(); // بالقرش لكل وحدة
+  IntColumn get currentStock => integer().withDefault(const Constant(0))(); // المخزون الحالي بالوحدة
+  IntColumn get minStock => integer().withDefault(const Constant(0))(); // حد التنبيه
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class RecipeItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get menuItemId => text().references(MenuItems, #id)();
+  TextColumn get ingredientId => text().references(Ingredients, #id)();
+  IntColumn get qty => integer()(); // كمية المكون المطلوبة لصنف واحد
+  TextColumn get notes => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
 }

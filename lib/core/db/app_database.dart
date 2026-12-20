@@ -28,6 +28,8 @@ part 'app_database.g.dart';
   PrintQueue,
   Printers,
   Expenses,
+  Ingredients,
+  RecipeItems,
   LicenseTable,
   ActivatedDeviceTable,
   AppMetaTable,
@@ -37,7 +39,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   static LazyDatabase _open() => LazyDatabase(() async {
         final dir = await _getDatabaseDirectory();
@@ -134,6 +136,42 @@ class AppDatabase extends _$AppDatabase {
                 value TEXT NOT NULL,
                 PRIMARY KEY (key)
               );
+            ''');
+          }
+          if (from < 4) {
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS ingredients (
+                id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                unit TEXT NOT NULL DEFAULT 'جرام',
+                cost_per_unit INTEGER NOT NULL DEFAULT 0,
+                current_stock INTEGER NOT NULL DEFAULT 0,
+                min_stock INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (id)
+              );
+            ''');
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS recipe_items (
+                id TEXT NOT NULL,
+                menu_item_id TEXT NOT NULL,
+                ingredient_id TEXT NOT NULL,
+                qty INTEGER NOT NULL,
+                notes TEXT,
+                PRIMARY KEY (id),
+                FOREIGN KEY (menu_item_id) REFERENCES menu_items(id),
+                FOREIGN KEY (ingredient_id) REFERENCES ingredients(id)
+              );
+            ''');
+            await customStatement('''
+              CREATE INDEX IF NOT EXISTS idx_recipe_items_menu ON recipe_items(menu_item_id);
+            ''');
+            await customStatement('''
+              CREATE INDEX IF NOT EXISTS idx_recipe_items_ingredient ON recipe_items(ingredient_id);
+            ''');
+            await customStatement('''
+              ALTER TABLE order_items ADD COLUMN cost_snapshot INTEGER NOT NULL DEFAULT 0;
             ''');
           }
         },

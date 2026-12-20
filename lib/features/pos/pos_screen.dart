@@ -26,18 +26,21 @@ class _CartLine {
     required this.name,
     required this.price,
     required this.taxRateBp,
+    required this.costSnapshot,
   });
 
   final String menuItemId;
   final String name;
   final int price; // piasters
   final int taxRateBp;
+  final int costSnapshot; // تكلفة المكونات لهذا العنصر وقت الإضافة (بالقرش)
   int qty = 1;
   String? notes;
   int sentQty = 0; // qty already sent to host for current order
 
   int get unsentQty => qty - sentQty;
   int get lineTotal => price * qty;
+  int get lineCost => costSnapshot * qty;
 }
 
 class _PosScreenState extends ConsumerState<PosScreen> {
@@ -208,6 +211,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   int get _total => _gross;
   bool get _hasUnsentItems => _cart.any((l) => l.unsentQty > 0);
 
+  Future<int> _ingredientCostForMenuItem(String menuItemId) async {
+    final db = ref.read(databaseProvider);
+    final recipes = await (db.select(db.recipeItems)
+          ..where((t) => t.menuItemId.equals(menuItemId)))
+        .get();
+    if (recipes.isEmpty) return 0;
+    final ingredientIds = recipes.map((r) => r.ingredientId).toSet();
+    final ingredients = await (db.select(db.ingredients)
+          ..where((t) => t.id.isIn([...ingredientIds])))
+        .get();
+    final costById = {for (final ing in ingredients) ing.id: ing.costPerUnit};
+    return recipes.fold<int>(0, (sum, r) {
+      final unitCost = costById[r.ingredientId] ?? 0;
+      return sum + int.parse((unitCost * r.qty).toString());
+    });
+  }
+
   void _addItem(MenuItem item) {
     setState(() {
       _error = null;
@@ -216,12 +236,24 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       if (existing.isNotEmpty) {
         existing.first.qty++;
       } else {
-        _cart.add(_CartLine(
-          menuItemId: item.id,
-          name: item.name,
-          price: item.price,
-          taxRateBp: item.taxRate,
-        ));
+        // التكلفة تُحسب وتُثبت عند الإضافة الأولى فقط (snapshot)
+        _ingredientCostForMenuItem(item.id).then((cost) {
+          if (!mounted) return;
+          setState(() {
+            final already = _cart.where((l) => l.menuItemId == item.id);
+            if (already.isNotEmpty) {
+              already.first.qty++;
+            } else {
+              _cart.add(_CartLine(
+                menuItemId: item.id,
+                name: item.name,
+                price: item.price,
+                taxRateBp: item.taxRate,
+                costSnapshot: cost,
+              ));
+            }
+          });
+        });
       }
     });
   }
@@ -340,6 +372,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   'menuItemId': l.menuItemId,
                   'qty': l.qty,
                   'notes': l.notes,
+                  'costSnapshot': l.costSnapshot,
                 })
             .toList();
         final res = await _sendCommand(Cmd.createOrder, {
@@ -364,6 +397,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               'menuItemId': l.menuItemId,
               'qty': l.unsentQty,
               'notes': l.notes,
+              'costSnapshot': l.costSnapshot,
             });
           }
         }
