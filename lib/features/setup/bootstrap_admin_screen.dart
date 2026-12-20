@@ -1,74 +1,147 @@
-import 'package:easy_localization/easy_localization.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:uuid/uuid.dart';
-import '../../bootstrap.dart';
-import '../manager/manager_screen.dart';
+import 'package:easy_localization/easy_localization.dart';
 
+import '../../core/auth/auth_service.dart';
+import '../../core/widgets/app_brand.dart';
+
+/// First-run screen: create the first Manager account.
+/// No default user / PIN ever. Called only when hasAnyAdmin() == false.
 class BootstrapAdminScreen extends ConsumerStatefulWidget {
   const BootstrapAdminScreen({super.key});
+
   @override
-  ConsumerState<BootstrapAdminScreen> createState() => _State();
+  ConsumerState<BootstrapAdminScreen> createState() => _BootstrapAdminScreenState();
 }
 
-class _State extends ConsumerState<BootstrapAdminScreen> {
-  final _restaurant = TextEditingController(), _name = TextEditingController(), _pin = TextEditingController();
+class _BootstrapAdminScreenState extends ConsumerState<BootstrapAdminScreen> {
+  final _restaurantController = TextEditingController();
+  final _adminIdController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _pinController = TextEditingController();
+  bool _loading = false;
   String? _error;
-  @override
-  void dispose() { _restaurant.dispose(); _name.dispose(); _pin.dispose(); super.dispose(); }
 
-  Future<void> _submit() async {
-    if (_restaurant.text.trim().isEmpty || _name.text.trim().isEmpty || _pin.text.length < 4) {
-      setState(() => _error = 'bootstrap.error'.tr());
-      return;
-    }
-    final adminId = const Uuid().v4();
+  @override
+  void dispose() {
+    _restaurantController.dispose();
+    _adminIdController.dispose();
+    _nameController.dispose();
+    _pinController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    final auth = ref.read(authServiceProvider);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      await ref.read(authServiceProvider)
-          .bootstrap(_restaurant.text.trim(), adminId, _name.text.trim(), _pin.text);
-    } catch (e) {
-      setState(() => _error = '$e');
-      return;
-    }
-    ref.read(currentUserIdProvider.notifier).state = adminId;
-    ref.read(needsSetupProvider.notifier).state = false;
-    if (mounted) {
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => AlertDialog(
-          title: Text('bootstrap.created_title'.tr()),
-          content: SelectableText(
-              '${'bootstrap.created_username'.tr()}: ${_name.text.trim()}\n'
-              '${'bootstrap.created_id'.tr()}: $adminId'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context),
-                child: Text('bootstrap.ok'.tr())),
-          ],
-        ),
+      await auth.bootstrap(
+        _restaurantController.text.trim(),
+        _adminIdController.text.trim(),
+        _nameController.text.trim(),
+        _pinController.text.trim(),
       );
-    }
-    await (await SharedPreferences.getInstance()).setString('device_role', 'manager');
-    if (mounted) {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ManagerScreen()));
+      if (mounted) {
+        ref.invalidate(bootstrapStatusProvider);
+      }
+    } catch (e) {
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('bootstrap.title'.tr())),
-        body: ListView(padding: const EdgeInsets.all(24), children: [
-          Text('bootstrap.hint'.tr()),
-          TextField(controller: _restaurant,
-              decoration: InputDecoration(labelText: 'bootstrap.restaurant_name'.tr())),
-          TextField(controller: _name,
-              decoration: InputDecoration(labelText: 'bootstrap.manager_name'.tr())),
-          TextField(controller: _pin, obscureText: true, keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: 'bootstrap.pin'.tr())),
-          if (_error != null) Text(_error!, style: const TextStyle(color: Colors.red)),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: _submit, child: Text('bootstrap.create'.tr())),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 24),
+                  const Center(child: AppLogo(size: 72, showWordmark: true)),
+                  const SizedBox(height: 24),
+                  Text(
+                    'bootstrap.title'.tr(),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'bootstrap.hint'.tr(),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.grey.shade700),
+                  ),
+                  const SizedBox(height: 28),
+                  TextField(
+                    controller: _restaurantController,
+                    decoration: InputDecoration(
+                      labelText: 'bootstrap.restaurant_name'.tr(),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _adminIdController,
+                    decoration: InputDecoration(
+                      labelText: 'Manager ID',
+                      hintText: 'e.g. M001',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _nameController,
+                    decoration: InputDecoration(
+                      labelText: 'bootstrap.manager_name'.tr(),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _pinController,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: 'bootstrap.pin'.tr(),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_error!, style: const TextStyle(color: Colors.red)),
+                  ],
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: _loading ? null : _create,
+                      child: _loading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text('bootstrap.create'.tr()),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

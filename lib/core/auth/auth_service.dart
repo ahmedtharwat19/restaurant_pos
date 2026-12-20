@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/app_database.dart';
 
@@ -182,4 +183,12 @@ class AuthService {
     return u;
   }
 }
+
+final bootstrapStatusProvider = FutureProvider<bool>((ref) async {
+  final auth = ref.watch(authServiceProvider);
+  return auth.hasAnyAdmin();
+});
+
+final authServiceProvider = Provider<AuthService>((ref) =>
+    AuthService(ref.watch(databaseProvider)));
 

@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
-import '../../core/db/app_database.dart';
 import '../../core/widgets/app_brand.dart';
 
 class StaffScreen extends ConsumerStatefulWidget {
@@ -41,7 +40,8 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                   TextFormField(
                     controller: nameCtrl,
                     decoration: const InputDecoration(labelText: 'الاسم'),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'الاسم مطلوب' : null,
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? 'الاسم مطلوب' : null,
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
@@ -52,7 +52,8 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                       DropdownMenuItem(value: 'cashier', child: Text('كاشير')),
                       DropdownMenuItem(value: 'waiter', child: Text('ويتر')),
                       DropdownMenuItem(value: 'kds', child: Text('مطبخ/KDS')),
-                      DropdownMenuItem(value: 'accountant', child: Text('محاسب')),
+                      DropdownMenuItem(
+                          value: 'accountant', child: Text('محاسب')),
                     ],
                     onChanged: (v) => setLocal(() => role = v ?? role),
                   ),
@@ -62,12 +63,18 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                     keyboardType: TextInputType.number,
                     obscureText: true,
                     decoration: InputDecoration(
-                      labelText: existing == null ? 'رمز PIN' : 'رمز PIN جديد (اختياري)',
+                      labelText: existing == null
+                          ? 'رمز PIN'
+                          : 'رمز PIN جديد (اختياري)',
                     ),
                     validator: (v) {
                       if (existing == null) {
-                        if (v == null || v.trim().length < 4) return 'PIN 4 أرقام على الأقل';
-                      } else if (v != null && v.isNotEmpty && v.trim().length < 4) {
+                        if (v == null || v.trim().length < 4) {
+                          return 'PIN 4 أرقام على الأقل';
+                        }
+                      } else if (v != null &&
+                          v.isNotEmpty &&
+                          v.trim().length < 4) {
                         return 'PIN 4 أرقام على الأقل';
                       }
                       return null;
@@ -98,7 +105,9 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('إلغاء')),
             FilledButton(
               onPressed: () {
                 if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
@@ -138,7 +147,11 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           canDiscount: Value(canDiscount),
           canVoid: Value(canVoid),
           isActive: Value(isActive),
-          pinHash: pin.isEmpty ? const Value.absent() : Value(auth.hashPin(existing.pinSalt.isEmpty ? existing.id : existing.pinSalt, pin)),
+          pinHash: pin.isEmpty
+              ? const Value.absent()
+              : Value(auth.hashPin(
+                  existing.pinSalt.isEmpty ? existing.id : existing.pinSalt,
+                  pin)),
           updatedAt: Value(now),
           failedAttempts: pin.isEmpty ? const Value.absent() : const Value(0),
           lockedUntil: pin.isEmpty ? const Value.absent() : const Value(null),
@@ -146,7 +159,8 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
       );
     }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الحفظ')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('تم الحفظ')));
       setState(() {});
     }
   }
@@ -192,11 +206,18 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           ),
           Expanded(
             child: StreamBuilder<List<User>>(
-              stream: (db.select(db.users)..orderBy([(t) => OrderingTerm.asc(t.name)])).watch(),
+              stream: (db.select(db.users)
+                    ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+                  .watch(),
               builder: (context, snap) {
                 var users = snap.data ?? const <User>[];
                 if (_q.isNotEmpty) {
-                  users = users.where((u) => u.name.toLowerCase().contains(_q) || _roleAr(u.role).contains(_q) || u.role.toLowerCase().contains(_q)).toList();
+                  users = users
+                      .where((u) =>
+                          u.name.toLowerCase().contains(_q) ||
+                          _roleAr(u.role).contains(_q) ||
+                          u.role.toLowerCase().contains(_q))
+                      .toList();
                 }
                 if (users.isEmpty) {
                   return const Center(child: Text('لا يوجد موظفون'));
@@ -210,11 +231,19 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                     return Card(
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: AppBrand.primary.withValues(alpha: 0.1),
-                          child: Icon(u.role == 'manager' ? Icons.admin_panel_settings : Icons.person_outline, color: AppBrand.primary),
+                          backgroundColor:
+                              AppBrand.primary.withValues(alpha: 0.1),
+                          child: Icon(
+                              u.role == 'manager'
+                                  ? Icons.admin_panel_settings
+                                  : Icons.person_outline,
+                              color: AppBrand.primary),
                         ),
-                        title: Text(u.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text('${_roleAr(u.role)} • ${u.isActive ? 'نشط' : 'موقوف'}${u.canDiscount ? ' • خصم' : ''}${u.canVoid ? ' • إلغاء' : ''}'),
+                        title: Text(u.name,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: Text(
+                            '${_roleAr(u.role)} • ${u.isActive ? 'نشط' : 'موقوف'}${u.canDiscount ? ' • خصم' : ''}${u.canVoid ? ' • إلغاء' : ''}'),
                         trailing: IconButton(
                           icon: const Icon(Icons.edit_outlined),
                           onPressed: () => _upsertUser(existing: u),

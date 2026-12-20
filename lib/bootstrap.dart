@@ -4,8 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
-import 'core/auth/auth_service.dart';
+export 'core/auth/auth_service.dart';
 import 'core/db/app_database.dart';
+export 'core/db/app_database.dart';
 import 'core/network/host_server.dart';
 import 'core/network/outbox.dart';
 import 'core/network/ws_client.dart';
@@ -13,10 +14,7 @@ import 'core/session.dart';
 
 export 'core/session.dart';
 
-final databaseProvider =
-    Provider<AppDatabase>((ref) => throw UnimplementedError());
 final hostServerProvider = Provider<HostServer?>((ref) => null);
-final needsSetupProvider = StateProvider<bool>((ref) => false);
 
 class LocalClient {
   LocalClient(this.server);
@@ -54,12 +52,8 @@ class LocalClient {
   }
 }
 
-final authServiceProvider =
-    Provider<AuthService>((ref) => AuthService(ref.watch(databaseProvider)));
-
 Future<Widget> buildApp({required bool isHost}) async {
   final db = AppDatabase();
-  final needsSetup = !await AuthService(db).hasAnyAdmin();
   HostServer? server;
   WsClient? client;
   if (isHost) {
@@ -72,7 +66,6 @@ Future<Widget> buildApp({required bool isHost}) async {
     overrides: [
       databaseProvider.overrideWithValue(db),
       hostServerProvider.overrideWithValue(server),
-      needsSetupProvider.overrideWith((ref) => needsSetup),
       wsClientProvider
           .overrideWithValue(server != null ? LocalClient(server) : client),
     ],

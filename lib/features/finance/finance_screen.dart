@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
-import '../../core/db/app_database.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_brand.dart';
 
@@ -85,7 +84,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   }
 
   Future<String?> _currentShiftId(AppDatabase db) async {
-    final rows = await (db.select(db.shifts)..where((t) => t.closedAt.isNull())).get();
+    final rows =
+        await (db.select(db.shifts)..where((t) => t.closedAt.isNull())).get();
     return rows.isEmpty ? null : rows.first.id;
   }
 
@@ -109,17 +109,33 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: catCtrl, decoration: const InputDecoration(labelText: 'البند', prefixIcon: Icon(Icons.category_outlined))),
+              TextField(
+                  controller: catCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'البند',
+                      prefixIcon: Icon(Icons.category_outlined))),
               const SizedBox(height: 10),
-              TextField(controller: amountCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المبلغ (بالقرش)', helperText: 'مثال: 5000 = 50.00 ج.م')),
+              TextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                      labelText: 'المبلغ (بالقرش)',
+                      helperText: 'مثال: 5000 = 50.00 ج.م')),
               const SizedBox(height: 10),
-              TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),
+              TextField(
+                  controller: descCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'ملاحظة (اختياري)')),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ')),
         ],
       ),
     );
@@ -132,7 +148,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     await db.into(db.expenses).insert(ExpensesCompanion.insert(
           id: const Uuid().v4(),
           shiftId: shiftId,
-          category: catCtrl.text.trim().isEmpty ? 'مصروف عام' : catCtrl.text.trim(),
+          category:
+              catCtrl.text.trim().isEmpty ? 'مصروف عام' : catCtrl.text.trim(),
           amount: amount,
           description: descCtrl.text.trim(),
           recordedBy: ref.read(currentUserIdProvider) ?? 'unknown',
@@ -162,17 +179,29 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: typeCtrl, decoration: const InputDecoration(labelText: 'النوع')),
+              TextField(
+                  controller: typeCtrl,
+                  decoration: const InputDecoration(labelText: 'النوع')),
               const SizedBox(height: 10),
-              TextField(controller: amountCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المبلغ (بالقرش)')),
+              TextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration:
+                      const InputDecoration(labelText: 'المبلغ (بالقرش)')),
               const SizedBox(height: 10),
-              TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'السبب')),
+              TextField(
+                  controller: reasonCtrl,
+                  decoration: const InputDecoration(labelText: 'السبب')),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ')),
         ],
       ),
     );
@@ -233,7 +262,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 LayoutBuilder(builder: (context, c) {
-                  final cross = c.maxWidth > 1000 ? 4 : (c.maxWidth > 600 ? 2 : 1);
+                  final cross =
+                      c.maxWidth > 1000 ? 4 : (c.maxWidth > 600 ? 2 : 1);
                   return GridView.count(
                     crossAxisCount: cross,
                     shrinkWrap: true,
@@ -242,40 +272,78 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     crossAxisSpacing: 10,
                     childAspectRatio: 1.7,
                     children: [
-                      _KpiCard(title: 'المبيعات', value: Money.format(_sales), sub: '$_orders طلب', icon: Icons.point_of_sale, color: const Color(0xFF1F4E5F)),
-                      _KpiCard(title: 'مرتجعات', value: Money.format(_refunds), sub: '${_refundRows.length} عملية', icon: Icons.undo_outlined, color: const Color(0xFFB3261E)),
-                      _KpiCard(title: 'مصروفات', value: Money.format(_expenses), sub: '${_expenseRows.length} عملية', icon: Icons.receipt_long_outlined, color: const Color(0xFFB26A00)),
-                      _KpiCard(title: 'الصافي', value: Money.format(net), sub: 'بعد المرتجعات والمصروفات', icon: Icons.account_balance_wallet_outlined, color: const Color(0xFF2E7D5B)),
+                      _KpiCard(
+                          title: 'المبيعات',
+                          value: Money.format(_sales),
+                          sub: '$_orders طلب',
+                          icon: Icons.point_of_sale,
+                          color: const Color(0xFF1F4E5F)),
+                      _KpiCard(
+                          title: 'مرتجعات',
+                          value: Money.format(_refunds),
+                          sub: '${_refundRows.length} عملية',
+                          icon: Icons.undo_outlined,
+                          color: const Color(0xFFB3261E)),
+                      _KpiCard(
+                          title: 'مصروفات',
+                          value: Money.format(_expenses),
+                          sub: '${_expenseRows.length} عملية',
+                          icon: Icons.receipt_long_outlined,
+                          color: const Color(0xFFB26A00)),
+                      _KpiCard(
+                          title: 'الصافي',
+                          value: Money.format(net),
+                          sub: 'بعد المرتجعات والمصروفات',
+                          icon: Icons.account_balance_wallet_outlined,
+                          color: const Color(0xFF2E7D5B)),
                     ],
                   );
                 }),
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Expanded(child: FilledButton.tonalIcon(onPressed: _addExpense, icon: const Icon(Icons.add), label: const Text('مصروف'))),
+                    Expanded(
+                        child: FilledButton.tonalIcon(
+                            onPressed: _addExpense,
+                            icon: const Icon(Icons.add),
+                            label: const Text('مصروف'))),
                     const SizedBox(width: 10),
-                    Expanded(child: FilledButton.tonalIcon(onPressed: _addCashDrop, icon: const Icon(Icons.money_off_csred_outlined), label: const Text('حركة نقد'))),
+                    Expanded(
+                        child: FilledButton.tonalIcon(
+                            onPressed: _addCashDrop,
+                            icon: const Icon(Icons.money_off_csred_outlined),
+                            label: const Text('حركة نقد'))),
                   ],
                 ),
                 const SizedBox(height: 16),
-                Text('المبيعات حسب طريقة الدفع', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text('المبيعات حسب طريقة الدفع',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 Card(
                   child: _byMethod.isEmpty
-                      ? const Padding(padding: EdgeInsets.all(20), child: Text('لا توجد بيانات للفترة المحددة'))
+                      ? const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text('لا توجد بيانات للفترة المحددة'))
                       : Padding(
                           padding: const EdgeInsets.all(12),
                           child: Column(
                             children: [
                               for (final e in _byMethod.entries)
                                 Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 6),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 6),
                                   child: Row(
                                     children: [
-                                      Icon(_methodIcon(e.key), size: 18, color: AppBrand.primary),
+                                      Icon(_methodIcon(e.key),
+                                          size: 18, color: AppBrand.primary),
                                       const SizedBox(width: 8),
                                       Expanded(child: Text(_methodAr(e.key))),
-                                      Text('${Money.format(e.value)} ج.م', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                      Text('${Money.format(e.value)} ج.م',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w700)),
                                     ],
                                   ),
                                 ),
@@ -284,52 +352,79 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                         ),
                 ),
                 const SizedBox(height: 16),
-                Text('آخر المرتجعات', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text('آخر المرتجعات',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 Card(
                   child: _refundRows.isEmpty
-                      ? const Padding(padding: EdgeInsets.all(20), child: Text('لا توجد مرتجعات'))
+                      ? const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text('لا توجد مرتجعات'))
                       : Column(
                           children: [
                             for (final r in _refundRows.take(10))
                               ListTile(
-                                leading: const Icon(Icons.undo_outlined, color: Color(0xFFB3261E)),
-                                title: Text('${Money.format(r.amount)} ج.م • ${_methodAr(r.method)}'),
-                                subtitle: Text('${r.reason} • ${_fmt(r.createdAt)}'),
+                                leading: const Icon(Icons.undo_outlined,
+                                    color: Color(0xFFB3261E)),
+                                title: Text(
+                                    '${Money.format(r.amount)} ج.م • ${_methodAr(r.method)}'),
+                                subtitle:
+                                    Text('${r.reason} • ${_fmt(r.createdAt)}'),
                               ),
                           ],
                         ),
                 ),
                 const SizedBox(height: 16),
-                Text('آخر المصروفات', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text('آخر المصروفات',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 Card(
                   child: _expenseRows.isEmpty
-                      ? const Padding(padding: EdgeInsets.all(20), child: Text('لا توجد مصروفات'))
+                      ? const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text('لا توجد مصروفات'))
                       : Column(
                           children: [
                             for (final e in _expenseRows.take(10))
                               ListTile(
-                                leading: const Icon(Icons.receipt_long_outlined, color: Color(0xFFB26A00)),
-                                title: Text('${Money.format(e.amount)} ج.م • ${e.category}'),
-                                subtitle: Text('${e.description} • ${_fmt(e.createdAt)}'),
+                                leading: const Icon(Icons.receipt_long_outlined,
+                                    color: Color(0xFFB26A00)),
+                                title: Text(
+                                    '${Money.format(e.amount)} ج.م • ${e.category}'),
+                                subtitle: Text(
+                                    '${e.description} • ${_fmt(e.createdAt)}'),
                               ),
                           ],
                         ),
                 ),
                 const SizedBox(height: 16),
-                Text('حركات النقد (${Money.format(_drops)} ج.م)', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text('حركات النقد (${Money.format(_drops)} ج.م)',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 Card(
                   child: _dropRows.isEmpty
-                      ? const Padding(padding: EdgeInsets.all(20), child: Text('لا توجد حركات نقدية'))
+                      ? const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text('لا توجد حركات نقدية'))
                       : Column(
                           children: [
                             for (final d in _dropRows.take(10))
                               ListTile(
-                                leading: const Icon(Icons.money_off_csred_outlined),
-                                title: Text('${Money.format(d.amount)} ج.م • ${d.type}'),
-                                subtitle: Text('${d.reason} • ${_fmt(d.createdAt)}'),
+                                leading:
+                                    const Icon(Icons.money_off_csred_outlined),
+                                title: Text(
+                                    '${Money.format(d.amount)} ج.م • ${d.type}'),
+                                subtitle:
+                                    Text('${d.reason} • ${_fmt(d.createdAt)}'),
                               ),
                           ],
                         ),
@@ -359,7 +454,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 }
 
 class _KpiCard extends StatelessWidget {
-  const _KpiCard({required this.title, required this.value, required this.sub, required this.icon, required this.color});
+  const _KpiCard(
+      {required this.title,
+      required this.value,
+      required this.sub,
+      required this.icon,
+      required this.color});
   final String title;
   final String value;
   final String sub;
@@ -375,7 +475,9 @@ class _KpiCard extends StatelessWidget {
             Container(
               width: 44,
               height: 44,
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12)),
               child: Icon(icon, color: color),
             ),
             const SizedBox(width: 12),
@@ -383,11 +485,21 @@ class _KpiCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                  Text(title,
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade700)),
                   const SizedBox(height: 2),
-                  Text('$value ج.م', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF1A2B3C))),
+                  Text('$value ج.م',
+                      style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1A2B3C))),
                   const SizedBox(height: 2),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                  Text(sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                 ],
               ),
             ),

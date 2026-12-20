@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
-import '../../core/db/app_database.dart';
 import '../../core/network/protocol.dart';
 import '../../core/widgets/app_brand.dart';
 import 'pos_screen.dart';
@@ -63,7 +62,8 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
           Padding(
             padding: const EdgeInsets.all(8),
             child: FilledButton.icon(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen())),
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const PosScreen())),
               icon: const Icon(Icons.point_of_sale),
               label: const Text('نقطة البيع'),
             ),
@@ -82,7 +82,8 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       hintText: 'بحث باسم الطاولة...',
                       prefixIcon: Icon(Icons.search),
                     ),
-                    onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
+                    onChanged: (v) =>
+                        setState(() => _q = v.trim().toLowerCase()),
                   ),
                 ),
               ],
@@ -95,9 +96,20 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                   .watch(),
               builder: (context, snap) {
                 var tables = snap.data ?? const <DiningTable>[];
-                final areas = tables.map((t) => t.area).whereType<String>().toSet().toList()..sort();
-                if (_area != null) tables = tables.where((t) => t.area == _area).toList();
-                if (_q.isNotEmpty) tables = tables.where((t) => t.name.toLowerCase().contains(_q)).toList();
+                final areas = tables
+                    .map((t) => t.area)
+                    .whereType<String>()
+                    .toSet()
+                    .toList()
+                  ..sort();
+                if (_area != null) {
+                  tables = tables.where((t) => t.area == _area).toList();
+                }
+                if (_q.isNotEmpty) {
+                  tables = tables
+                      .where((t) => t.name.toLowerCase().contains(_q))
+                      .toList();
+                }
                 if (tables.isEmpty) {
                   return const Center(child: Text('لا توجد طاولات مطابقة'));
                 }
@@ -125,7 +137,8 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                         ),
                       ),
                     LayoutBuilder(builder: (context, c) {
-                      final cross = c.maxWidth > 1100 ? 5 : (c.maxWidth > 700 ? 3 : 2);
+                      final cross =
+                          c.maxWidth > 1100 ? 5 : (c.maxWidth > 700 ? 3 : 2);
                       return GridView.count(
                         crossAxisCount: cross,
                         shrinkWrap: true,
@@ -163,20 +176,30 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('تغيير حالة ${t.name}', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              Text('تغيير حالة ${t.name}',
+                  style: Theme.of(ctx)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 12),
               for (final s in ['available', 'occupied', 'reserved', 'cleaning'])
                 ListTile(
-                  leading: CircleAvatar(backgroundColor: _statusColor(s).withValues(alpha: 0.15), child: Icon(Icons.circle, color: _statusColor(s), size: 12)),
+                  leading: CircleAvatar(
+                      backgroundColor: _statusColor(s).withValues(alpha: 0.15),
+                      child:
+                          Icon(Icons.circle, color: _statusColor(s), size: 12)),
                   title: Text(_statusAr(s)),
-                  trailing: t.status == s ? const Icon(Icons.check, color: Color(0xFF2E7D5B)) : null,
+                  trailing: t.status == s
+                      ? const Icon(Icons.check, color: Color(0xFF2E7D5B))
+                      : null,
                   onTap: () => Navigator.pop(ctx, s),
                 ),
               const SizedBox(height: 8),
               FilledButton.icon(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen()));
+                  Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const PosScreen()));
                 },
                 icon: const Icon(Icons.point_of_sale),
                 label: const Text('فتح طلب على هذه الطاولة'),
@@ -240,16 +263,26 @@ class _TableCard extends StatelessWidget {
                   Icon(Icons.table_restaurant_outlined, color: color),
                   const Spacer(),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-                    child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20)),
+                    child: Text(label,
+                        style: TextStyle(
+                            color: color,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
               const Spacer(),
-              Text(table.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              Text(table.name,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 18)),
               const SizedBox(height: 4),
-              Text('${table.area ?? 'بدون منطقة'} • ${table.capacity} مقعد', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+              Text('${table.area ?? 'بدون منطقة'} • ${table.capacity} مقعد',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
             ],
           ),
         ),

@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'bootstrap.dart';
-import 'features/setup/setup_screen.dart';
+import 'core/auth/auth_service.dart';
 import 'features/setup/bootstrap_admin_screen.dart';
+import 'features/setup/setup_screen.dart';
 import 'core/license/license_gate.dart';
 import 'features/splash/splash_screen.dart';
 
@@ -29,19 +29,35 @@ class _RestaurantAppState extends ConsumerState<RestaurantApp> {
   Widget build(BuildContext context) {
     if (_showSplash) return const SplashScreen();
     return LicenseGate(
-      child: MaterialApp(
-        title: 'PureSip POS',
-        debugShowCheckedModeBanner: false,
-        localizationsDelegates: context.localizationDelegates,
-        supportedLocales: context.supportedLocales,
-        locale: context.locale,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorSchemeSeed: const Color(0xFF1F4E5F),
-        ),
-        home: ref.watch(needsSetupProvider)
-            ? const BootstrapAdminScreen()
-            : const SetupScreen(),
+      child: Consumer(
+        builder: (context, ref, child) {
+          final asyncBootstrap = ref.watch(bootstrapStatusProvider);
+          return asyncBootstrap.when(
+            data: (hasAdmin) {
+              if (!hasAdmin) return const BootstrapAdminScreen();
+              return MaterialApp(
+                title: 'PureSip POS',
+                debugShowCheckedModeBanner: false,
+                localizationsDelegates: context.localizationDelegates,
+                supportedLocales: context.supportedLocales,
+                locale: context.locale,
+                theme: ThemeData(
+                  useMaterial3: true,
+                  colorSchemeSeed: const Color(0xFF1F4E5F),
+                ),
+                home: const SetupScreen(),
+              );
+            },
+            loading: () => const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            ),
+            error: (_, __) => MaterialApp(
+              title: 'PureSip POS',
+              debugShowCheckedModeBanner: false,
+              home: const SetupScreen(),
+            ),
+          );
+        },
       ),
     );
   }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/widgets/app_brand.dart';
 import '../finance/finance_screen.dart';
@@ -49,10 +49,11 @@ class ManagerScreen extends StatelessWidget {
                   children: [
                     Text(
                       'لوحة الإدارة',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: const Color(0xFF1A2B3C),
-                          ),
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFF1A2B3C),
+                              ),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -126,7 +127,10 @@ class ManagerScreen extends StatelessWidget {
                     }),
                     const SizedBox(height: 24),
                     Text('الإجراءات السريعة',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 12),
                     Card(
                       child: Column(
@@ -135,49 +139,77 @@ class ManagerScreen extends StatelessWidget {
                             icon: Icons.point_of_sale,
                             title: 'نقطة البيع',
                             subtitle: 'فتح شاشة الطلبات والكاشير',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const PosScreen())),
                           ),
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.access_time,
                             title: 'الورديات',
-                            subtitle: 'فتح وردية جديدة أو إغلاق الوردية الحالية',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShiftScreen())),
+                            subtitle:
+                                'فتح وردية جديدة أو إغلاق الوردية الحالية',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const ShiftScreen())),
                           ),
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.devices_outlined,
                             title: 'الأجهزة المعلقة',
-                            subtitle: 'مراجعة أجهزة الـ KDS/الويتر والموافقة عليها',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PendingDevicesScreen())),
+                            subtitle:
+                                'مراجعة أجهزة الـ KDS/الويتر والموافقة عليها',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const PendingDevicesScreen())),
                           ),
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.storefront_outlined,
                             title: 'إعدادات المطعم',
-                            subtitle: 'اسم المطعم، العنوان، الهاتف، الضريبة، تذييل الفاتورة',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RestaurantSettingsScreen())),
+                            subtitle:
+                                'اسم المطعم، العنوان، الهاتف، الضريبة، تذييل الفاتورة',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const RestaurantSettingsScreen())),
                           ),
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.people_alt_outlined,
                             title: 'الموظفون وحساباتهم',
                             subtitle: 'إضافة موظف، تعديل PIN، والصلاحيات',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const StaffScreen())),
                           ),
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.account_balance_wallet_outlined,
                             title: 'المالية والتقارير',
-                            subtitle: 'المبيعات، المرتجعات، المصروفات وحركات النقد',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FinanceScreen())),
+                            subtitle:
+                                'المبيعات، المرتجعات، المصروفات وحركات النقد',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const FinanceScreen())),
                           ),
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.table_restaurant_outlined,
                             title: 'حالة الطاولات',
-                            subtitle: 'متاحة / مشغولة / محجوزة / تنظيف بشكل مباشر',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TablesScreen())),
+                            subtitle:
+                                'متاحة / مشغولة / محجوزة / تنظيف بشكل مباشر',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const TablesScreen())),
                           ),
                         ],
                       ),
@@ -195,18 +227,23 @@ class ManagerScreen extends StatelessWidget {
                                 color: const Color(0xFFF3F6F8),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: const Icon(Icons.insights_outlined, color: AppBrand.primary),
+                              child: const Icon(Icons.insights_outlined,
+                                  color: AppBrand.primary),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('التقارير والتحليلات', style: TextStyle(fontWeight: FontWeight.w700)),
+                                  const Text('التقارير والتحليلات',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w700)),
                                   const SizedBox(height: 4),
                                   Text(
                                     'ملخص المبيعات والمرتجعات والمصروفات وحركات النقد متاح الآن في شاشة المالية.',
-                                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey.shade700),
                                   ),
                                 ],
                               ),
@@ -214,7 +251,10 @@ class ManagerScreen extends StatelessWidget {
                             Padding(
                               padding: const EdgeInsets.only(left: 8),
                               child: FilledButton.tonal(
-                                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FinanceScreen())),
+                                onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                        builder: (_) => const FinanceScreen())),
                                 child: const Text('فتح المالية'),
                               ),
                             ),
@@ -236,7 +276,12 @@ class ManagerScreen extends StatelessWidget {
 }
 
 class _StatCard extends StatelessWidget {
-  const _StatCard({required this.title, required this.value, required this.subtitle, required this.icon, required this.color});
+  const _StatCard(
+      {required this.title,
+      required this.value,
+      required this.subtitle,
+      required this.icon,
+      required this.color});
   final String title;
   final String value;
   final String subtitle;
@@ -253,7 +298,9 @@ class _StatCard extends StatelessWidget {
             Container(
               width: 48,
               height: 48,
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12)),
               child: Icon(icon, color: color),
             ),
             const SizedBox(width: 14),
@@ -262,11 +309,21 @@ class _StatCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(title, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                  Text(title,
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade700)),
                   const SizedBox(height: 2),
-                  Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF1A2B3C))),
+                  Text(value,
+                      style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1A2B3C))),
                   const SizedBox(height: 2),
-                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                  Text(subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                 ],
               ),
             ),
@@ -278,7 +335,11 @@ class _StatCard extends StatelessWidget {
 }
 
 class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
+  const _ActionTile(
+      {required this.icon,
+      required this.title,
+      required this.subtitle,
+      required this.onTap});
   final IconData icon;
   final String title;
   final String subtitle;
@@ -291,11 +352,14 @@ class _ActionTile extends StatelessWidget {
       leading: Container(
         width: 42,
         height: 42,
-        decoration: BoxDecoration(color: const Color(0xFFF2F6F8), borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(
+            color: const Color(0xFFF2F6F8),
+            borderRadius: BorderRadius.circular(10)),
         child: Icon(icon, color: AppBrand.primary),
       ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+      subtitle: Text(subtitle,
+          style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
       trailing: const Icon(Icons.chevron_right, color: Color(0xFF8A97A5)),
       onTap: onTap,
     );

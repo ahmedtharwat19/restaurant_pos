@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -39,11 +40,22 @@ class AppDatabase extends _$AppDatabase {
   int get schemaVersion => 3;
 
   static LazyDatabase _open() => LazyDatabase(() async {
-        final dir = await getApplicationDocumentsDirectory();
+        final dir = await _getDatabaseDirectory();
         return NativeDatabase.createInBackground(
-          File(p.join(dir.path, 'restaurant.sqlite')),
+          File(p.join(dir.path, 'resturant_databse.sqlite')),
         );
       });
+
+  /// Returns the directory where the database file is stored.
+  /// On Windows: next to the executable (.exe) so all data stays with the app.
+  /// On other platforms: app documents directory.
+  static Future<Directory> _getDatabaseDirectory() async {
+    if (Platform.isWindows) {
+      final exe = Platform.executable;
+      return Directory(p.dirname(exe));
+    }
+    return await getApplicationDocumentsDirectory();
+  }
 
   /// Professional backup: never copy file while writing.
   Future<void> backupTo(String path) async {
@@ -139,3 +151,5 @@ class AppDatabase extends _$AppDatabase {
     return '$ymd-${seqToday.toString().padLeft(4, '0')}';
   }
 }
+
+final databaseProvider = Provider<AppDatabase>((ref) => throw UnimplementedError());

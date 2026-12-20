@@ -68,7 +68,9 @@
 | الخادم المنطقي | `HostServer` (أوامر/أحداث/صلاحيات/تحقق) | `lib/core/network/host_server.dart` |
 | عميل غير متصل | `Outbox` لإعادة الإرسال | `lib/core/network/outbox.dart` |
 | المصادقة | PIN + SHA-256 مع salt، قفل مؤقت بعد المحاولات الفاشلة | `lib/core/auth/auth_service.dart` |
-| الطباعة | طابقة أوامر + TCP 9100 | `lib/core/printing/` |
+| الترخيص | License Gate، تجربة مجانية 30 يومًا، تفعيل بملف/كود، بصمة جهاز | `lib/core/license/` |
+| شاشة शुरء | Splash احترافية (تدرج لوني + تحريك + Wordmark) | `lib/features/splash/splash_screen.dart` |
+| الطباعة | طابعة أوامر + TCP 9100 | `lib/core/printing/` |
 | الهوية | PureSip | `lib/core/widgets/app_brand.dart` |
 
 **الفكرة الأساسية:** العميل يرسل "أمرًا"، والخادم ينفّذه ويتحقق منه ويبثّ "حدثًا". لا يثق الخادم بالحسابات القادمة من العميل.
