@@ -8,6 +8,7 @@ import '../../core/network/protocol.dart';
 import '../../core/network/snapshot.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_brand.dart';
+import '../setup/recipe_screen.dart';
 
 class AccountantScreen extends ConsumerStatefulWidget {
   const AccountantScreen({super.key});
@@ -98,6 +99,18 @@ class _AccState extends ConsumerState<AccountantScreen>
             trailing: Text(Money.format(total)))),
         Card(child: ListTile(title: Text('accountant.payments_count'.tr()),
             trailing: Text('${_snap.payments.length}'))),
+        const SizedBox(height: 16),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.restaurant_menu, color: Color(0xFF2E7D5B)),
+            title: const Text('إدارة التكاليف والوصفات'),
+            subtitle: const Text('مكونات الأصناف وحساب الربحية لكل صنف'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const RecipeScreen())),
+          ),
+        ),
       ]),
     );
   }

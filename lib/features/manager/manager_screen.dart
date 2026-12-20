@@ -5,6 +5,7 @@ import '../finance/finance_screen.dart';
 import '../pos/pos_screen.dart';
 import '../pos/shift_screen.dart';
 import '../pos/tables_screen.dart';
+import '../setup/recipe_screen.dart';
 import '../staff/staff_screen.dart';
 import 'pending_devices_screen.dart';
 import 'restaurant_settings_screen.dart';
@@ -116,6 +117,13 @@ class ManagerScreen extends StatelessWidget {
                             color: const Color(0xFFB26A00),
                           ),
                           _StatCard(
+                            title: 'التكاليف والوصفات',
+                            value: 'إدارة',
+                            subtitle: 'مكونات الأصناف وربحية كل صنف',
+                            icon: Icons.restaurant_menu,
+                            color: const Color(0xFF2E7D5B),
+                          ),
+                          _StatCard(
                             title: 'الطاولات',
                             value: 'مباشر',
                             subtitle: 'حالة الطاولات والتحديث الفوري',
@@ -199,6 +207,17 @@ class ManagerScreen extends StatelessWidget {
                                 context,
                                 MaterialPageRoute(
                                     builder: (_) => const FinanceScreen())),
+                          ),
+                          const Divider(height: 1),
+                          _ActionTile(
+                            icon: Icons.restaurant_menu,
+                            title: 'التكاليف والوصفات',
+                            subtitle:
+                                'إدارة المكونات الخام ووصفات الأصناف وحساب الربحية',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const RecipeScreen())),
                           ),
                           const Divider(height: 1),
                           _ActionTile(
