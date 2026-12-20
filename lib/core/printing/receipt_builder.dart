@@ -76,6 +76,7 @@ class ReceiptBuilder {
     out.addAll(_line(_sep));
     out.addAll(_cmd([0x1B, 0x61, 1]));
     out.addAll(_line(info.receiptFooter));
+    out.addAll(_line('Powered by PureSip'));
     out.addAll(_line('\n\n'));
     out.addAll(_cmd([0x1D, 0x56, 0])); // cut
     return out;

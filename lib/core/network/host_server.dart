@@ -624,8 +624,9 @@ class HostServer {
           final drops = await (db.select(db.cashDrops)
                 ..where((t) => t.shiftId.equals(id)))
               .get();
-          int sum(Iterable<dynamic> xs, String m) =>
-              xs.where((x) => x.method == m).fold(0, (a, x) => a + (x.amount as int));
+          int sum(Iterable<dynamic> xs, String m) => xs
+              .where((x) => x.method == m)
+              .fold<int>(0, (a, x) => a + (x.amount as int));
           // Subtract cash change returned to customers (receipts keep tendered amount)
           var cashChangeGiven = 0;
           final orderIds = pays.map((p) => p.orderId).toSet();
@@ -657,12 +658,13 @@ class HostServer {
               drops
                   .where((d) => d.type == 'pickup')
                   .fold(0, (a, d) => a + d.amount);
+          final expectedInt = expected.toInt();
           await (db.update(db.shifts)..where((t) => t.id.equals(id))).write(
             ShiftsCompanion(
               closedAt: Value(DateTime.now()),
-              expectedCash: Value(expected),
+              expectedCash: Value(expectedInt),
               actualCash: Value(actual),
-              difference: Value(actual - expected),
+              difference: Value(actual - expectedInt),
             ),
           );
           return _shiftJson(id);

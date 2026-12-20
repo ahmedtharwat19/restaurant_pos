@@ -55,7 +55,7 @@ class AuthService {
         'restaurantAddress': '',
         'restaurantPhone': '',
         'taxNumber': '',
-        'receiptFooter': 'شكرا لزيارتكم',
+        'receiptFooter': 'شكراً لزيارتكم - Powered by PureSip',
         'currency': 'EGP',
       }.entries) {
         await db.into(db.settings).insert(SettingsCompanion.insert(
@@ -82,7 +82,7 @@ class AuthService {
           ));
       await db.into(db.categories).insert(CategoriesCompanion.insert(
             id: 'cat_food',
-            name: 'أكل',
+            name: 'طعام',
             sortOrder: const Value(1),
             printerId: const Value('pr_kitchen'),
           ));
@@ -182,3 +182,4 @@ class AuthService {
     return u;
   }
 }
+

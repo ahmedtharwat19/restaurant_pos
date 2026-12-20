@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../bootstrap.dart';
+import '../../core/widgets/app_brand.dart';
 import '../accountant/accountant_screen.dart';
 import '../kds/kds_screen.dart';
 import '../manager/manager_screen.dart';
@@ -40,15 +41,14 @@ class _State extends ConsumerState<PinScreen> {
           .loginByIdentifier(_id.text.trim(), _pin.text);
       if (u == null) {
         if (mounted) {
-          setState(() => _err = 'بيانات غير صحيحة أو مقفل مؤقتا');
+          setState(() => _err = 'بيانات الدخول غير صحيحة أو الحساب مقفّل مؤقتًا');
         }
         return;
       }
       if (!mounted) return;
       ref.read(currentUserIdProvider.notifier).state = u.id;
       final role =
-          (await SharedPreferences.getInstance()).getString('device_role') ??
-              '';
+          (await SharedPreferences.getInstance()).getString('device_role') ?? '';
       final dest = role.contains('KDS')
           ? const KdsScreen()
           : role == 'ويتر'
@@ -73,29 +73,80 @@ class _State extends ConsumerState<PinScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('تسجيل الدخول')),
-        body: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            TextField(
-              controller: _id,
-              decoration:
-                  const InputDecoration(labelText: 'اسم المستخدم أو المعرف'),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  const SizedBox(height: 30),
+                  const Center(child: AppLogo(size: 72, showWordmark: true)),
+                  const SizedBox(height: 24),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'تسجيل الدخول',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'ادخل باسم المستخدم أو المعرّف مع رمز PIN.',
+                            style: TextStyle(color: Colors.grey.shade700),
+                          ),
+                          const SizedBox(height: 20),
+                          TextField(
+                            controller: _id,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(
+                              labelText: 'اسم المستخدم أو المعرّف',
+                              prefixIcon: Icon(Icons.person_outline),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _pin,
+                            obscureText: true,
+                            keyboardType: TextInputType.number,
+                            onSubmitted: (_) => _busy ? null : _login(),
+                            decoration: const InputDecoration(
+                              labelText: 'رمز PIN',
+                              prefixIcon: Icon(Icons.lock_outline),
+                            ),
+                          ),
+                          if (_err != null) ...[
+                            const SizedBox(height: 10),
+                            Text(_err!, style: const TextStyle(color: Colors.red)),
+                          ],
+                          const SizedBox(height: 20),
+                          FilledButton.icon(
+                            onPressed: _busy ? null : _login,
+                            icon: _busy
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.login),
+                            label: Text(_busy ? 'جارٍ التحقق...' : 'دخول'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const BrandFooter(),
+                ],
+              ),
             ),
-            TextField(
-              controller: _pin,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'PIN'),
-            ),
-            if (_err != null)
-              Text(_err!, style: const TextStyle(color: Colors.red)),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy ? null : _login,
-              child: Text(_busy ? 'جار الدخول...' : 'دخول'),
-            ),
-          ],
+          ),
         ),
       );
 }

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
 import '../../core/network/ws_client.dart';
+import '../../core/widgets/app_brand.dart';
 import 'pairing_screen.dart';
 
 class ConnectHostScreen extends ConsumerStatefulWidget {
@@ -53,7 +54,7 @@ class _State extends ConsumerState<ConnectHostScreen> {
   Future<void> _connect() async {
     final host = _host.text.trim();
     if (host.isEmpty) {
-      setState(() => _err = 'أدخل عنوان الكاشير (IP)');
+      setState(() => _err = 'أدخل عنوان الخادم (IP)');
       return;
     }
     setState(() {
@@ -86,7 +87,7 @@ class _State extends ConsumerState<ConnectHostScreen> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _err = 'تعذر الاتصال بالكاشير: $e');
+      if (mounted) setState(() => _err = 'تعذر الاتصال بالخادم: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -94,35 +95,60 @@ class _State extends ConsumerState<ConnectHostScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('الاتصال بالكاشير')),
-        body: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            TextField(
-              controller: _host,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(labelText: 'عنوان الكاشير (IP)'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _name,
-              decoration:
-                  const InputDecoration(labelText: 'اسم الجهاز (مثال: ويتر 1)'),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _busy ? null : _connect,
-              child: Text(_busy ? 'جار الاتصال...' : 'اتصال'),
-            ),
-            if (_err != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  _err!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+        appBar: AppBar(title: const Text('الاتصال بالخادم')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                const SizedBox(height: 12),
+                const Center(child: AppLogo(size: 56, showWordmark: true)),
+                const SizedBox(height: 20),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('ربط الجهاز بالخادم',
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 8),
+                        Text('أدخل عنوان IP الخاص بجهاز الكاشير (Windows) على نفس الشبكة.',
+                            style: TextStyle(color: Colors.grey.shade700)),
+                        const SizedBox(height: 18),
+                        TextField(
+                          controller: _host,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(labelText: 'عنوان الخادم (IP)', prefixIcon: Icon(Icons.lan_outlined)),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _name,
+                          decoration: const InputDecoration(labelText: 'اسم الجهاز (مثال: ويتر 1)', prefixIcon: Icon(Icons.badge_outlined)),
+                        ),
+                        const SizedBox(height: 20),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _connect,
+                          icon: _busy
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : const Icon(Icons.link),
+                          label: Text(_busy ? 'جارٍ الاتصال...' : 'اتصال'),
+                        ),
+                        if (_err != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(_err!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-          ],
+                const SizedBox(height: 12),
+                const BrandFooter(),
+              ],
+            ),
+          ),
         ),
       );
 }

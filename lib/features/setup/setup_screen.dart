@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/widgets/app_brand.dart';
 import '../auth/pin_screen.dart';
 import 'connect_host_screen.dart';
 
@@ -9,46 +10,153 @@ import 'connect_host_screen.dart';
 class SetupScreen extends StatelessWidget {
   const SetupScreen({super.key});
 
+  IconData _iconFor(String role) {
+    if (role.contains('مضيف')) return Icons.point_of_sale;
+    if (role.contains('KDS')) return Icons.kitchen_outlined;
+    if (role == 'ويتر') return Icons.room_service_outlined;
+    if (role == 'مدير') return Icons.admin_panel_settings_outlined;
+    return Icons.calculate_outlined;
+  }
+
+  String _descFor(String role) {
+    if (role.contains('مضيف')) return 'الجهاز الرئيسي: الطلبات، الدفع، الطباعة والمزامنة';
+    if (role.contains('KDS')) return 'عرض أوامر المطبخ ومتابعة حالة التجهيز';
+    if (role == 'ويتر') return 'أخذ الطلبات وإرسالها للمطبخ من الطاولة';
+    if (role == 'مدير') return 'التقارير والإعدادات والصلاحيات والأجهزة';
+    return 'متابعة المصروفات والتقارير المالية';
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('إعداد الجهاز')),
-        body: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            const Text(
-              'اختر دور هذا الجهاز',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            for (final r in [
-              'كاشير / مضيف Windows',
-              'شاشة شيف KDS',
-              'ويتر',
-              'مدير',
-              'محاسب',
-            ])
-              Card(
-                child: ListTile(
-                  title: Text(r),
-                  trailing: const Icon(Icons.arrow_forward_ios),
-                  onTap: () async {
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setString('device_role', r);
-                    if (context.mounted) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => r.contains('مضيف')
-                              ? const PinScreen()
-                              : const ConnectHostScreen(),
-                        ),
-                      );
-                    }
-                  },
+  Widget build(BuildContext context) {
+    final roles = [
+      'كاشير / مضيف Windows',
+      'شاشة شيف KDS',
+      'ويتر',
+      'مدير',
+      'محاسب',
+    ];
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                const SizedBox(height: 20),
+                const Center(child: AppLogo(size: 72, showWordmark: true)),
+                const SizedBox(height: 28),
+                Text(
+                  'اختر دور هذا الجهاز',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF1A2B3C),
+                      ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-            const SizedBox(height: 16),
-            const Text('الجهاز الجديد يظهر Pending على الكاشير ولا يعمل قبل الموافقة.'),
-          ],
+                const SizedBox(height: 8),
+                Text(
+                  'سيتم تهيئة الواجهة والصلاحيات حسب الدور المختار.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey.shade700),
+                ),
+                const SizedBox(height: 24),
+                LayoutBuilder(builder: (context, c) {
+                  final wide = c.maxWidth > 700;
+                  final children = [
+                    for (final r in roles)
+                      Card(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () async {
+                            final prefs = await SharedPreferences.getInstance();
+                            await prefs.setString('device_role', r);
+                            if (context.mounted) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => r.contains('مضيف')
+                                      ? const PinScreen()
+                                      : const ConnectHostScreen(),
+                                ),
+                              );
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: AppBrand.primary.withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(_iconFor(r), color: AppBrand.primary),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(r, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                                      const SizedBox(height: 4),
+                                      Text(_descFor(r), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(Icons.arrow_forward_ios, size: 16, color: Color(0xFF8A97A5)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ];
+                  if (!wide) {
+                    return Column(
+                      children: [
+                        for (final w in children)
+                          Padding(padding: const EdgeInsets.only(bottom: 10), child: w),
+                      ],
+                    );
+                  }
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (final w in children)
+                        SizedBox(width: (c.maxWidth - 12) / 2, child: w),
+                    ],
+                  );
+                }),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF2F5),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, color: AppBrand.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'أجهزة العميل تبدأ بحالة "بانتظار الموافقة" حتى يوافق عليها الكاشير/المدير ثم تحصل على رمز اتصال.',
+                          style: TextStyle(color: Colors.grey.shade800, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const BrandFooter(),
+              ],
+            ),
+          ),
         ),
-      );
+      ),
+    );
+  }
 }

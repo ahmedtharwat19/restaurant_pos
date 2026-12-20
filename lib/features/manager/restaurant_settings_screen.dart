@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap.dart';
 import '../../core/settings/restaurant_info.dart';
+import '../../core/widgets/app_brand.dart';
 
 class RestaurantSettingsScreen extends ConsumerStatefulWidget {
   const RestaurantSettingsScreen({super.key});
@@ -55,45 +56,75 @@ class _State extends ConsumerState<RestaurantSettingsScreen> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('تم الحفظ')));
+            .showSnackBar(const SnackBar(content: Text('تم حفظ الإعدادات')));
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('فشل الحفظ: $e')));
+            .showSnackBar(SnackBar(content: Text('تعذر الحفظ: $e')));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('بيانات المطعم')),
-        body: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            TextField(
-              controller: _c['name'],
-              decoration: const InputDecoration(labelText: 'اسم المطعم'),
+        appBar: AppBar(title: const Text('إعدادات المطعم')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('بيانات المطعم والفاتورة',
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 6),
+                        Text('تظهر هذه البيانات على الإيصال المطبوع.',
+                            style: TextStyle(color: Colors.grey.shade700)),
+                        const SizedBox(height: 18),
+                        TextField(
+                          controller: _c['name'],
+                          decoration: const InputDecoration(labelText: 'اسم المطعم', prefixIcon: Icon(Icons.storefront_outlined)),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _c['address'],
+                          decoration: const InputDecoration(labelText: 'العنوان', prefixIcon: Icon(Icons.location_on_outlined)),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _c['phone'],
+                          decoration: const InputDecoration(labelText: 'رقم الهاتف', prefixIcon: Icon(Icons.phone_outlined)),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _c['tax'],
+                          decoration: const InputDecoration(labelText: 'الرقم الضريبي', prefixIcon: Icon(Icons.receipt_long_outlined)),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _c['footer'],
+                          decoration: const InputDecoration(labelText: 'تذييل الفاتورة', prefixIcon: Icon(Icons.notes_outlined)),
+                        ),
+                        const SizedBox(height: 18),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save_outlined), label: const Text('حفظ')),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const BrandFooter(),
+              ],
             ),
-            TextField(
-              controller: _c['address'],
-              decoration: const InputDecoration(labelText: 'العنوان'),
-            ),
-            TextField(
-              controller: _c['phone'],
-              decoration: const InputDecoration(labelText: 'التليفون'),
-            ),
-            TextField(
-              controller: _c['tax'],
-              decoration: const InputDecoration(labelText: 'الرقم الضريبي'),
-            ),
-            TextField(
-              controller: _c['footer'],
-              decoration: const InputDecoration(labelText: 'تذييل الشيك'),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: _save, child: const Text('حفظ')),
-          ],
+          ),
         ),
       );
 }

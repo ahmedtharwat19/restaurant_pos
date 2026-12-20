@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
+import '../../core/widgets/app_brand.dart';
 import '../manager/manager_screen.dart';
 
 class BootstrapAdminScreen extends ConsumerStatefulWidget {
@@ -79,33 +80,85 @@ class _State extends ConsumerState<BootstrapAdminScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('إعداد أول مدير')),
-        body: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            const Text('لا يوجد مستخدم افتراضي. أنشئ أول مدير للمتابعة.'),
-            TextField(
-              controller: _restaurant,
-              decoration: const InputDecoration(labelText: 'اسم المطعم'),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  const SizedBox(height: 24),
+                  const Center(child: AppLogo(size: 72, showWordmark: true)),
+                  const SizedBox(height: 24),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('إعداد النظام لأول مرة',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 8),
+                          Text(
+                            'لا يوجد حساب مدير بعد. أنشئ أول مدير للنظام وابدأ استخدام نقطة البيع.',
+                            style: TextStyle(color: Colors.grey.shade700),
+                          ),
+                          const SizedBox(height: 20),
+                          TextField(
+                            controller: _restaurant,
+                            decoration: const InputDecoration(
+                              labelText: 'اسم المطعم',
+                              prefixIcon: Icon(Icons.storefront_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _name,
+                            decoration: const InputDecoration(
+                              labelText: 'اسم المدير',
+                              prefixIcon: Icon(Icons.person_outline),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _pin,
+                            obscureText: true,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'رمز PIN (4 أرقام على الأقل)',
+                              prefixIcon: Icon(Icons.lock_outline),
+                            ),
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 10),
+                            Text(_error!, style: const TextStyle(color: Colors.red)),
+                          ],
+                          const SizedBox(height: 20),
+                          FilledButton.icon(
+                            onPressed: _busy ? null : _submit,
+                            icon: _busy
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.arrow_back),
+                            label: Text(_busy ? 'جارٍ الإنشاء...' : 'إنشاء حساب المدير'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const BrandFooter(),
+                ],
+              ),
             ),
-            TextField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'اسم المدير'),
-            ),
-            TextField(
-              controller: _pin,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'PIN'),
-            ),
-            if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy ? null : _submit,
-              child: Text(_busy ? 'جار الإنشاء...' : 'إنشاء المدير'),
-            ),
-          ],
+          ),
         ),
       );
 }
