@@ -95,7 +95,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final paidOrderIdSet = paidOrders.map((o) => o.id).toSet();
     final orderItems = await (db.select(db.orderItems)
           ..where((t) => t.orderId.isIn([...paidOrderIdSet]))
-          ..where((t) => t.status.equals('delivered') | t.status.equals('served') | t.status.equals('ready') | t.status.equals('cooking') | t.status.equals('pending')))
+          ..where((t) => t.status.equals('served') | t.status.equals('ready') | t.status.equals('cooking') | t.status.equals('pending')))
         .get();
     // menu item costs
     final menuItemIds = orderItems.map((i) => i.menuItemId).toSet();
@@ -151,15 +151,22 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     }
   }
 
-  Future<String?> _currentShiftId(AppDatabase db) async {
+  Future<String?> _currentShiftId(AppDatabase db, String userId) async {
     final rows =
-        await (db.select(db.shifts)..where((t) => t.closedAt.isNull())).get();
+        await (db.select(db.shifts)
+              ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull())
+              ..orderBy([(t) => OrderingTerm.desc(t.openedAt)])).get();
     return rows.isEmpty ? null : rows.first.id;
   }
 
   Future<void> _addExpense() async {
     final db = ref.read(databaseProvider);
-    final shiftId = await _currentShiftId(db);
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) {
+      _snack('سجل دخول أولًا');
+      return;
+    }
+    final shiftId = await _currentShiftId(db, userId);
     if (shiftId == null) {
       _snack('افتح وردية أولاً لتسجيل المصروفات');
       return;
@@ -229,7 +236,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
   Future<void> _addCashDrop() async {
     final db = ref.read(databaseProvider);
-    final shiftId = await _currentShiftId(db);
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) {
+      _snack('سجل دخول أولًا');
+      return;
+    }
+    final shiftId = await _currentShiftId(db, userId);
     if (shiftId == null) {
       _snack('افتح وردية أولاً لتسجيل حركة النقد');
       return;

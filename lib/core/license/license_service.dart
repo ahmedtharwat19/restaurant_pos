@@ -13,7 +13,11 @@ import 'license_crypto.dart';
 import 'license_model.dart';
 
 class LicenseService {
-  LicenseService._();
+  final AppDatabase db;
+
+  LicenseService(this.db);
+
+  LicenseService._() : db = AppDatabase();
   static final LicenseService instance = LicenseService._();
 
   static const String _publicKeyBase64 =
@@ -122,7 +126,6 @@ class LicenseService {
       deviceFingerprint: fingerprint,
     );
 
-    final db = AppDatabase();
     await db.customStatement(
       'INSERT OR REPLACE INTO license_table '
       '(id, license_json, activated_at, last_check_date, remaining_days, raw_code, integrity_seal) '
@@ -199,7 +202,6 @@ class LicenseService {
       deviceFingerprint: currentFingerprint,
     );
 
-    final db = AppDatabase();
     await db.customStatement(
       'INSERT OR REPLACE INTO license_table '
       '(id, license_json, activated_at, last_check_date, remaining_days, raw_code, integrity_seal) '
@@ -232,7 +234,6 @@ class LicenseService {
   Future<LicenseCheckResult> validate() async {
     final now = DateTime.now();
     final fingerprint = await DeviceFingerprint.get();
-    final db = AppDatabase();
 
     final activated = await (db.select(db.activatedDeviceTable)
           ..where((t) => t.deviceFingerprint.equals(fingerprint))
@@ -343,7 +344,6 @@ class LicenseService {
   }
 
   Future<LicenseData?> getActiveLicense() async {
-    final db = AppDatabase();
     final rows = await (db.select(db.licenseTable)..where((t) => t.id.equals(1))..limit(1)).get();
     if (rows.isEmpty) return null;
     return LicenseData.fromJson(
@@ -366,7 +366,6 @@ class LicenseService {
   }
 
   Future<String?> _getMeta(String key) async {
-    final db = AppDatabase();
     final rows = await (db.select(db.appMetaTable)
           ..where((t) => t.key.equals(key))
           ..limit(1))

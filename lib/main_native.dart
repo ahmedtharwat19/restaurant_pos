@@ -16,6 +16,7 @@ Future<void> main() async {
     path: L10n.translationsPath,
     fallbackLocale: const Locale('en'), //L10n.fallbackLocale,
     saveLocale: true,
+    useOnlyLangCode: true,
     child: app,
   ));
 }
