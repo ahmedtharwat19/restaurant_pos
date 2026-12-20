@@ -19,6 +19,8 @@ class AuthService {
           .isNotEmpty;
 
   /// Bootstrap: first Admin only, NO default user/PIN.
+  /// Runs the admin-existence check inside the transaction to prevent
+  /// race conditions when two devices bootstrap simultaneously.
   Future<void> bootstrap(
     String restaurant,
     String adminId,
@@ -28,11 +30,14 @@ class AuthService {
     if (restaurant.trim().isEmpty || name.trim().isEmpty || pin.length < 4) {
       throw ArgumentError('invalid bootstrap details');
     }
-    if (await hasAnyAdmin()) throw StateError('already bootstrapped');
     final dup =
         await (db.select(db.users)..where((t) => t.name.equals(name))).get();
     if (dup.isNotEmpty) throw StateError('name_already_exists');
     await db.transaction(() async {
+      final already = await (db.select(db.users)
+            ..where((t) => t.role.equals('manager')))
+          .get();
+      if (already.isNotEmpty) throw StateError('already bootstrapped');
       final now = DateTime.now();
       await db.into(db.settings).insert(SettingsCompanion.insert(
             key: 'restaurantName',

@@ -52,4 +52,6 @@ app.*.map.json
 *.sqlite-wal
 *.sqlite-shm
 *.sqlite.bak
+*.bak
+Add-I18n.py
 

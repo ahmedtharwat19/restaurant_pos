@@ -1,5 +1,6 @@
 // lib/core/license/license_gate.dart
 import 'dart:async';
+import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart' as ez;
 import 'package:file_picker/file_picker.dart';
@@ -376,7 +377,15 @@ class _ActivationScreenState extends State<_ActivationScreen> {
 
                   const SizedBox(height: 24),
                   TextButton.icon(
-                    onPressed: _loading ? null : () => SystemNavigator.pop(),
+                    onPressed: _loading
+                        ? null
+                        : () {
+                            if (Platform.isWindows) {
+                              exit(0);
+                            } else {
+                              SystemNavigator.pop();
+                            }
+                          },
                     icon: const Icon(Icons.exit_to_app, size: 18),
                     label: Text('exit_app'.tr()),
                     style: TextButton.styleFrom(
