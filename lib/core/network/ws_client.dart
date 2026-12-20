@@ -9,6 +9,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'outbox.dart';
 
 class WsClient {
+  final ValueNotifier<Map<String,dynamic>?> snapshot = ValueNotifier(null);
   WsClient(this.outbox);
   final Outbox outbox;
 
@@ -177,6 +178,9 @@ class WsClient {
       pairingCode.value = null;
       pairingExpiry.value = null;
       _retry = 0;
+    }
+    if (m['kind'] == 'snapshot') {
+      snapshot.value = Map<String, dynamic>.from(m);
     }
     if (!_ctrl.isClosed) _ctrl.add(m);
   }

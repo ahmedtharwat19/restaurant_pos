@@ -1,10 +1,3 @@
-import 'dart:io';
+import 'main_native.dart' if (dart.library.js_interop) 'main_web.dart' as entry;
 
-import 'package:flutter/material.dart';
-
-import 'bootstrap.dart';
-
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(await buildApp(isHost: Platform.isWindows));
-}
+Future<void> main() => entry.main();

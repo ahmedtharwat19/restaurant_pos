@@ -38,10 +38,21 @@ abstract class Cmd {
       cancelOrder = 'CANCEL_ORDER',
       openShift = 'OPEN_SHIFT',
       closeShift = 'CLOSE_SHIFT',
+      createRefund = 'CREATE_REFUND',
+      createExpense = 'CREATE_EXPENSE',
+      approveExpense = 'APPROVE_EXPENSE',
+      createCategory = 'CREATE_CATEGORY',
+      updateCategory = 'UPDATE_CATEGORY',
+      createMenuItem = 'CREATE_MENU_ITEM',
       updateMenuItem = 'UPDATE_MENU_ITEM',
+      createTable = 'CREATE_TABLE',
+      updateTable = 'UPDATE_TABLE',
+      upsertPrinter = 'UPSERT_PRINTER',
+      updateSettings = 'UPDATE_SETTINGS',
       sync = 'SYNC',
       devicePairApprove = 'DEVICE_PAIR_APPROVE',
-      deviceRevoke = 'DEVICE_REVOKE';
+      deviceRevoke = 'DEVICE_REVOKE',
+      refund = 'REFUND'; // 👈 جديد
 }
 
 abstract class Evt {
@@ -52,6 +63,9 @@ abstract class Evt {
       shiftUpdated = 'SHIFT_UPDATED',
       paymentCompleted = 'PAYMENT_COMPLETED',
       refundCreated = 'REFUND_CREATED',
+      expenseUpdated = 'EXPENSE_UPDATED',
+      settingsUpdated = 'SETTINGS_UPDATED',
+      printerUpdated = 'PRINTER_UPDATED',
       printerAlert = 'PRINTER_ALERT',
       devicePaired = 'DEVICE_PAIRED',
       deviceRevoked = 'DEVICE_REVOKED';

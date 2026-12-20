@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
-/// PureSip brand constants and small reusable brand widgets.
+/// PureSip brand constants and shared logo/footer widgets.
 class AppBrand {
+  const AppBrand._();
+
   static const companyName = 'PureSip';
   static const companyNameAr = 'بيور سيب';
-  /// Official vector logo (declared in pubspec.yaml under assets/logo/).
   static const logoAsset = 'assets/logo/puresip_logo.svg';
   static const legalNotice = '© PureSip. All rights reserved.';
   static const legalNoticeAr = '© PureSip - جميع الحقوق محفوظة';
@@ -23,45 +25,12 @@ class AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mark = Container(
+    final mark = SvgPicture.asset(
+      AppBrand.logoAsset,
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppBrand.primary, AppBrand.accent],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(size * 0.28),
-        boxShadow: [
-          BoxShadow(
-            color: AppBrand.primary.withValues(alpha: 0.25),
-            blurRadius: size * 0.25,
-            offset: Offset(0, size * 0.08),
-          ),
-        ],
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(Icons.local_cafe_rounded, color: Colors.white.withValues(alpha: 0.22), size: size * 0.72),
-          Padding(
-            padding: EdgeInsets.only(top: size * 0.06),
-            child: Text(
-              'PS',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-                fontSize: size * 0.34,
-                letterSpacing: 0.5,
-                height: 1,
-              ),
-            ),
-          ),
-        ],
-      ),
+      placeholderBuilder: (_) => Icon(Icons.restaurant, size: size),
     );
-
     if (!showWordmark) return mark;
 
     final textColor = light ? Colors.white : const Color(0xFF1A2B3C);
@@ -81,7 +50,6 @@ class AppLogo extends StatelessWidget {
                 color: textColor,
                 fontWeight: FontWeight.w800,
                 fontSize: size * 0.42,
-                letterSpacing: 0.4,
                 height: 1.1,
               ),
             ),
@@ -91,7 +59,6 @@ class AppLogo extends StatelessWidget {
                 color: subColor,
                 fontWeight: FontWeight.w500,
                 fontSize: size * 0.24,
-                letterSpacing: 0.2,
                 height: 1.2,
               ),
             ),
@@ -104,6 +71,7 @@ class AppLogo extends StatelessWidget {
 
 class BrandFooter extends StatelessWidget {
   const BrandFooter({super.key, this.light = false, this.padding});
+
   final bool light;
   final EdgeInsetsGeometry? padding;
 
@@ -115,12 +83,9 @@ class BrandFooter extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.verified_outlined, size: 14, color: color),
-          const SizedBox(width: 6),
-          Text(
-            AppBrand.legalNoticeAr,
-            style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w500),
-          ),
+          AppLogo(size: 28),
+          const SizedBox(width: 8),
+          Text('Restaurant POS', style: TextStyle(fontWeight: FontWeight.w600, color: color)),
         ],
       ),
     );

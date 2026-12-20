@@ -27,13 +27,16 @@ part 'app_database.g.dart';
   PrintQueue,
   Printers,
   Expenses,
+  LicenseTable,
+  ActivatedDeviceTable,
+  AppMetaTable,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_open());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 3;
 
   static LazyDatabase _open() => LazyDatabase(() async {
         final dir = await getApplicationDocumentsDirectory();
@@ -86,6 +89,41 @@ class AppDatabase extends _$AppDatabase {
           await customStatement(
             'CREATE INDEX IF NOT EXISTS idx_order_items_order_status ON order_items(order_id,status)',
           );
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.addColumn(expenses, expenses.status);
+            await m.addColumn(expenses, expenses.approvedBy);
+          }
+          if (from < 3) {
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS license_table (
+                id INTEGER NOT NULL DEFAULT 1,
+                license_json TEXT NOT NULL,
+                activated_at TEXT NOT NULL,
+                last_check_date TEXT NOT NULL,
+                remaining_days INTEGER,
+                raw_code TEXT NOT NULL,
+                integrity_seal TEXT NOT NULL,
+                PRIMARY KEY (id)
+              );
+            ''');
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS activated_device_table (
+                device_fingerprint TEXT NOT NULL,
+                slot_number INTEGER NOT NULL DEFAULT 0,
+                activated_at TEXT NOT NULL,
+                PRIMARY KEY (device_fingerprint)
+              );
+            ''');
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS app_meta_table (
+                key TEXT NOT NULL,
+                value TEXT NOT NULL,
+                PRIMARY KEY (key)
+              );
+            ''');
+          }
         },
       );
 

@@ -1,0 +1,168 @@
+{
+  "app": {
+    "title": "نقطة البيع"
+  },
+  "common": {
+    "save": "حفظ",
+    "ok": "تمام",
+    "cancel": "إلغاء",
+    "failed": "فشل",
+    "refresh": "تحديث"
+  },
+  "setup": {
+    "title": "إعداد الجهاز",
+    "choose_role": "اختر دور هذا الجهاز",
+    "role_cashier_host": "كاشير / مضيف Windows",
+    "role_kds": "شاشة شيف KDS",
+    "role_waiter": "ويتر",
+    "role_manager": "مدير",
+    "role_accountant": "محاسب",
+    "pending_hint": "الجهاز الجديد يظهر Pending على الكاشير ولا يعمل قبل الموافقة."
+  },
+  "auth": {
+    "login_title": "تسجيل الدخول",
+    "username_or_id": "اسم المستخدم أو المعرف",
+    "pin": "PIN",
+    "login_button": "دخول",
+    "invalid_credentials": "بيانات غير صحيحة أو مقفل مؤقتا"
+  },
+  "shift": {
+    "open_title": "فتح وردية",
+    "open_hint": "افتح وردية قبل أول عملية دفع.",
+    "opening_cash": "النقدية الافتتاحية (قرش)",
+    "open_button": "فتح الوردية",
+    "login_first": "سجل دخول أولا"
+  },
+  "pos": {
+    "title": "الكاشير POS",
+    "placeholder": "أصناف + سلة + طاولات + تيك أواي + دفع مختلط + طباعة",
+    "pending_devices": "أجهزة في الانتظار"
+  },
+  "order": {
+    "dine_in": "صالة",
+    "takeaway": "سفري"
+  },
+  "kds": {
+    "title": "الشيف KDS",
+    "new": "جديد",
+    "cooking": "قيد التحضير",
+    "ready": "جاهز",
+    "start_cooking": "بدء التحضير",
+    "mark_ready": "جاهز",
+    "mark_served": "تم التسليم"
+  },
+  "waiter": {
+    "title": "الويتر",
+    "choose_table": "اختر الطاولة",
+    "send_order": "إرسال الطلب",
+    "order_sent": "تم إرسال الطلب",
+    "order_failed": "فشل",
+    "items_count": "صنف",
+    "no_data": "لا توجد طاولات أو أصناف بعد، تأكد من الاتصال بالكاشير"
+  },
+  "manager": {
+    "title": "المدير",
+    "restaurant_info": "بيانات المطعم",
+    "shifts": "الورديات",
+    "pending_devices": "أجهزة في الانتظار",
+    "language": "اللغة",
+    "placeholder": "KPIs + مبيعات + منيو + نسخ احتياطي"
+  },
+  "accountant": {
+    "title": "لوحة المحاسب",
+    "tab_summary": "ملخص",
+    "tab_expenses": "مصروفات",
+    "tab_refunds": "مرتجعات",
+    "tab_orders": "الطلبات",
+    "total_payments": "إجمالي المدفوعات",
+    "payments_count": "عدد المدفوعات",
+    "no_expenses": "لا توجد مصروفات",
+    "no_refunds": "لا توجد مرتجعات",
+    "no_orders": "لا توجد طلبات",
+    "create_refund": "إنشاء مرتجع",
+    "refund_title": "مرتجع جديد",
+    "refund_amount": "المبلغ (قرش)",
+    "refund_reason": "السبب",
+    "refund_method": "طريقة الرد",
+    "refund_execute": "تنفيذ",
+    "refund_success": "تم إنشاء المرتجع",
+    "refund_failed": "فشل المرتجع",
+    "no_paid_orders": "لا توجد طلبات مدفوعة",
+    "cash": "نقدي",
+    "card": "كارت"
+  },
+  "bootstrap": {
+    "title": "إعداد أول مدير",
+    "hint": "لا يوجد مستخدم افتراضي. أنشئ أول مدير للمتابعة.",
+    "restaurant_name": "اسم المطعم",
+    "manager_name": "اسم المدير",
+    "pin": "PIN",
+    "error": "أكمل البيانات، PIN 4 أرقام على الأقل",
+    "create": "إنشاء المدير",
+    "created_title": "تم إنشاء المدير",
+    "created_username": "اسم الدخول",
+    "created_id": "المعرف",
+    "ok": "تمام"
+  },
+  "settings": {
+    "title": "إعدادات المطعم",
+    "restaurant_section": "بيانات المطعم والفاتورة",
+    "restaurant_section_hint": "تظهر هذه البيانات على الإيصال المطبوع.",
+    "restaurant_name": "اسم المطعم",
+    "address": "العنوان",
+    "phone": "رقم الهاتف",
+    "tax_number": "الرقم الضريبي",
+    "receipt_footer": "تذييل الفاتورة",
+    "saved": "تم حفظ الإعدادات",
+    "save_error": "تعذر الحفظ"
+  },
+  "devices": {
+    "pending": "أجهزة في الانتظار",
+    "none": "لا توجد أجهزة في الانتظار",
+    "code": "كود",
+    "connected": "متصل",
+    "disconnected": "غير متصل",
+    "approve": "موافقة",
+    "reject": "رفض",
+    "host_only": "متاح على جهاز الكاشير فقط"
+  },
+  "pairing": {
+    "title": "ربط الجهاز",
+    "hint": "اعرض هذا الكود على الكاشير للموافقة",
+    "connecting": "جار الاتصال...",
+    "expires_in": "ينتهي خلال",
+    "expired": "انتهت صلاحية الكود، جار طلب كود جديد..."
+  },
+  "connect": {
+    "title": "الاتصال بالكاشير",
+    "host_ip": "عنوان الكاشير (IP)",
+    "device_name": "اسم الجهاز (مثال: ويتر 1)",
+    "button": "اتصال",
+    "connecting": "جار الاتصال...",
+    "error": "تعذر الاتصال بالكاشير"
+  },
+  "language": {
+    "title": "اللغة",
+    "arabic": "العربية",
+    "english": "الإنجليزية"
+  },
+  "license": {
+    "activation_title": "ترخيص البرنامج",
+    "device_fingerprint_label": "بصمة الجهاز",
+    "copy_button": "نسخ",
+    "start_demo_button": "تجربة مجانية (30 يومًا)",
+    "or_divider": "أو",
+    "pick_file_button": "اختر ملف الترخيص (.lic)",
+    "advanced_paste_toggle": "لصق كود التفعيل",
+    "code_label": "كود التفعيل",
+    "activate_button": "تفعيل",
+    "error_invalid_code": "كود غير صالح",
+    "error_demo_already_used": "التجربة المجانية مستخدمة سابقًا",
+    "error_device_mismatch": "الترخيص لا يتطابق مع هذا الجهاز",
+    "error_clock_changed": "تم تعديل تاريخ الجهاز",
+    "error_expired": "انتهت صلاحية الترخيص",
+    "error_not_activated": "الجهاز غير مفعّل",
+    "error_data_tampered": "بيانات الترخيص معدّلة",
+    "exit_app": "إنهاء التطبيق"
+  }
+}

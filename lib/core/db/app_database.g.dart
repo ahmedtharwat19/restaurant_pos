@@ -6795,6 +6795,19 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
   late final GeneratedColumn<String> recordedBy = GeneratedColumn<String>(
       'recorded_by', aliasedName, false,
       type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+      'status', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('pending'));
+  static const VerificationMeta _approvedByMeta =
+      const VerificationMeta('approvedBy');
+  @override
+  late final GeneratedColumn<String> approvedBy = GeneratedColumn<String>(
+      'approved_by', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _createdAtMeta =
       const VerificationMeta('createdAt');
   @override
@@ -6802,8 +6815,17 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
       'created_at', aliasedName, false,
       type: DriftSqlType.dateTime, requiredDuringInsert: true);
   @override
-  List<GeneratedColumn> get $columns =>
-      [id, shiftId, category, amount, description, recordedBy, createdAt];
+  List<GeneratedColumn> get $columns => [
+        id,
+        shiftId,
+        category,
+        amount,
+        description,
+        recordedBy,
+        status,
+        approvedBy,
+        createdAt
+      ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -6853,6 +6875,16 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
     } else if (isInserting) {
       context.missing(_recordedByMeta);
     }
+    if (data.containsKey('status')) {
+      context.handle(_statusMeta,
+          status.isAcceptableOrUnknown(data['status']!, _statusMeta));
+    }
+    if (data.containsKey('approved_by')) {
+      context.handle(
+          _approvedByMeta,
+          approvedBy.isAcceptableOrUnknown(
+              data['approved_by']!, _approvedByMeta));
+    }
     if (data.containsKey('created_at')) {
       context.handle(_createdAtMeta,
           createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
@@ -6880,6 +6912,10 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
           .read(DriftSqlType.string, data['${effectivePrefix}description'])!,
       recordedBy: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}recorded_by'])!,
+      status: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}status'])!,
+      approvedBy: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}approved_by']),
       createdAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
     );
@@ -6898,6 +6934,8 @@ class Expense extends DataClass implements Insertable<Expense> {
   final int amount;
   final String description;
   final String recordedBy;
+  final String status;
+  final String? approvedBy;
   final DateTime createdAt;
   const Expense(
       {required this.id,
@@ -6906,6 +6944,8 @@ class Expense extends DataClass implements Insertable<Expense> {
       required this.amount,
       required this.description,
       required this.recordedBy,
+      required this.status,
+      this.approvedBy,
       required this.createdAt});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -6916,6 +6956,10 @@ class Expense extends DataClass implements Insertable<Expense> {
     map['amount'] = Variable<int>(amount);
     map['description'] = Variable<String>(description);
     map['recorded_by'] = Variable<String>(recordedBy);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || approvedBy != null) {
+      map['approved_by'] = Variable<String>(approvedBy);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -6928,6 +6972,10 @@ class Expense extends DataClass implements Insertable<Expense> {
       amount: Value(amount),
       description: Value(description),
       recordedBy: Value(recordedBy),
+      status: Value(status),
+      approvedBy: approvedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approvedBy),
       createdAt: Value(createdAt),
     );
   }
@@ -6942,6 +6990,8 @@ class Expense extends DataClass implements Insertable<Expense> {
       amount: serializer.fromJson<int>(json['amount']),
       description: serializer.fromJson<String>(json['description']),
       recordedBy: serializer.fromJson<String>(json['recordedBy']),
+      status: serializer.fromJson<String>(json['status']),
+      approvedBy: serializer.fromJson<String?>(json['approvedBy']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -6955,6 +7005,8 @@ class Expense extends DataClass implements Insertable<Expense> {
       'amount': serializer.toJson<int>(amount),
       'description': serializer.toJson<String>(description),
       'recordedBy': serializer.toJson<String>(recordedBy),
+      'status': serializer.toJson<String>(status),
+      'approvedBy': serializer.toJson<String?>(approvedBy),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -6966,6 +7018,8 @@ class Expense extends DataClass implements Insertable<Expense> {
           int? amount,
           String? description,
           String? recordedBy,
+          String? status,
+          Value<String?> approvedBy = const Value.absent(),
           DateTime? createdAt}) =>
       Expense(
         id: id ?? this.id,
@@ -6974,6 +7028,8 @@ class Expense extends DataClass implements Insertable<Expense> {
         amount: amount ?? this.amount,
         description: description ?? this.description,
         recordedBy: recordedBy ?? this.recordedBy,
+        status: status ?? this.status,
+        approvedBy: approvedBy.present ? approvedBy.value : this.approvedBy,
         createdAt: createdAt ?? this.createdAt,
       );
   Expense copyWithCompanion(ExpensesCompanion data) {
@@ -6986,6 +7042,9 @@ class Expense extends DataClass implements Insertable<Expense> {
           data.description.present ? data.description.value : this.description,
       recordedBy:
           data.recordedBy.present ? data.recordedBy.value : this.recordedBy,
+      status: data.status.present ? data.status.value : this.status,
+      approvedBy:
+          data.approvedBy.present ? data.approvedBy.value : this.approvedBy,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -6999,14 +7058,16 @@ class Expense extends DataClass implements Insertable<Expense> {
           ..write('amount: $amount, ')
           ..write('description: $description, ')
           ..write('recordedBy: $recordedBy, ')
+          ..write('status: $status, ')
+          ..write('approvedBy: $approvedBy, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
-      id, shiftId, category, amount, description, recordedBy, createdAt);
+  int get hashCode => Object.hash(id, shiftId, category, amount, description,
+      recordedBy, status, approvedBy, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -7017,6 +7078,8 @@ class Expense extends DataClass implements Insertable<Expense> {
           other.amount == this.amount &&
           other.description == this.description &&
           other.recordedBy == this.recordedBy &&
+          other.status == this.status &&
+          other.approvedBy == this.approvedBy &&
           other.createdAt == this.createdAt);
 }
 
@@ -7027,6 +7090,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
   final Value<int> amount;
   final Value<String> description;
   final Value<String> recordedBy;
+  final Value<String> status;
+  final Value<String?> approvedBy;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const ExpensesCompanion({
@@ -7036,6 +7101,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     this.amount = const Value.absent(),
     this.description = const Value.absent(),
     this.recordedBy = const Value.absent(),
+    this.status = const Value.absent(),
+    this.approvedBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -7046,6 +7113,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     required int amount,
     required String description,
     required String recordedBy,
+    this.status = const Value.absent(),
+    this.approvedBy = const Value.absent(),
     required DateTime createdAt,
     this.rowid = const Value.absent(),
   })  : id = Value(id),
@@ -7062,6 +7131,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     Expression<int>? amount,
     Expression<String>? description,
     Expression<String>? recordedBy,
+    Expression<String>? status,
+    Expression<String>? approvedBy,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -7072,6 +7143,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
       if (amount != null) 'amount': amount,
       if (description != null) 'description': description,
       if (recordedBy != null) 'recorded_by': recordedBy,
+      if (status != null) 'status': status,
+      if (approvedBy != null) 'approved_by': approvedBy,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -7084,6 +7157,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
       Value<int>? amount,
       Value<String>? description,
       Value<String>? recordedBy,
+      Value<String>? status,
+      Value<String?>? approvedBy,
       Value<DateTime>? createdAt,
       Value<int>? rowid}) {
     return ExpensesCompanion(
@@ -7093,6 +7168,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
       amount: amount ?? this.amount,
       description: description ?? this.description,
       recordedBy: recordedBy ?? this.recordedBy,
+      status: status ?? this.status,
+      approvedBy: approvedBy ?? this.approvedBy,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -7119,6 +7196,12 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     if (recordedBy.present) {
       map['recorded_by'] = Variable<String>(recordedBy.value);
     }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (approvedBy.present) {
+      map['approved_by'] = Variable<String>(approvedBy.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -7137,7 +7220,849 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
           ..write('amount: $amount, ')
           ..write('description: $description, ')
           ..write('recordedBy: $recordedBy, ')
+          ..write('status: $status, ')
+          ..write('approvedBy: $approvedBy, ')
           ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LicenseTableTable extends LicenseTable
+    with TableInfo<$LicenseTableTable, LicenseTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LicenseTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+      'id', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(1));
+  static const VerificationMeta _licenseJsonMeta =
+      const VerificationMeta('licenseJson');
+  @override
+  late final GeneratedColumn<String> licenseJson = GeneratedColumn<String>(
+      'license_json', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _activatedAtMeta =
+      const VerificationMeta('activatedAt');
+  @override
+  late final GeneratedColumn<String> activatedAt = GeneratedColumn<String>(
+      'activated_at', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _lastCheckDateMeta =
+      const VerificationMeta('lastCheckDate');
+  @override
+  late final GeneratedColumn<String> lastCheckDate = GeneratedColumn<String>(
+      'last_check_date', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _remainingDaysMeta =
+      const VerificationMeta('remainingDays');
+  @override
+  late final GeneratedColumn<int> remainingDays = GeneratedColumn<int>(
+      'remaining_days', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _rawCodeMeta =
+      const VerificationMeta('rawCode');
+  @override
+  late final GeneratedColumn<String> rawCode = GeneratedColumn<String>(
+      'raw_code', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _integritySealMeta =
+      const VerificationMeta('integritySeal');
+  @override
+  late final GeneratedColumn<String> integritySeal = GeneratedColumn<String>(
+      'integrity_seal', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        licenseJson,
+        activatedAt,
+        lastCheckDate,
+        remainingDays,
+        rawCode,
+        integritySeal
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'license_table';
+  @override
+  VerificationContext validateIntegrity(Insertable<LicenseTableData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('license_json')) {
+      context.handle(
+          _licenseJsonMeta,
+          licenseJson.isAcceptableOrUnknown(
+              data['license_json']!, _licenseJsonMeta));
+    } else if (isInserting) {
+      context.missing(_licenseJsonMeta);
+    }
+    if (data.containsKey('activated_at')) {
+      context.handle(
+          _activatedAtMeta,
+          activatedAt.isAcceptableOrUnknown(
+              data['activated_at']!, _activatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_activatedAtMeta);
+    }
+    if (data.containsKey('last_check_date')) {
+      context.handle(
+          _lastCheckDateMeta,
+          lastCheckDate.isAcceptableOrUnknown(
+              data['last_check_date']!, _lastCheckDateMeta));
+    } else if (isInserting) {
+      context.missing(_lastCheckDateMeta);
+    }
+    if (data.containsKey('remaining_days')) {
+      context.handle(
+          _remainingDaysMeta,
+          remainingDays.isAcceptableOrUnknown(
+              data['remaining_days']!, _remainingDaysMeta));
+    }
+    if (data.containsKey('raw_code')) {
+      context.handle(_rawCodeMeta,
+          rawCode.isAcceptableOrUnknown(data['raw_code']!, _rawCodeMeta));
+    } else if (isInserting) {
+      context.missing(_rawCodeMeta);
+    }
+    if (data.containsKey('integrity_seal')) {
+      context.handle(
+          _integritySealMeta,
+          integritySeal.isAcceptableOrUnknown(
+              data['integrity_seal']!, _integritySealMeta));
+    } else if (isInserting) {
+      context.missing(_integritySealMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LicenseTableData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LicenseTableData(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}id'])!,
+      licenseJson: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}license_json'])!,
+      activatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}activated_at'])!,
+      lastCheckDate: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}last_check_date'])!,
+      remainingDays: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}remaining_days']),
+      rawCode: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}raw_code'])!,
+      integritySeal: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}integrity_seal'])!,
+    );
+  }
+
+  @override
+  $LicenseTableTable createAlias(String alias) {
+    return $LicenseTableTable(attachedDatabase, alias);
+  }
+}
+
+class LicenseTableData extends DataClass
+    implements Insertable<LicenseTableData> {
+  final int id;
+  final String licenseJson;
+  final String activatedAt;
+  final String lastCheckDate;
+  final int? remainingDays;
+  final String rawCode;
+  final String integritySeal;
+  const LicenseTableData(
+      {required this.id,
+      required this.licenseJson,
+      required this.activatedAt,
+      required this.lastCheckDate,
+      this.remainingDays,
+      required this.rawCode,
+      required this.integritySeal});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['license_json'] = Variable<String>(licenseJson);
+    map['activated_at'] = Variable<String>(activatedAt);
+    map['last_check_date'] = Variable<String>(lastCheckDate);
+    if (!nullToAbsent || remainingDays != null) {
+      map['remaining_days'] = Variable<int>(remainingDays);
+    }
+    map['raw_code'] = Variable<String>(rawCode);
+    map['integrity_seal'] = Variable<String>(integritySeal);
+    return map;
+  }
+
+  LicenseTableCompanion toCompanion(bool nullToAbsent) {
+    return LicenseTableCompanion(
+      id: Value(id),
+      licenseJson: Value(licenseJson),
+      activatedAt: Value(activatedAt),
+      lastCheckDate: Value(lastCheckDate),
+      remainingDays: remainingDays == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remainingDays),
+      rawCode: Value(rawCode),
+      integritySeal: Value(integritySeal),
+    );
+  }
+
+  factory LicenseTableData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LicenseTableData(
+      id: serializer.fromJson<int>(json['id']),
+      licenseJson: serializer.fromJson<String>(json['licenseJson']),
+      activatedAt: serializer.fromJson<String>(json['activatedAt']),
+      lastCheckDate: serializer.fromJson<String>(json['lastCheckDate']),
+      remainingDays: serializer.fromJson<int?>(json['remainingDays']),
+      rawCode: serializer.fromJson<String>(json['rawCode']),
+      integritySeal: serializer.fromJson<String>(json['integritySeal']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'licenseJson': serializer.toJson<String>(licenseJson),
+      'activatedAt': serializer.toJson<String>(activatedAt),
+      'lastCheckDate': serializer.toJson<String>(lastCheckDate),
+      'remainingDays': serializer.toJson<int?>(remainingDays),
+      'rawCode': serializer.toJson<String>(rawCode),
+      'integritySeal': serializer.toJson<String>(integritySeal),
+    };
+  }
+
+  LicenseTableData copyWith(
+          {int? id,
+          String? licenseJson,
+          String? activatedAt,
+          String? lastCheckDate,
+          Value<int?> remainingDays = const Value.absent(),
+          String? rawCode,
+          String? integritySeal}) =>
+      LicenseTableData(
+        id: id ?? this.id,
+        licenseJson: licenseJson ?? this.licenseJson,
+        activatedAt: activatedAt ?? this.activatedAt,
+        lastCheckDate: lastCheckDate ?? this.lastCheckDate,
+        remainingDays:
+            remainingDays.present ? remainingDays.value : this.remainingDays,
+        rawCode: rawCode ?? this.rawCode,
+        integritySeal: integritySeal ?? this.integritySeal,
+      );
+  LicenseTableData copyWithCompanion(LicenseTableCompanion data) {
+    return LicenseTableData(
+      id: data.id.present ? data.id.value : this.id,
+      licenseJson:
+          data.licenseJson.present ? data.licenseJson.value : this.licenseJson,
+      activatedAt:
+          data.activatedAt.present ? data.activatedAt.value : this.activatedAt,
+      lastCheckDate: data.lastCheckDate.present
+          ? data.lastCheckDate.value
+          : this.lastCheckDate,
+      remainingDays: data.remainingDays.present
+          ? data.remainingDays.value
+          : this.remainingDays,
+      rawCode: data.rawCode.present ? data.rawCode.value : this.rawCode,
+      integritySeal: data.integritySeal.present
+          ? data.integritySeal.value
+          : this.integritySeal,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LicenseTableData(')
+          ..write('id: $id, ')
+          ..write('licenseJson: $licenseJson, ')
+          ..write('activatedAt: $activatedAt, ')
+          ..write('lastCheckDate: $lastCheckDate, ')
+          ..write('remainingDays: $remainingDays, ')
+          ..write('rawCode: $rawCode, ')
+          ..write('integritySeal: $integritySeal')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, licenseJson, activatedAt, lastCheckDate,
+      remainingDays, rawCode, integritySeal);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LicenseTableData &&
+          other.id == this.id &&
+          other.licenseJson == this.licenseJson &&
+          other.activatedAt == this.activatedAt &&
+          other.lastCheckDate == this.lastCheckDate &&
+          other.remainingDays == this.remainingDays &&
+          other.rawCode == this.rawCode &&
+          other.integritySeal == this.integritySeal);
+}
+
+class LicenseTableCompanion extends UpdateCompanion<LicenseTableData> {
+  final Value<int> id;
+  final Value<String> licenseJson;
+  final Value<String> activatedAt;
+  final Value<String> lastCheckDate;
+  final Value<int?> remainingDays;
+  final Value<String> rawCode;
+  final Value<String> integritySeal;
+  const LicenseTableCompanion({
+    this.id = const Value.absent(),
+    this.licenseJson = const Value.absent(),
+    this.activatedAt = const Value.absent(),
+    this.lastCheckDate = const Value.absent(),
+    this.remainingDays = const Value.absent(),
+    this.rawCode = const Value.absent(),
+    this.integritySeal = const Value.absent(),
+  });
+  LicenseTableCompanion.insert({
+    this.id = const Value.absent(),
+    required String licenseJson,
+    required String activatedAt,
+    required String lastCheckDate,
+    this.remainingDays = const Value.absent(),
+    required String rawCode,
+    required String integritySeal,
+  })  : licenseJson = Value(licenseJson),
+        activatedAt = Value(activatedAt),
+        lastCheckDate = Value(lastCheckDate),
+        rawCode = Value(rawCode),
+        integritySeal = Value(integritySeal);
+  static Insertable<LicenseTableData> custom({
+    Expression<int>? id,
+    Expression<String>? licenseJson,
+    Expression<String>? activatedAt,
+    Expression<String>? lastCheckDate,
+    Expression<int>? remainingDays,
+    Expression<String>? rawCode,
+    Expression<String>? integritySeal,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (licenseJson != null) 'license_json': licenseJson,
+      if (activatedAt != null) 'activated_at': activatedAt,
+      if (lastCheckDate != null) 'last_check_date': lastCheckDate,
+      if (remainingDays != null) 'remaining_days': remainingDays,
+      if (rawCode != null) 'raw_code': rawCode,
+      if (integritySeal != null) 'integrity_seal': integritySeal,
+    });
+  }
+
+  LicenseTableCompanion copyWith(
+      {Value<int>? id,
+      Value<String>? licenseJson,
+      Value<String>? activatedAt,
+      Value<String>? lastCheckDate,
+      Value<int?>? remainingDays,
+      Value<String>? rawCode,
+      Value<String>? integritySeal}) {
+    return LicenseTableCompanion(
+      id: id ?? this.id,
+      licenseJson: licenseJson ?? this.licenseJson,
+      activatedAt: activatedAt ?? this.activatedAt,
+      lastCheckDate: lastCheckDate ?? this.lastCheckDate,
+      remainingDays: remainingDays ?? this.remainingDays,
+      rawCode: rawCode ?? this.rawCode,
+      integritySeal: integritySeal ?? this.integritySeal,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (licenseJson.present) {
+      map['license_json'] = Variable<String>(licenseJson.value);
+    }
+    if (activatedAt.present) {
+      map['activated_at'] = Variable<String>(activatedAt.value);
+    }
+    if (lastCheckDate.present) {
+      map['last_check_date'] = Variable<String>(lastCheckDate.value);
+    }
+    if (remainingDays.present) {
+      map['remaining_days'] = Variable<int>(remainingDays.value);
+    }
+    if (rawCode.present) {
+      map['raw_code'] = Variable<String>(rawCode.value);
+    }
+    if (integritySeal.present) {
+      map['integrity_seal'] = Variable<String>(integritySeal.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LicenseTableCompanion(')
+          ..write('id: $id, ')
+          ..write('licenseJson: $licenseJson, ')
+          ..write('activatedAt: $activatedAt, ')
+          ..write('lastCheckDate: $lastCheckDate, ')
+          ..write('remainingDays: $remainingDays, ')
+          ..write('rawCode: $rawCode, ')
+          ..write('integritySeal: $integritySeal')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ActivatedDeviceTableTable extends ActivatedDeviceTable
+    with TableInfo<$ActivatedDeviceTableTable, ActivatedDeviceTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ActivatedDeviceTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _deviceFingerprintMeta =
+      const VerificationMeta('deviceFingerprint');
+  @override
+  late final GeneratedColumn<String> deviceFingerprint =
+      GeneratedColumn<String>('device_fingerprint', aliasedName, false,
+          type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _slotNumberMeta =
+      const VerificationMeta('slotNumber');
+  @override
+  late final GeneratedColumn<int> slotNumber = GeneratedColumn<int>(
+      'slot_number', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _activatedAtMeta =
+      const VerificationMeta('activatedAt');
+  @override
+  late final GeneratedColumn<String> activatedAt = GeneratedColumn<String>(
+      'activated_at', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [deviceFingerprint, slotNumber, activatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'activated_device_table';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<ActivatedDeviceTableData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('device_fingerprint')) {
+      context.handle(
+          _deviceFingerprintMeta,
+          deviceFingerprint.isAcceptableOrUnknown(
+              data['device_fingerprint']!, _deviceFingerprintMeta));
+    } else if (isInserting) {
+      context.missing(_deviceFingerprintMeta);
+    }
+    if (data.containsKey('slot_number')) {
+      context.handle(
+          _slotNumberMeta,
+          slotNumber.isAcceptableOrUnknown(
+              data['slot_number']!, _slotNumberMeta));
+    }
+    if (data.containsKey('activated_at')) {
+      context.handle(
+          _activatedAtMeta,
+          activatedAt.isAcceptableOrUnknown(
+              data['activated_at']!, _activatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_activatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {deviceFingerprint};
+  @override
+  ActivatedDeviceTableData map(Map<String, dynamic> data,
+      {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ActivatedDeviceTableData(
+      deviceFingerprint: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}device_fingerprint'])!,
+      slotNumber: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}slot_number'])!,
+      activatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}activated_at'])!,
+    );
+  }
+
+  @override
+  $ActivatedDeviceTableTable createAlias(String alias) {
+    return $ActivatedDeviceTableTable(attachedDatabase, alias);
+  }
+}
+
+class ActivatedDeviceTableData extends DataClass
+    implements Insertable<ActivatedDeviceTableData> {
+  final String deviceFingerprint;
+  final int slotNumber;
+  final String activatedAt;
+  const ActivatedDeviceTableData(
+      {required this.deviceFingerprint,
+      required this.slotNumber,
+      required this.activatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['device_fingerprint'] = Variable<String>(deviceFingerprint);
+    map['slot_number'] = Variable<int>(slotNumber);
+    map['activated_at'] = Variable<String>(activatedAt);
+    return map;
+  }
+
+  ActivatedDeviceTableCompanion toCompanion(bool nullToAbsent) {
+    return ActivatedDeviceTableCompanion(
+      deviceFingerprint: Value(deviceFingerprint),
+      slotNumber: Value(slotNumber),
+      activatedAt: Value(activatedAt),
+    );
+  }
+
+  factory ActivatedDeviceTableData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ActivatedDeviceTableData(
+      deviceFingerprint: serializer.fromJson<String>(json['deviceFingerprint']),
+      slotNumber: serializer.fromJson<int>(json['slotNumber']),
+      activatedAt: serializer.fromJson<String>(json['activatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'deviceFingerprint': serializer.toJson<String>(deviceFingerprint),
+      'slotNumber': serializer.toJson<int>(slotNumber),
+      'activatedAt': serializer.toJson<String>(activatedAt),
+    };
+  }
+
+  ActivatedDeviceTableData copyWith(
+          {String? deviceFingerprint, int? slotNumber, String? activatedAt}) =>
+      ActivatedDeviceTableData(
+        deviceFingerprint: deviceFingerprint ?? this.deviceFingerprint,
+        slotNumber: slotNumber ?? this.slotNumber,
+        activatedAt: activatedAt ?? this.activatedAt,
+      );
+  ActivatedDeviceTableData copyWithCompanion(
+      ActivatedDeviceTableCompanion data) {
+    return ActivatedDeviceTableData(
+      deviceFingerprint: data.deviceFingerprint.present
+          ? data.deviceFingerprint.value
+          : this.deviceFingerprint,
+      slotNumber:
+          data.slotNumber.present ? data.slotNumber.value : this.slotNumber,
+      activatedAt:
+          data.activatedAt.present ? data.activatedAt.value : this.activatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ActivatedDeviceTableData(')
+          ..write('deviceFingerprint: $deviceFingerprint, ')
+          ..write('slotNumber: $slotNumber, ')
+          ..write('activatedAt: $activatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(deviceFingerprint, slotNumber, activatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ActivatedDeviceTableData &&
+          other.deviceFingerprint == this.deviceFingerprint &&
+          other.slotNumber == this.slotNumber &&
+          other.activatedAt == this.activatedAt);
+}
+
+class ActivatedDeviceTableCompanion
+    extends UpdateCompanion<ActivatedDeviceTableData> {
+  final Value<String> deviceFingerprint;
+  final Value<int> slotNumber;
+  final Value<String> activatedAt;
+  final Value<int> rowid;
+  const ActivatedDeviceTableCompanion({
+    this.deviceFingerprint = const Value.absent(),
+    this.slotNumber = const Value.absent(),
+    this.activatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ActivatedDeviceTableCompanion.insert({
+    required String deviceFingerprint,
+    this.slotNumber = const Value.absent(),
+    required String activatedAt,
+    this.rowid = const Value.absent(),
+  })  : deviceFingerprint = Value(deviceFingerprint),
+        activatedAt = Value(activatedAt);
+  static Insertable<ActivatedDeviceTableData> custom({
+    Expression<String>? deviceFingerprint,
+    Expression<int>? slotNumber,
+    Expression<String>? activatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (deviceFingerprint != null) 'device_fingerprint': deviceFingerprint,
+      if (slotNumber != null) 'slot_number': slotNumber,
+      if (activatedAt != null) 'activated_at': activatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ActivatedDeviceTableCompanion copyWith(
+      {Value<String>? deviceFingerprint,
+      Value<int>? slotNumber,
+      Value<String>? activatedAt,
+      Value<int>? rowid}) {
+    return ActivatedDeviceTableCompanion(
+      deviceFingerprint: deviceFingerprint ?? this.deviceFingerprint,
+      slotNumber: slotNumber ?? this.slotNumber,
+      activatedAt: activatedAt ?? this.activatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (deviceFingerprint.present) {
+      map['device_fingerprint'] = Variable<String>(deviceFingerprint.value);
+    }
+    if (slotNumber.present) {
+      map['slot_number'] = Variable<int>(slotNumber.value);
+    }
+    if (activatedAt.present) {
+      map['activated_at'] = Variable<String>(activatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ActivatedDeviceTableCompanion(')
+          ..write('deviceFingerprint: $deviceFingerprint, ')
+          ..write('slotNumber: $slotNumber, ')
+          ..write('activatedAt: $activatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AppMetaTableTable extends AppMetaTable
+    with TableInfo<$AppMetaTableTable, AppMetaTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AppMetaTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+      'key', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+      'value', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [key, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'app_meta_table';
+  @override
+  VerificationContext validateIntegrity(Insertable<AppMetaTableData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+          _keyMeta, key.isAcceptableOrUnknown(data['key']!, _keyMeta));
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+          _valueMeta, value.isAcceptableOrUnknown(data['value']!, _valueMeta));
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  AppMetaTableData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppMetaTableData(
+      key: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}key'])!,
+      value: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}value'])!,
+    );
+  }
+
+  @override
+  $AppMetaTableTable createAlias(String alias) {
+    return $AppMetaTableTable(attachedDatabase, alias);
+  }
+}
+
+class AppMetaTableData extends DataClass
+    implements Insertable<AppMetaTableData> {
+  final String key;
+  final String value;
+  const AppMetaTableData({required this.key, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  AppMetaTableCompanion toCompanion(bool nullToAbsent) {
+    return AppMetaTableCompanion(
+      key: Value(key),
+      value: Value(value),
+    );
+  }
+
+  factory AppMetaTableData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppMetaTableData(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  AppMetaTableData copyWith({String? key, String? value}) => AppMetaTableData(
+        key: key ?? this.key,
+        value: value ?? this.value,
+      );
+  AppMetaTableData copyWithCompanion(AppMetaTableCompanion data) {
+    return AppMetaTableData(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppMetaTableData(')
+          ..write('key: $key, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppMetaTableData &&
+          other.key == this.key &&
+          other.value == this.value);
+}
+
+class AppMetaTableCompanion extends UpdateCompanion<AppMetaTableData> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<int> rowid;
+  const AppMetaTableCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AppMetaTableCompanion.insert({
+    required String key,
+    required String value,
+    this.rowid = const Value.absent(),
+  })  : key = Value(key),
+        value = Value(value);
+  static Insertable<AppMetaTableData> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AppMetaTableCompanion copyWith(
+      {Value<String>? key, Value<String>? value, Value<int>? rowid}) {
+    return AppMetaTableCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppMetaTableCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7165,6 +8090,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PrintQueueTable printQueue = $PrintQueueTable(this);
   late final $PrintersTable printers = $PrintersTable(this);
   late final $ExpensesTable expenses = $ExpensesTable(this);
+  late final $LicenseTableTable licenseTable = $LicenseTableTable(this);
+  late final $ActivatedDeviceTableTable activatedDeviceTable =
+      $ActivatedDeviceTableTable(this);
+  late final $AppMetaTableTable appMetaTable = $AppMetaTableTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7186,7 +8115,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         processedRequests,
         printQueue,
         printers,
-        expenses
+        expenses,
+        licenseTable,
+        activatedDeviceTable,
+        appMetaTable
       ];
 }
 
@@ -10951,6 +11883,8 @@ typedef $$ExpensesTableCreateCompanionBuilder = ExpensesCompanion Function({
   required int amount,
   required String description,
   required String recordedBy,
+  Value<String> status,
+  Value<String?> approvedBy,
   required DateTime createdAt,
   Value<int> rowid,
 });
@@ -10961,6 +11895,8 @@ typedef $$ExpensesTableUpdateCompanionBuilder = ExpensesCompanion Function({
   Value<int> amount,
   Value<String> description,
   Value<String> recordedBy,
+  Value<String> status,
+  Value<String?> approvedBy,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -10991,6 +11927,12 @@ class $$ExpensesTableFilterComposer
 
   ColumnFilters<String> get recordedBy => $composableBuilder(
       column: $table.recordedBy, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get approvedBy => $composableBuilder(
+      column: $table.approvedBy, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnFilters(column));
@@ -11023,6 +11965,12 @@ class $$ExpensesTableOrderingComposer
   ColumnOrderings<String> get recordedBy => $composableBuilder(
       column: $table.recordedBy, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get approvedBy => $composableBuilder(
+      column: $table.approvedBy, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 }
@@ -11053,6 +12001,12 @@ class $$ExpensesTableAnnotationComposer
 
   GeneratedColumn<String> get recordedBy => $composableBuilder(
       column: $table.recordedBy, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get approvedBy => $composableBuilder(
+      column: $table.approvedBy, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -11087,6 +12041,8 @@ class $$ExpensesTableTableManager extends RootTableManager<
             Value<int> amount = const Value.absent(),
             Value<String> description = const Value.absent(),
             Value<String> recordedBy = const Value.absent(),
+            Value<String> status = const Value.absent(),
+            Value<String?> approvedBy = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
@@ -11097,6 +12053,8 @@ class $$ExpensesTableTableManager extends RootTableManager<
             amount: amount,
             description: description,
             recordedBy: recordedBy,
+            status: status,
+            approvedBy: approvedBy,
             createdAt: createdAt,
             rowid: rowid,
           ),
@@ -11107,6 +12065,8 @@ class $$ExpensesTableTableManager extends RootTableManager<
             required int amount,
             required String description,
             required String recordedBy,
+            Value<String> status = const Value.absent(),
+            Value<String?> approvedBy = const Value.absent(),
             required DateTime createdAt,
             Value<int> rowid = const Value.absent(),
           }) =>
@@ -11117,6 +12077,8 @@ class $$ExpensesTableTableManager extends RootTableManager<
             amount: amount,
             description: description,
             recordedBy: recordedBy,
+            status: status,
+            approvedBy: approvedBy,
             createdAt: createdAt,
             rowid: rowid,
           ),
@@ -11142,6 +12104,498 @@ typedef $$ExpensesTableProcessedTableManager = ProcessedTableManager<
     $$ExpensesTableUpdateCompanionBuilder,
     (Expense, BaseReferences<_$AppDatabase, $ExpensesTable, Expense>),
     Expense,
+    PrefetchHooks Function()>;
+typedef $$LicenseTableTableCreateCompanionBuilder = LicenseTableCompanion
+    Function({
+  Value<int> id,
+  required String licenseJson,
+  required String activatedAt,
+  required String lastCheckDate,
+  Value<int?> remainingDays,
+  required String rawCode,
+  required String integritySeal,
+});
+typedef $$LicenseTableTableUpdateCompanionBuilder = LicenseTableCompanion
+    Function({
+  Value<int> id,
+  Value<String> licenseJson,
+  Value<String> activatedAt,
+  Value<String> lastCheckDate,
+  Value<int?> remainingDays,
+  Value<String> rawCode,
+  Value<String> integritySeal,
+});
+
+class $$LicenseTableTableFilterComposer
+    extends Composer<_$AppDatabase, $LicenseTableTable> {
+  $$LicenseTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get licenseJson => $composableBuilder(
+      column: $table.licenseJson, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get activatedAt => $composableBuilder(
+      column: $table.activatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get lastCheckDate => $composableBuilder(
+      column: $table.lastCheckDate, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get remainingDays => $composableBuilder(
+      column: $table.remainingDays, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get rawCode => $composableBuilder(
+      column: $table.rawCode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get integritySeal => $composableBuilder(
+      column: $table.integritySeal, builder: (column) => ColumnFilters(column));
+}
+
+class $$LicenseTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $LicenseTableTable> {
+  $$LicenseTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get licenseJson => $composableBuilder(
+      column: $table.licenseJson, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get activatedAt => $composableBuilder(
+      column: $table.activatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get lastCheckDate => $composableBuilder(
+      column: $table.lastCheckDate,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get remainingDays => $composableBuilder(
+      column: $table.remainingDays,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get rawCode => $composableBuilder(
+      column: $table.rawCode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get integritySeal => $composableBuilder(
+      column: $table.integritySeal,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $$LicenseTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LicenseTableTable> {
+  $$LicenseTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get licenseJson => $composableBuilder(
+      column: $table.licenseJson, builder: (column) => column);
+
+  GeneratedColumn<String> get activatedAt => $composableBuilder(
+      column: $table.activatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get lastCheckDate => $composableBuilder(
+      column: $table.lastCheckDate, builder: (column) => column);
+
+  GeneratedColumn<int> get remainingDays => $composableBuilder(
+      column: $table.remainingDays, builder: (column) => column);
+
+  GeneratedColumn<String> get rawCode =>
+      $composableBuilder(column: $table.rawCode, builder: (column) => column);
+
+  GeneratedColumn<String> get integritySeal => $composableBuilder(
+      column: $table.integritySeal, builder: (column) => column);
+}
+
+class $$LicenseTableTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $LicenseTableTable,
+    LicenseTableData,
+    $$LicenseTableTableFilterComposer,
+    $$LicenseTableTableOrderingComposer,
+    $$LicenseTableTableAnnotationComposer,
+    $$LicenseTableTableCreateCompanionBuilder,
+    $$LicenseTableTableUpdateCompanionBuilder,
+    (
+      LicenseTableData,
+      BaseReferences<_$AppDatabase, $LicenseTableTable, LicenseTableData>
+    ),
+    LicenseTableData,
+    PrefetchHooks Function()> {
+  $$LicenseTableTableTableManager(_$AppDatabase db, $LicenseTableTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LicenseTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LicenseTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LicenseTableTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<String> licenseJson = const Value.absent(),
+            Value<String> activatedAt = const Value.absent(),
+            Value<String> lastCheckDate = const Value.absent(),
+            Value<int?> remainingDays = const Value.absent(),
+            Value<String> rawCode = const Value.absent(),
+            Value<String> integritySeal = const Value.absent(),
+          }) =>
+              LicenseTableCompanion(
+            id: id,
+            licenseJson: licenseJson,
+            activatedAt: activatedAt,
+            lastCheckDate: lastCheckDate,
+            remainingDays: remainingDays,
+            rawCode: rawCode,
+            integritySeal: integritySeal,
+          ),
+          createCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            required String licenseJson,
+            required String activatedAt,
+            required String lastCheckDate,
+            Value<int?> remainingDays = const Value.absent(),
+            required String rawCode,
+            required String integritySeal,
+          }) =>
+              LicenseTableCompanion.insert(
+            id: id,
+            licenseJson: licenseJson,
+            activatedAt: activatedAt,
+            lastCheckDate: lastCheckDate,
+            remainingDays: remainingDays,
+            rawCode: rawCode,
+            integritySeal: integritySeal,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$LicenseTableTable, LicenseTableData>(table),
+                    BaseReferences<_$AppDatabase, $LicenseTableTable,
+                        LicenseTableData>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$LicenseTableTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $LicenseTableTable,
+    LicenseTableData,
+    $$LicenseTableTableFilterComposer,
+    $$LicenseTableTableOrderingComposer,
+    $$LicenseTableTableAnnotationComposer,
+    $$LicenseTableTableCreateCompanionBuilder,
+    $$LicenseTableTableUpdateCompanionBuilder,
+    (
+      LicenseTableData,
+      BaseReferences<_$AppDatabase, $LicenseTableTable, LicenseTableData>
+    ),
+    LicenseTableData,
+    PrefetchHooks Function()>;
+typedef $$ActivatedDeviceTableTableCreateCompanionBuilder
+    = ActivatedDeviceTableCompanion Function({
+  required String deviceFingerprint,
+  Value<int> slotNumber,
+  required String activatedAt,
+  Value<int> rowid,
+});
+typedef $$ActivatedDeviceTableTableUpdateCompanionBuilder
+    = ActivatedDeviceTableCompanion Function({
+  Value<String> deviceFingerprint,
+  Value<int> slotNumber,
+  Value<String> activatedAt,
+  Value<int> rowid,
+});
+
+class $$ActivatedDeviceTableTableFilterComposer
+    extends Composer<_$AppDatabase, $ActivatedDeviceTableTable> {
+  $$ActivatedDeviceTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get deviceFingerprint => $composableBuilder(
+      column: $table.deviceFingerprint,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get slotNumber => $composableBuilder(
+      column: $table.slotNumber, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get activatedAt => $composableBuilder(
+      column: $table.activatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$ActivatedDeviceTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $ActivatedDeviceTableTable> {
+  $$ActivatedDeviceTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get deviceFingerprint => $composableBuilder(
+      column: $table.deviceFingerprint,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get slotNumber => $composableBuilder(
+      column: $table.slotNumber, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get activatedAt => $composableBuilder(
+      column: $table.activatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$ActivatedDeviceTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ActivatedDeviceTableTable> {
+  $$ActivatedDeviceTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get deviceFingerprint => $composableBuilder(
+      column: $table.deviceFingerprint, builder: (column) => column);
+
+  GeneratedColumn<int> get slotNumber => $composableBuilder(
+      column: $table.slotNumber, builder: (column) => column);
+
+  GeneratedColumn<String> get activatedAt => $composableBuilder(
+      column: $table.activatedAt, builder: (column) => column);
+}
+
+class $$ActivatedDeviceTableTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $ActivatedDeviceTableTable,
+    ActivatedDeviceTableData,
+    $$ActivatedDeviceTableTableFilterComposer,
+    $$ActivatedDeviceTableTableOrderingComposer,
+    $$ActivatedDeviceTableTableAnnotationComposer,
+    $$ActivatedDeviceTableTableCreateCompanionBuilder,
+    $$ActivatedDeviceTableTableUpdateCompanionBuilder,
+    (
+      ActivatedDeviceTableData,
+      BaseReferences<_$AppDatabase, $ActivatedDeviceTableTable,
+          ActivatedDeviceTableData>
+    ),
+    ActivatedDeviceTableData,
+    PrefetchHooks Function()> {
+  $$ActivatedDeviceTableTableTableManager(
+      _$AppDatabase db, $ActivatedDeviceTableTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ActivatedDeviceTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ActivatedDeviceTableTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ActivatedDeviceTableTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> deviceFingerprint = const Value.absent(),
+            Value<int> slotNumber = const Value.absent(),
+            Value<String> activatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ActivatedDeviceTableCompanion(
+            deviceFingerprint: deviceFingerprint,
+            slotNumber: slotNumber,
+            activatedAt: activatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String deviceFingerprint,
+            Value<int> slotNumber = const Value.absent(),
+            required String activatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ActivatedDeviceTableCompanion.insert(
+            deviceFingerprint: deviceFingerprint,
+            slotNumber: slotNumber,
+            activatedAt: activatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$ActivatedDeviceTableTable,
+                        ActivatedDeviceTableData>(table),
+                    BaseReferences<_$AppDatabase, $ActivatedDeviceTableTable,
+                        ActivatedDeviceTableData>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$ActivatedDeviceTableTableProcessedTableManager
+    = ProcessedTableManager<
+        _$AppDatabase,
+        $ActivatedDeviceTableTable,
+        ActivatedDeviceTableData,
+        $$ActivatedDeviceTableTableFilterComposer,
+        $$ActivatedDeviceTableTableOrderingComposer,
+        $$ActivatedDeviceTableTableAnnotationComposer,
+        $$ActivatedDeviceTableTableCreateCompanionBuilder,
+        $$ActivatedDeviceTableTableUpdateCompanionBuilder,
+        (
+          ActivatedDeviceTableData,
+          BaseReferences<_$AppDatabase, $ActivatedDeviceTableTable,
+              ActivatedDeviceTableData>
+        ),
+        ActivatedDeviceTableData,
+        PrefetchHooks Function()>;
+typedef $$AppMetaTableTableCreateCompanionBuilder = AppMetaTableCompanion
+    Function({
+  required String key,
+  required String value,
+  Value<int> rowid,
+});
+typedef $$AppMetaTableTableUpdateCompanionBuilder = AppMetaTableCompanion
+    Function({
+  Value<String> key,
+  Value<String> value,
+  Value<int> rowid,
+});
+
+class $$AppMetaTableTableFilterComposer
+    extends Composer<_$AppDatabase, $AppMetaTableTable> {
+  $$AppMetaTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnFilters(column));
+}
+
+class $$AppMetaTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $AppMetaTableTable> {
+  $$AppMetaTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnOrderings(column));
+}
+
+class $$AppMetaTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AppMetaTableTable> {
+  $$AppMetaTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$AppMetaTableTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $AppMetaTableTable,
+    AppMetaTableData,
+    $$AppMetaTableTableFilterComposer,
+    $$AppMetaTableTableOrderingComposer,
+    $$AppMetaTableTableAnnotationComposer,
+    $$AppMetaTableTableCreateCompanionBuilder,
+    $$AppMetaTableTableUpdateCompanionBuilder,
+    (
+      AppMetaTableData,
+      BaseReferences<_$AppDatabase, $AppMetaTableTable, AppMetaTableData>
+    ),
+    AppMetaTableData,
+    PrefetchHooks Function()> {
+  $$AppMetaTableTableTableManager(_$AppDatabase db, $AppMetaTableTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AppMetaTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AppMetaTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AppMetaTableTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AppMetaTableCompanion(
+            key: key,
+            value: value,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String key,
+            required String value,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AppMetaTableCompanion.insert(
+            key: key,
+            value: value,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$AppMetaTableTable, AppMetaTableData>(table),
+                    BaseReferences<_$AppDatabase, $AppMetaTableTable,
+                        AppMetaTableData>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$AppMetaTableTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $AppMetaTableTable,
+    AppMetaTableData,
+    $$AppMetaTableTableFilterComposer,
+    $$AppMetaTableTableOrderingComposer,
+    $$AppMetaTableTableAnnotationComposer,
+    $$AppMetaTableTableCreateCompanionBuilder,
+    $$AppMetaTableTableUpdateCompanionBuilder,
+    (
+      AppMetaTableData,
+      BaseReferences<_$AppDatabase, $AppMetaTableTable, AppMetaTableData>
+    ),
+    AppMetaTableData,
     PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
@@ -11181,4 +12635,10 @@ class $AppDatabaseManager {
       $$PrintersTableTableManager(_db, _db.printers);
   $$ExpensesTableTableManager get expenses =>
       $$ExpensesTableTableManager(_db, _db.expenses);
+  $$LicenseTableTableTableManager get licenseTable =>
+      $$LicenseTableTableTableManager(_db, _db.licenseTable);
+  $$ActivatedDeviceTableTableTableManager get activatedDeviceTable =>
+      $$ActivatedDeviceTableTableTableManager(_db, _db.activatedDeviceTable);
+  $$AppMetaTableTableTableManager get appMetaTable =>
+      $$AppMetaTableTableTableManager(_db, _db.appMetaTable);
 }

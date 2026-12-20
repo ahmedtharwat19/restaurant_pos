@@ -9,6 +9,9 @@ import 'core/db/app_database.dart';
 import 'core/network/host_server.dart';
 import 'core/network/outbox.dart';
 import 'core/network/ws_client.dart';
+import 'core/session.dart';
+
+export 'core/session.dart';
 
 final databaseProvider =
     Provider<AppDatabase>((ref) => throw UnimplementedError());
@@ -18,11 +21,19 @@ final needsSetupProvider = StateProvider<bool>((ref) => false);
 class LocalClient {
   LocalClient(this.server);
   final HostServer server;
+  final ValueNotifier<Map<String, dynamic>?> snapshot = ValueNotifier(null);
 
   Future<Map<String, dynamic>> sendCommand(String msg, String requestId) async {
     try {
-      return await server
+      final result = await server
           .handleLocalCommand(jsonDecode(msg) as Map<String, dynamic>);
+      try {
+        snapshot.value = await server.buildSnapshot();
+      } catch (e, st) {
+        debugPrint('local snapshot failed: $e');
+        debugPrintStack(stackTrace: st);
+      }
+      return result;
     } catch (e) {
       final raw = '$e';
       final friendly = raw.contains('forbidden')
@@ -43,8 +54,6 @@ class LocalClient {
   }
 }
 
-final wsClientProvider = Provider<dynamic>((ref) => null);
-final currentUserIdProvider = StateProvider<String?>((ref) => null);
 final authServiceProvider =
     Provider<AuthService>((ref) => AuthService(ref.watch(databaseProvider)));
 

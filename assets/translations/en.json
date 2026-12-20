@@ -1,0 +1,168 @@
+{
+  "app": {
+    "title": "Restaurant POS"
+  },
+  "common": {
+    "save": "Save",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "failed": "Failed",
+    "refresh": "Refresh"
+  },
+  "setup": {
+    "title": "Device Setup",
+    "choose_role": "Choose this device's role",
+    "role_cashier_host": "Cashier / Windows Host",
+    "role_kds": "KDS Chef Screen",
+    "role_waiter": "Waiter",
+    "role_manager": "Manager",
+    "role_accountant": "Accountant",
+    "pending_hint": "New devices appear Pending on cashier and will not work before approval."
+  },
+  "auth": {
+    "login_title": "Login",
+    "username_or_id": "Username or ID",
+    "pin": "PIN",
+    "login_button": "Login",
+    "invalid_credentials": "Invalid credentials or temporarily locked"
+  },
+  "shift": {
+    "open_title": "Open Shift",
+    "open_hint": "Open a shift before the first payment.",
+    "opening_cash": "Opening Cash (piasters)",
+    "open_button": "Open Shift",
+    "login_first": "Login first"
+  },
+  "pos": {
+    "title": "Cashier POS",
+    "placeholder": "Items + Cart + Tables + Takeaway + Split Payment + Print",
+    "pending_devices": "Pending Devices"
+  },
+  "order": {
+    "dine_in": "Dine-in",
+    "takeaway": "Takeaway"
+  },
+  "kds": {
+    "title": "Chef KDS",
+    "new": "New",
+    "cooking": "Cooking",
+    "ready": "Ready",
+    "start_cooking": "Start Cooking",
+    "mark_ready": "Ready",
+    "mark_served": "Mark Served"
+  },
+  "waiter": {
+    "title": "Waiter",
+    "choose_table": "Choose Table",
+    "send_order": "Send Order",
+    "order_sent": "Order Sent",
+    "order_failed": "Failed",
+    "items_count": "items",
+    "no_data": "No tables or items yet, check the cashier connection"
+  },
+  "manager": {
+    "title": "Manager",
+    "restaurant_info": "Restaurant Info",
+    "shifts": "Shifts",
+    "pending_devices": "Pending Devices",
+    "language": "Language",
+    "placeholder": "KPIs + Sales + Menu + Backup"
+  },
+  "accountant": {
+    "title": "Accountant Dashboard",
+    "tab_summary": "Summary",
+    "tab_expenses": "Expenses",
+    "tab_refunds": "Refunds",
+    "tab_orders": "Orders",
+    "total_payments": "Total Payments",
+    "payments_count": "Payments Count",
+    "no_expenses": "No expenses",
+    "no_refunds": "No refunds",
+    "no_orders": "No orders",
+    "create_refund": "Create Refund",
+    "refund_title": "New Refund",
+    "refund_amount": "Amount (piasters)",
+    "refund_reason": "Reason",
+    "refund_method": "Refund Method",
+    "refund_execute": "Execute",
+    "refund_success": "Refund Created",
+    "refund_failed": "Refund Failed",
+    "no_paid_orders": "No paid orders",
+    "cash": "Cash",
+    "card": "Card"
+  },
+  "bootstrap": {
+    "title": "Initial Manager Setup",
+    "hint": "No default user. Create the first manager to continue.",
+    "restaurant_name": "Restaurant Name",
+    "manager_name": "Manager Name",
+    "pin": "PIN",
+    "error": "Complete fields, PIN at least 4 digits",
+    "create": "Create Manager",
+    "created_title": "Manager Created",
+    "created_username": "Username",
+    "created_id": "ID",
+    "ok": "OK"
+  },
+  "settings": {
+    "title": "Restaurant Settings",
+    "restaurant_section": "Restaurant & Receipt Info",
+    "restaurant_section_hint": "These data appear on the printed receipt.",
+    "restaurant_name": "Restaurant Name",
+    "address": "Address",
+    "phone": "Phone Number",
+    "tax_number": "Tax Number",
+    "receipt_footer": "Receipt Footer",
+    "saved": "Settings saved",
+    "save_error": "Save failed"
+  },
+  "devices": {
+    "pending": "Pending Devices",
+    "none": "No pending devices",
+    "code": "Code",
+    "connected": "Connected",
+    "disconnected": "Disconnected",
+    "approve": "Approve",
+    "reject": "Reject",
+    "host_only": "Available on cashier host only"
+  },
+  "pairing": {
+    "title": "Pair Device",
+    "hint": "Show this code to the cashier for approval",
+    "connecting": "Connecting...",
+    "expires_in": "Expires in",
+    "expired": "Code expired, requesting a new one..."
+  },
+  "connect": {
+    "title": "Connect to Cashier",
+    "host_ip": "Cashier Address (IP)",
+    "device_name": "Device Name (e.g. Waiter 1)",
+    "button": "Connect",
+    "connecting": "Connecting...",
+    "error": "Cannot connect to cashier"
+  },
+  "language": {
+    "title": "Language",
+    "arabic": "Arabic",
+    "english": "English"
+  },
+  "license": {
+    "activation_title": "ترخيص البرنامج",
+    "device_fingerprint_label": "بصمة الجهاز",
+    "copy_button": "نسخ",
+    "start_demo_button": "تجربة مجانية (30 يومًا)",
+    "or_divider": "أو",
+    "pick_file_button": "اختر ملف الترخيص (.lic)",
+    "advanced_paste_toggle": "لصق كود التفعيل",
+    "code_label": "كود التفعيل",
+    "activate_button": "تفعيل",
+    "error_invalid_code": "كود غير صالح",
+    "error_demo_already_used": "التجربة المجانية مستخدمة سابقًا",
+    "error_device_mismatch": "الترخيص لا يتطابق مع هذا الجهاز",
+    "error_clock_changed": "تم تعديل تاريخ الجهاز",
+    "error_expired": "انتهت صلاحية الترخيص",
+    "error_not_activated": "الجهاز غير مفعّل",
+    "error_data_tampered": "License data tampered",
+    "exit_app": "Exit Application"
+  }
+}

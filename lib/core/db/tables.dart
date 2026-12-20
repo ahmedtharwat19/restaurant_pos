@@ -230,8 +230,44 @@ class Expenses extends Table {
   IntColumn get amount => integer()();
   TextColumn get description => text()();
   TextColumn get recordedBy => text()();
+  TextColumn get status => text().withDefault(const Constant('pending'))();
+  TextColumn get approvedBy => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+// ---------------------------------------------------------------------------
+// Schema v3 - جداول نظام الترخيص (مقتطف ومتكيف من PayRolls)
+// ---------------------------------------------------------------------------
+
+class LicenseTable extends Table {
+  IntColumn get id => integer().withDefault(const Constant(1))();
+  TextColumn get licenseJson => text()();
+  TextColumn get activatedAt => text()();
+  TextColumn get lastCheckDate => text()();
+  IntColumn get remainingDays => integer().nullable()();
+  TextColumn get rawCode => text()();
+  TextColumn get integritySeal => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class ActivatedDeviceTable extends Table {
+  TextColumn get deviceFingerprint => text()();
+  IntColumn get slotNumber => integer().withDefault(const Constant(0))();
+  TextColumn get activatedAt => text()();
+
+  @override
+  Set<Column> get primaryKey => {deviceFingerprint};
+}
+
+class AppMetaTable extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
 }
