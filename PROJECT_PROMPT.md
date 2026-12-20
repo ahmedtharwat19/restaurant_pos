@@ -76,8 +76,9 @@ flutter run -d <android>     # عميل (ويتر/KDS/مدير/محاسب)
 - `flutter analyze lib` → **No issues found**.
 - `flutter test` → **11/11 ناجح**.
 - آخر commit: `4dfce92` "Add financial statements: P&L, cash flow, expense breakdown, period comparison".
-- تم تنفيذ: نظام الترخيص، ش splash، شاشة أول مدير، الورديات، POS (دفع مقسّم)، المحاسبة المالية الشاملة (P&L، تدفق نقدي، مصروفات، مقارنة فترات)، وصفات ومكونات (Schema v4 + `costSnapshot`)، عرض KDS/ويتر/محاسب كواجهة جاهزة للتوسعة.
-- ما تبقى: تفعيل KDS وويتر فعلياً، أمر مرتجع (`REFUND`) من الواجهة، إنشاء ملفات أيقونات PNG من SVG (`assets/logo/puresip_logo.svg`)، مفتاح localization `app.title` لا يُحل بعد على Windows.
+- تم تنفيذ: نظام الترخيص، ش splash، شاشة أول مدير، الورديات، POS (دفع مقسّم)، المحاسبة المالية الشاملة (P&L، تدفق نقدي، مصروفات، مقارنة فترات)، وصفات ومكونات (Schema v4 + `costSnapshot`)، **KDS فعّال (`SET_ITEM_STATUS`)**، **ويتر فعّال (`CREATE_ORDER`)**، **واجهة مرتجع (`REFUND`) في شاشة المحاسب**، **إغلاق وردية داخل POS**.
+- ما تبقى: لا توجد مهام وظيفية معلقة. جميع الميزات المخطط لها منجزة.
+- إنشاء ملفات أيقونة PNG غير مطلوب (تُستخدم `flutter_svg` من `assets/logo/puresip_logo.svg`).
 
 ## 7. توجيهات الالتزام (commit/push)
 
