@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' hide Column;
+import 'package:drift/drift.dart' as drift;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -7,7 +7,9 @@ import '../../bootstrap.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_brand.dart';
 
-/// Financial overview: sales, refunds, expenses, cash drops and shift totals.
+/// Financial overview: sales, refunds, expenses, cash drops, shift totals,
+/// income statement, cash-flow breakdown, expense categories, and period
+/// comparison. Only local/financial data — no customer PII.
 class FinanceScreen extends ConsumerStatefulWidget {
   const FinanceScreen({super.key});
 
@@ -16,22 +18,32 @@ class FinanceScreen extends ConsumerStatefulWidget {
 }
 
 class _FinanceScreenState extends ConsumerState<FinanceScreen> {
+  int _tab = 0; // 0=ملخص, 1=دخل, 2=مصروفات, 3=تدفق نقدي
   int _rangeDays = 1; // 1 = today, 7, 30, 0 = all
   bool _loading = true;
-  int _sales = 0;
-  int _orders = 0;
-  int _refunds = 0;
-  int _expenses = 0;
-  int _drops = 0;
-  final Map<String, int> _byMethod = {};
+
+  int _grossSales = 0; // sum of payments
+  int _refundsTotal = 0;
+  int _netSales = 0;
+  int _cogs = 0; // cost of goods sold (from costSnapshot)
+  int _grossProfit = 0;
+  int _expensesTotal = 0;
+  int _netProfit = 0;
+  int _dropsTotal = 0;
+  int _taxCollected = 0;
+  int _orderCount = 0;
+  int _avgTicket = 0;
+  final Map<String, int> _byMethod = {}; // method -> amount
+  List<Map<String, dynamic>> _expenseByCategory = [];
+  List<Map<String, dynamic>> _topItems = [];
+  List<Map<String, dynamic>> _salesByTable = [];
   List<Refund> _refundRows = [];
   List<Expense> _expenseRows = [];
   List<CashDrop> _dropRows = [];
-  // deeper reports
-  List<Map<String, dynamic>> _topItems = [];
-  int _avgTicket = 0;
-  int _totalTax = 0;
-  List<Map<String, dynamic>> _salesByTable = [];
+  // period comparison snapshots
+  int _prevNetSales = 0;
+  int _prevExpenses = 0;
+  int _prevNetProfit = 0;
 
   @override
   void initState() {
@@ -50,56 +62,91 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     setState(() => _loading = true);
     final db = ref.read(databaseProvider);
     final from = _from;
+    final end = DateTime.now().add(const Duration(days: 1));
+
+    // payments (cash inflows)
     final pays = await (db.select(db.payments)
-          ..where((t) => t.createdAt.isBiggerOrEqualValue(from)))
+          ..where((t) => t.createdAt.isBiggerOrEqualValue(from))
+          ..where((t) => t.createdAt.isSmallerThanValue(end)))
         .get();
+    // refunds
     final refs = await (db.select(db.refunds)
           ..where((t) => t.createdAt.isBiggerOrEqualValue(from))
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+          ..where((t) => t.createdAt.isSmallerThanValue(end)))
         .get();
+    // expenses
     final exps = await (db.select(db.expenses)
           ..where((t) => t.createdAt.isBiggerOrEqualValue(from))
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+          ..where((t) => t.createdAt.isSmallerThanValue(end)))
         .get();
+    // cash drops (outflows)
     final drops = await (db.select(db.cashDrops)
           ..where((t) => t.createdAt.isBiggerOrEqualValue(from))
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+          ..where((t) => t.createdAt.isSmallerThanValue(end)))
         .get();
-    final orderIds = pays.map((p) => p.orderId).toSet();
-    final byMethod = <String, int>{};
-    for (final p in pays) {
-      byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount;
-    }
-    // --- deeper reports ---
-    // paid orders in range for tax, avg ticket, sales by table, item profit
+
+    // paid orders in range (for COGS, tax, avg ticket, table sales)
     final paidOrders = await (db.select(db.orders)
           ..where((t) => t.createdAt.isBiggerOrEqualValue(from))
-          ..where((t) => t.status.equals('paid'))
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+          ..where((t) => t.createdAt.isSmallerThanValue(end))
+          ..where((t) => t.status.equals('paid')))
         .get();
-    final totalTax = paidOrders.fold<int>(0, (a, o) => a + o.tax);
-    final avgTicket = paidOrders.isEmpty ? 0 : paidOrders.fold<int>(0, (a, o) => a + o.total) ~/ paidOrders.length;
-    // sales by table
-    final salesByTable = <String, int>{};
-    for (final o in paidOrders) {
-      if (o.tableId != null && o.tableId!.isNotEmpty) {
-        salesByTable[o.tableId!] = (salesByTable[o.tableId!] ?? 0) + o.total;
-      }
-    }
-    // table names
-    final tableRows = await (db.select(db.diningTables)).get();
-    final tableNames = {for (final t in tableRows) t.id: t.name};
-    final salesByTableList = salesByTable.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    // item profitability — uses costSnapshot frozen at sale time
     final paidOrderIdSet = paidOrders.map((o) => o.id).toSet();
-    final orderItems = await (db.select(db.orderItems)
-          ..where((t) => t.orderId.isIn([...paidOrderIdSet]))
-          ..where((t) => t.status.equals('served') | t.status.equals('ready') | t.status.equals('cooking') | t.status.equals('pending')))
-        .get();
+
+    // order items (COGS uses frozen costSnapshot)
+    final orderItems = paidOrderIdSet.isEmpty
+        ? <OrderItem>[]
+        : await (db.select(db.orderItems)
+              ..where((t) => t.orderId.isIn(paidOrderIdSet))
+              ..where((t) => t.status.isIn(['served', 'ready', 'cooking', 'pending'])))
+            .get();
+
+    // aggregate
+    int grossSales = 0;
+    final byMethod = <String, int>{};
+    for (final p in pays) {
+      grossSales += p.amount;
+      byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount;
+    }
+    int refundsTotal = 0;
+    for (final r in refs) {
+      refundsTotal += r.amount;
+    }
+    int cogs = 0;
+    for (final it in orderItems) {
+      cogs += it.costSnapshot * it.qty;
+    }
+    int taxCollected = 0;
+    for (final o in paidOrders) {
+      taxCollected += o.tax;
+    }
+    int expensesTotal = 0;
+    final catMap = <String, int>{};
+    for (final e in exps) {
+      expensesTotal += e.amount;
+      catMap[e.category] = (catMap[e.category] ?? 0) + e.amount;
+    }
+    int dropsTotal = 0;
+    for (final d in drops) {
+      dropsTotal += d.amount;
+    }
+
+    final netSales = grossSales - refundsTotal;
+    final grossProfit = netSales - cogs;
+    final netProfit = grossProfit - expensesTotal - dropsTotal;
+    final orderIds = pays.map((p) => p.orderId).toSet();
+    final avgTicket =
+        paidOrders.isEmpty ? 0 : paidOrders.fold<int>(0, (a, o) => a + o.total) ~/ paidOrders.length;
+
+    // expense by category
+    final expenseByCategory = catMap.entries
+        .map((e) => {'category': e.key, 'amount': e.value})
+        .toList()
+      ..sort((a, b) => (b['amount'] as int).compareTo(a['amount'] as int));
+
+    // top items by profit
     final itemStats = <String, Map<String, dynamic>>{};
     for (final it in orderItems) {
-      final cost = it.costSnapshot; // تكلفة المكونات وقت البيع (لقطة)
       final entry = itemStats.putIfAbsent(it.menuItemId, () => {
         'menuItemId': it.menuItemId,
         'name': it.nameSnapshot,
@@ -110,47 +157,90 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       });
       entry['qty'] = (entry['qty'] as int) + it.qty;
       entry['revenue'] = (entry['revenue'] as int) + it.priceSnapshot * it.qty;
-      entry['cost'] = (entry['cost'] as int) + cost * it.qty;
+      entry['cost'] = (entry['cost'] as int) + it.costSnapshot * it.qty;
       entry['profit'] = (entry['revenue'] as int) - (entry['cost'] as int);
     }
     final topItems = itemStats.values.toList()
       ..sort((a, b) => (b['profit'] as int).compareTo(a['profit'] as int));
     final topItemsLimited = topItems.take(10).toList();
+
+    // sales by table
+    final salesByTableMap = <String, int>{};
+    for (final o in paidOrders) {
+      if (o.tableId != null && o.tableId!.isNotEmpty) {
+        salesByTableMap[o.tableId!] = (salesByTableMap[o.tableId!] ?? 0) + o.total;
+      }
+    }
+    final tableRows = await (db.select(db.diningTables)).get();
+    final tableNames = {for (final t in tableRows) t.id: t.name};
+    final salesByTableList = salesByTableMap.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final salesByTableListMapped = salesByTableList.map((e) {
+      return {
+        'tableId': e.key,
+        'tableName': tableNames[e.key] ?? e.key,
+        'amount': e.value,
+      };
+    }).toList();
+
+    // previous-period comparison (day before range vs range)
+    final prevEnd = from.subtract(const Duration(days: 1));
+    final prevStart =
+        _rangeDays == 0 ? DateTime(2000) : from.subtract(Duration(days: _rangeDays));
+    final prevPays = await (db.select(db.payments)
+          ..where((t) => t.createdAt.isBiggerOrEqualValue(prevStart))
+          ..where((t) => t.createdAt.isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
+        .get();
+    final prevExps = await (db.select(db.expenses)
+          ..where((t) => t.createdAt.isBiggerOrEqualValue(prevStart))
+          ..where((t) => t.createdAt.isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
+        .get();
+    final prevDrops = await (db.select(db.cashDrops)
+          ..where((t) => t.createdAt.isBiggerOrEqualValue(prevStart))
+          ..where((t) => t.createdAt.isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
+        .get();
+    final prevNetSales =
+        prevPays.fold<int>(0, (a, p) => a + p.amount) -
+            await prevRefsTotal(prevStart, prevEnd, db);
+    final prevExpenses = prevExps.fold<int>(0, (a, e) => a + e.amount);
+    final prevDropsTotal = prevDrops.fold<int>(0, (a, d) => a + d.amount);
+
     if (mounted) {
       setState(() {
-        _sales = pays.fold(0, (a, p) => a + p.amount);
-        _orders = orderIds.length;
-        _refunds = refs.fold(0, (a, r) => a + r.amount);
-        _expenses = exps.fold(0, (a, e) => a + e.amount);
-        _drops = drops.fold(0, (a, d) => a + d.amount);
+        _grossSales = grossSales;
+        _refundsTotal = refundsTotal;
+        _netSales = netSales;
+        _cogs = cogs;
+        _grossProfit = grossProfit;
+        _expensesTotal = expensesTotal;
+        _netProfit = netProfit;
+        _dropsTotal = dropsTotal;
+        _taxCollected = taxCollected;
+        _orderCount = orderIds.length;
+        _avgTicket = avgTicket;
         _byMethod
           ..clear()
           ..addAll(byMethod);
+        _expenseByCategory = expenseByCategory;
+        _topItems = topItemsLimited;
+        _salesByTable = salesByTableListMapped;
         _refundRows = refs;
         _expenseRows = exps;
         _dropRows = drops;
-        // deeper reports
-        _topItems = topItemsLimited;
-        _avgTicket = avgTicket;
-        _totalTax = totalTax;
-        _salesByTable = salesByTableList.map((e) {
-          return {
-            'tableId': e.key,
-            'tableName': tableNames[e.key] ?? e.key,
-            'amount': e.value,
-          };
-        }).toList();
+        _prevNetSales = prevNetSales;
+        _prevExpenses = prevExpenses;
+        _prevNetProfit = prevNetSales - prevExpenses - prevDropsTotal; // rough
         _loading = false;
       });
     }
   }
 
-  Future<String?> _currentShiftId(AppDatabase db, String userId) async {
-    final rows =
-        await (db.select(db.shifts)
-              ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull())
-              ..orderBy([(t) => OrderingTerm.desc(t.openedAt)])).get();
-    return rows.isEmpty ? null : rows.first.id;
+  Future<int> prevRefsTotal(DateTime from, DateTime to, AppDatabase db) async {
+    final refs = await (db.select(db.refunds)
+          ..where((t) => t.createdAt.isBiggerOrEqualValue(from))
+          ..where((t) => t.createdAt.isSmallerThanValue(to.add(const Duration(days: 1)))))
+        .get();
+    return refs.fold<int>(0, (a, r) => a + r.amount);
   }
 
   Future<void> _addExpense() async {
@@ -193,8 +283,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               const SizedBox(height: 10),
               TextField(
                   controller: descCtrl,
-                  decoration:
-                      const InputDecoration(labelText: 'ملاحظة (اختياري)')),
+                  decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),
             ],
           ),
         ),
@@ -217,8 +306,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     await db.into(db.expenses).insert(ExpensesCompanion.insert(
           id: const Uuid().v4(),
           shiftId: shiftId,
-          category:
-              catCtrl.text.trim().isEmpty ? 'مصروف عام' : catCtrl.text.trim(),
+          category: catCtrl.text.trim().isEmpty ? 'مصروف عام' : catCtrl.text.trim(),
           amount: amount,
           description: descCtrl.text.trim(),
           recordedBy: ref.read(currentUserIdProvider) ?? 'unknown',
@@ -260,8 +348,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               TextField(
                   controller: amountCtrl,
                   keyboardType: TextInputType.number,
-                  decoration:
-                      const InputDecoration(labelText: 'المبلغ (بالقرش)')),
+                  decoration: const InputDecoration(labelText: 'المبلغ (بالقرش)')),
               const SizedBox(height: 10),
               TextField(
                   controller: reasonCtrl,
@@ -291,11 +378,19 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           type: typeCtrl.text.trim().isEmpty ? 'drop' : typeCtrl.text.trim(),
           amount: amount,
           reason: reasonCtrl.text.trim(),
-          userId: ref.read(currentUserIdProvider) ?? 'unknown',
+          userId: userId,
           createdAt: DateTime.now(),
         ));
     _snack('تم تسجيل الحركة');
     await _load();
+  }
+
+  Future<String?> _currentShiftId(AppDatabase db, String userId) async {
+    final rows =
+        await (db.select(db.shifts)
+              ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull())
+              ..orderBy([(t) => drift.OrderingTerm.desc(t.openedAt)])).get();
+    return rows.isEmpty ? null : rows.first.id;
   }
 
   void _snack(String msg) {
@@ -305,373 +400,556 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final net = _sales - _refunds - _expenses;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('المالية والتقارير'),
+        title: const Text('المالية والقوائم المالية'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: DropdownButton<int>(
-              value: _rangeDays,
-              onChanged: (v) {
-                if (v == null) return;
-                setState(() => _rangeDays = v);
-                _load();
-              },
-              items: const [
-                DropdownMenuItem(value: 1, child: Text('اليوم')),
-                DropdownMenuItem(value: 7, child: Text('آخر 7 أيام')),
-                DropdownMenuItem(value: 30, child: Text('آخر 30 يوم')),
-                DropdownMenuItem(value: 0, child: Text('كل الفترات')),
-              ],
-            ),
+          IconButton(
+            tooltip: 'تحديث',
+            icon: const Icon(Icons.refresh),
+            onPressed: _load,
           ),
-          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Row(
+            children: [
+              _tabButton(0, 'ملخص'),
+              _tabButton(1, 'قائمة الدخل'),
+              _tabButton(2, 'المصروفات'),
+              _tabButton(3, 'تدفق النقدي'),
+              const Spacer(),
+              _rangeChip(),
+            ],
+          ),
+        ),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
+          : IndexedStack(
+              index: _tab,
               children: [
-                LayoutBuilder(builder: (context, c) {
-                  final cross =
-                      c.maxWidth > 1000 ? 4 : (c.maxWidth > 600 ? 2 : 1);
-                  return GridView.count(
-                    crossAxisCount: cross,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.7,
-                    children: [
-                      _KpiCard(
-                          title: 'المبيعات',
-                          value: Money.format(_sales),
-                          sub: '$_orders طلب',
-                          icon: Icons.point_of_sale,
-                          color: const Color(0xFF1F4E5F)),
-                      _KpiCard(
-                          title: 'مرتجعات',
-                          value: Money.format(_refunds),
-                          sub: '${_refundRows.length} عملية',
-                          icon: Icons.undo_outlined,
-                          color: const Color(0xFFB3261E)),
-                      _KpiCard(
-                          title: 'مصروفات',
-                          value: Money.format(_expenses),
-                          sub: '${_expenseRows.length} عملية',
-                          icon: Icons.receipt_long_outlined,
-                          color: const Color(0xFFB26A00)),
-                      _KpiCard(
-                          title: 'الصافي',
-                          value: Money.format(net),
-                          sub: 'بعد المرتجعات والمصروفات',
-                          icon: Icons.account_balance_wallet_outlined,
-                          color: const Color(0xFF2E7D5B)),
-                    ],
-                  );
-                }),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                        child: FilledButton.tonalIcon(
-                            onPressed: _addExpense,
-                            icon: const Icon(Icons.add),
-                            label: const Text('مصروف'))),
-                    const SizedBox(width: 10),
-                    Expanded(
-                        child: FilledButton.tonalIcon(
-                            onPressed: _addCashDrop,
-                            icon: const Icon(Icons.money_off_csred_outlined),
-                            label: const Text('حركة نقد'))),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text('المبيعات حسب طريقة الدفع',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Card(
-                  child: _byMethod.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text('لا توجد بيانات للفترة المحددة'))
-                      : Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            children: [
-                              for (final e in _byMethod.entries)
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 6),
-                                  child: Row(
-                                    children: [
-                                      Icon(_methodIcon(e.key),
-                                          size: 18, color: AppBrand.primary),
-                                      const SizedBox(width: 8),
-                                      Expanded(child: Text(_methodAr(e.key))),
-                                      Text('${Money.format(e.value)} ج.م',
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w700)),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                ),
-                const SizedBox(height: 16),
-                Text('آخر المرتجعات',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Card(
-                  child: _refundRows.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text('لا توجد مرتجعات'))
-                      : Column(
-                          children: [
-                            for (final r in _refundRows.take(10))
-                              ListTile(
-                                leading: const Icon(Icons.undo_outlined,
-                                    color: Color(0xFFB3261E)),
-                                title: Text(
-                                    '${Money.format(r.amount)} ج.م • ${_methodAr(r.method)}'),
-                                subtitle:
-                                    Text('${r.reason} • ${_fmt(r.createdAt)}'),
-                              ),
-                          ],
-                        ),
-                ),
-                const SizedBox(height: 16),
-                Text('آخر المصروفات',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Card(
-                  child: _expenseRows.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text('لا توجد مصروفات'))
-                      : Column(
-                          children: [
-                            for (final e in _expenseRows.take(10))
-                              ListTile(
-                                leading: const Icon(Icons.receipt_long_outlined,
-                                    color: Color(0xFFB26A00)),
-                                title: Text(
-                                    '${Money.format(e.amount)} ج.م • ${e.category}'),
-                                subtitle: Text(
-                                    '${e.description} • ${_fmt(e.createdAt)}'),
-                              ),
-                          ],
-                        ),
-                ),
-                const SizedBox(height: 16),
-                Text('حركات النقد (${Money.format(_drops)} ج.م)',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Card(
-                  child: _dropRows.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text('لا توجد حركات نقدية'))
-                      : Column(
-                          children: [
-                            for (final d in _dropRows.take(10))
-                              ListTile(
-                                leading:
-                                    const Icon(Icons.money_off_csred_outlined),
-                                title: Text(
-                                    '${Money.format(d.amount)} ج.م • ${d.type}'),
-                                subtitle:
-                                    Text('${d.reason} • ${_fmt(d.createdAt)}'),
-                              ),
-                          ],
-                        ),
-                      ),
-                    const SizedBox(height: 16),
-                // ---------- deeper reports ----------
-                Text('تقارير متقدمة',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                LayoutBuilder(builder: (context, c) {
-                  final cross = c.maxWidth > 1000 ? 3 : (c.maxWidth > 600 ? 2 : 1);
-                  return GridView.count(
-                    crossAxisCount: cross,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.6,
-                    children: [
-                      _KpiCard(
-                          title: 'متوسط التذكرة',
-                          value: Money.format(_avgTicket),
-                          sub: '${_orders > 0 ? _orders : 0} طلب',
-                          icon: Icons.attach_money,
-                          color: const Color(0xFF1F4E5F)),
-                      _KpiCard(
-                          title: 'الضريبة المحصلة',
-                          value: Money.format(_totalTax),
-                          sub: 'على المبيعات المدفوعة',
-                          icon: Icons.receipt_outlined,
-                          color: const Color(0xFFB26A00)),
-                      _KpiCard(
-                          title: 'ربح الأصناف (الأعلى)',
-                          value: Money.format(_topItems.isEmpty ? 0 : _topItems.fold(0, (a, e) => a + (e['profit'] as int))),
-                          sub: '${_topItems.length} صنف',
-                          icon: Icons.trending_up,
-                          color: const Color(0xFF2E7D5B)),
-                    ],
-                  );
-                }),
-                const SizedBox(height: 16),
-                if (_topItems.isNotEmpty) ...[
-                  Text('الأكثر ربحية',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  Card(
-                    child: Column(
-                      children: [
-                        for (final it in _topItems.take(8))
-                          ListTile(
-                            leading: CircleAvatar(
-                              radius: 14,
-                              backgroundColor: const Color(0xFFEAF2F5),
-                              child: Text('${it['qty']}',
-                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1F4E5F))),
-                            ),
-                            title: Text('${it['name']}'),
-                            subtitle: Text(
-                                'إيراد ${Money.format(it['revenue'] as int)} • تكلفة ${Money.format(it['cost'] as int)}'),
-                            trailing: Text(
-                                Money.format(it['profit'] as int),
-                                style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF2E7D5B))),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-                if (_salesByTable.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Text('مبيعات حسب الطاولة',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  Card(
-                    child: Column(
-                      children: [
-                        for (final t in _salesByTable.take(8))
-                          ListTile(
-                            leading: const Icon(Icons.table_restaurant_outlined,
-                                color: Color(0xFF1F4E5F)),
-                            title: Text('${t['tableName']}'),
-                            trailing: Text('${Money.format(t['amount'] as int)} ج.م',
-                                style: const TextStyle(fontWeight: FontWeight.w700)),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-                const BrandFooter(),
+                _summaryTab(),
+                _incomeStatementTab(),
+                _expensesTab(),
+                _cashFlowTab(),
               ],
             ),
     );
   }
 
-  String _methodAr(String m) => switch (m) {
-        'cash' => 'نقدي',
-        'card' => 'بطاقة',
-        'wallet' => 'محفظة',
-        _ => m,
-      };
-  IconData _methodIcon(String m) => switch (m) {
-        'cash' => Icons.payments_outlined,
-        'card' => Icons.credit_card,
-        'wallet' => Icons.account_balance_wallet_outlined,
-        _ => Icons.payment_outlined,
-      };
-  String _fmt(DateTime d) {
-    final l = d.toLocal();
-    return '${l.year}-${l.month.toString().padLeft(2, '0')}-${l.day.toString().padLeft(2, '0')} ${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+  Widget _tabButton(int index, String label) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: TextButton(
+        onPressed: () => setState(() => _tab = index),
+        style: TextButton.styleFrom(
+          textStyle: TextStyle(
+            fontWeight: _tab == index ? FontWeight.w800 : FontWeight.w600,
+            color: _tab == index ? AppBrand.primary : Colors.grey.shade700,
+          ),
+        ),
+        child: Text(label),
+      ),
+    );
   }
-}
 
-class _KpiCard extends StatelessWidget {
-  const _KpiCard(
-      {required this.title,
-      required this.value,
-      required this.sub,
-      required this.icon,
-      required this.color});
-  final String title;
-  final String value;
-  final String sub;
-  final IconData icon;
-  final Color color;
-  @override
-  Widget build(BuildContext context) {
+  Widget _rangeChip() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: SegmentedButton<int>(
+        segments: const [
+          ButtonSegment(value: 1, label: Text('اليوم')),
+          ButtonSegment(value: 7, label: Text('7 أيام')),
+          ButtonSegment(value: 30, label: Text('30 يوم')),
+          ButtonSegment(value: 0, label: Text('كل الوقت')),
+        ],
+        selected: {_rangeDays},
+        onSelectionChanged: (s) {
+          setState(() => _rangeDays = s.first);
+          _load();
+        },
+      ),
+    );
+  }
+
+  Widget _kpiCard(String title, String value, {Color? color}) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12)),
-              child: Icon(icon, color: color),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title,
-                      style:
-                          TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-                  const SizedBox(height: 2),
-                  Text('$value ج.م',
-                      style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF1A2B3C))),
-                  const SizedBox(height: 2),
-                  Text(sub,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-                ],
-              ),
+            Text(title, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: color ?? const Color(0xFF1A2B3C)),
             ),
           ],
         ),
       ),
     );
+  }
+
+  Widget _summaryTab() {
+    final profitMargin = _netSales == 0 ? 0.0 : (_netProfit / _netSales * 100);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: _kpiCard('الإيرادات الإجمالية', Money.format(_grossSales),
+                  color: const Color(0xFF1F4E5F))),
+              const SizedBox(width: 10),
+              Expanded(child: _kpiCard('صافي المبيعات', Money.format(_netSales),
+                  color: const Color(0xFF2E7D5B))),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _kpiCard('تكلفة البضاعة (COGS)', Money.format(_cogs),
+                  color: const Color(0xFFB26A00))),
+              const SizedBox(width: 10),
+              Expanded(child: _kpiCard('الربح الإجمالي', Money.format(_grossProfit),
+                  color: _grossProfit >= 0
+                      ? const Color(0xFF2E7D5B)
+                      : const Color(0xFFB3261E))),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _kpiCard('المصروفات', Money.format(_expensesTotal),
+                  color: const Color(0xFF7A5A2E))),
+              const SizedBox(width: 10),
+              Expanded(child: _kpiCard('حركات النقد (سحب)', Money.format(_dropsTotal),
+                  color: const Color(0xFF7A5A2E))),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _kpiCard('الربح الصافي', Money.format(_netProfit),
+                  color: _netProfit >= 0
+                      ? const Color(0xFF2E7D5B)
+                      : const Color(0xFFB3261E))),
+              const SizedBox(width: 10),
+              Expanded(child: _kpiCard('هامش الربح', '${profitMargin.toStringAsFixed(1)}%')),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _kpiCard('الطلبات', '$_orderCount')),
+              const SizedBox(width: 10),
+              Expanded(child: _kpiCard('متوسط التذكرة', Money.format(_avgTicket))),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _kpiCard('الضريبة المحصلة', Money.format(_taxCollected),
+                  color: const Color(0xFF5A4A8A))),
+              const SizedBox(width: 10),
+              Expanded(child: _kpiCard('المردودات', Money.format(_refundsTotal),
+                  color: _refundsTotal > 0 ? const Color(0xFFB3261E) : null)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text('مقارنة الفترات',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: Table(
+              columnWidths: const {
+                0: FlexColumnWidth(2),
+                1: FlexColumnWidth(1),
+                2: FlexColumnWidth(1),
+                3: FlexColumnWidth(1),
+              },
+              children: [
+                TableRow(
+                  children: [
+                    _th('الفترة'),
+                    _th('هذه الفترة'),
+                    _th('السابق'),
+                    _th('الفرق'),
+                  ],
+                ),
+                TableRow(
+                  children: [
+                    _td('صافي المبيعات'),
+                    _td(Money.format(_netSales)),
+                    _td(Money.format(_prevNetSales)),
+                    _dw(_diffText(_netSales - _prevNetSales)),
+                  ],
+                ),
+                TableRow(
+                  children: [
+                    _td('المصروفات'),
+                    _td(Money.format(_expensesTotal)),
+                    _td(Money.format(_prevExpenses)),
+                    _dw(_diffText(_expensesTotal - _prevExpenses)),
+                  ],
+                ),
+                TableRow(
+                  children: [
+                    _td('الربح الصافي'),
+                    _td(Money.format(_netProfit)),
+                    _td(Money.format(_prevNetProfit)),
+                    _dw(_diffText(_netProfit - _prevNetProfit)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('أفضل الأصناف ربحية',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: _topItems.isEmpty
+                ? const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد بيانات'))
+                : Column(
+                    children: [
+                      for (final it in _topItems)
+                        ListTile(
+                          leading: CircleAvatar(
+                            radius: 14,
+                            backgroundColor: const Color(0xFFEAF2F5),
+                            child: Text('${it['qty']}',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1F4E5F))),
+                          ),
+                          title: Text('${it['name']}'),
+                          subtitle: Text('إيراد ${Money.format(it['revenue'] as int)} • تكلفة ${Money.format(it['cost'] as int)}'),
+                          trailing: Text(Money.format(it['profit'] as int),
+                              style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF2E7D5B))),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _incomeStatementTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('قائمة الدخل (Income Statement)',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  _isRow('الإيرادات الإجمالية (المدفوعات)', Money.format(_grossSales)),
+                  _isRow('(-) المردودات', '-${Money.format(_refundsTotal)}'),
+                  _isRow('= صافي المبيعات', Money.format(_netSales),
+                      bold: true, color: const Color(0xFF1F4E5F)),
+                  _isRow('(-) تكلفة البضاعة المباعة', '-${Money.format(_cogs)}'),
+                  _isRow('= الربح الإجمالي', Money.format(_grossProfit),
+                      bold: true),
+                  _isRow('(-) المصروفات التشغيلية', '-${Money.format(_expensesTotal)}'),
+                  _isRow('(-) حركات النقد (سحب)', '-${Money.format(_dropsTotal)}'),
+                  _isRow('= الربح الصافي', Money.format(_netProfit),
+                      bold: true,
+                      color: _netProfit >= 0 ? const Color(0xFF2E7D5B) : const Color(0xFFB3261E)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('تحليل المبيعات حسب طريقة الدفع',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                for (final e in _byMethod.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+                  ListTile(
+                    title: Text(e.key),
+                    subtitle: Text('${e.value} قرش'),
+                    trailing: Text('${Money.format(e.value)} ج.م'),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('المبيعات حسب الطاولة',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: _salesByTable.isEmpty
+                ? const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد بيانات'))
+                : Column(
+                    children: [
+                      for (final t in _salesByTable.take(10))
+                        ListTile(
+                          leading: const Icon(Icons.table_restaurant_outlined, color: Color(0xFF1F4E5F)),
+                          title: Text('${t['tableName']}'),
+                          trailing: Text('${Money.format(t['amount'] as int)} ج.م',
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _expensesTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _addExpense,
+                  icon: const Icon(Icons.add),
+                  label: const Text('إضافة مصروف'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _addCashDrop,
+                  icon: const Icon(Icons.money_off),
+                  label: const Text('حركة نقدية'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text('المصروفات حسب الفئة',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: _expenseByCategory.isEmpty
+                ? const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد مصروفات'))
+                : Column(
+                    children: [
+                      for (final e in _expenseByCategory)
+                        ListTile(
+                          leading: const Icon(Icons.category_outlined, color: Color(0xFFB26A00)),
+                          title: Text('${e['category']}'),
+                          trailing: Text('${Money.format(e['amount'] as int)} ج.م',
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 16),
+          Text('سجل المصروفات',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: _expenseRows.isEmpty
+                ? const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد مصروفات'))
+                : ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _expenseRows.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, i) {
+                      final e = _expenseRows[i];
+                      return ListTile(
+                        title: Text(e.category),
+                        subtitle: Text('${e.description} • ${_fmt(e.createdAt)}'),
+                        trailing: Text(Money.format(e.amount),
+                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cashFlowTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('قائمة التدفقات النقدية (Cash Flow)',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  _isRow('النقد الداخل (المبيعات)', Money.format(_grossSales)),
+                  _isRow('(-) المردودات', '-${Money.format(_refundsTotal)}'),
+                  _isRow('صافي النقد من المبيعات', Money.format(_netSales),
+                      bold: true, color: const Color(0xFF1F4E5F)),
+                  _isRow('(-) المصروفات النقدية', '-${Money.format(_expensesTotal)}'),
+                  _isRow('(-) حركات النقد (سحب)', '-${Money.format(_dropsTotal)}'),
+                  _isRow('= صافي التدفق النقدي', Money.format(_netSales - _expensesTotal - _dropsTotal),
+                      bold: true,
+                      color: (_netSales - _expensesTotal - _dropsTotal) >= 0
+                          ? const Color(0xFF2E7D5B)
+                          : const Color(0xFFB3261E)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('سجل حركات النقد',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: _dropRows.isEmpty
+                ? const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد حركات نقدية'))
+                : ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _dropRows.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, i) {
+                      final d = _dropRows[i];
+                      return ListTile(
+                        leading: const Icon(Icons.money_off_csred_outlined),
+                        title: Text(d.type),
+                        subtitle: Text('${d.reason} • ${_fmt(d.createdAt)}'),
+                        trailing: Text('-${Money.format(d.amount)} ج.م',
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFB3261E))),
+                      );
+                    },
+                  ),
+          ),
+          const SizedBox(height: 16),
+          Text('سجل المردودات',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: _refundRows.isEmpty
+                ? const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد مردودات'))
+                : ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _refundRows.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, i) {
+                      final r = _refundRows[i];
+                      return ListTile(
+                        leading: const Icon(Icons.undo, color: Color(0xFFB3261E)),
+                        title: Text('${r.method} — ${r.reason}'),
+                        subtitle: Text(_fmt(r.createdAt)),
+                        trailing: Text('-${Money.format(r.amount)} ج.م',
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFB3261E))),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _th(String text) {
+    return Expanded(
+      child: Text(text,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+    );
+  }
+
+  Widget _td(String text) {
+    return Expanded(
+      child: Text(text,
+          style: const TextStyle(fontSize: 12),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis),
+    );
+  }
+
+  Widget _dw(Widget child) {
+    return Expanded(child: child);
+  }
+
+  Widget _diffText(int diff) {
+    if (diff == 0) return const Text('0');
+    final prefix = diff >= 0 ? '+' : '-';
+    return Text('$prefix${Money.format(diff.abs())}',
+        style: TextStyle(
+            color: diff >= 0 ? const Color(0xFF2E7D5B) : const Color(0xFFB3261E),
+            fontWeight: FontWeight.w700));
+  }
+
+  Widget _isRow(String label, String value,
+      {bool bold = false, Color? color}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: bold ? FontWeight.w800 : FontWeight.w500)),
+          ),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+                  color: color ?? const Color(0xFF1A2B3C))),
+        ],
+      ),
+    );
+  }
+
+  String _fmt(DateTime d) {
+    final local = d.toLocal();
+    return '${local.year}-${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')} '
+        '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')}';
   }
 }
