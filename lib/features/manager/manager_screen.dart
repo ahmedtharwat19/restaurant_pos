@@ -296,7 +296,7 @@ class _ActionTile extends StatelessWidget {
       ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-      trailing: const Icon(Icons.chevron_left, color: Color(0xFF8A97A5)),
+      trailing: const Icon(Icons.chevron_right, color: Color(0xFF8A97A5)),
       onTap: onTap,
     );
   }

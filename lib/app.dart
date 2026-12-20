@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'bootstrap.dart';
@@ -30,7 +30,7 @@ class _RestaurantAppState extends ConsumerState<RestaurantApp> {
     if (_showSplash) return const SplashScreen();
     return LicenseGate(
       child: MaterialApp(
-        title: 'app.title'.tr(),
+        title: 'PureSip POS',
         debugShowCheckedModeBanner: false,
         localizationsDelegates: context.localizationDelegates,
         supportedLocales: context.supportedLocales,

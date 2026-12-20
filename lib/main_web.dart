@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restaurant_pos/core/localization/l10n.dart';
 import 'package:restaurant_pos/core/network/outbox.dart';
@@ -19,7 +19,8 @@ String _defaultUser(String role) => switch (role) {
     };
 
 class _WebApp extends ConsumerWidget {
-  const _WebApp({required this.role, required this.userId, required this.client});
+  const _WebApp(
+      {required this.role, required this.userId, required this.client});
 
   final String role;
   final String userId;
@@ -30,6 +31,7 @@ class _WebApp extends ConsumerWidget {
         title: 'PureSip Web',
         localizationsDelegates: context.localizationDelegates,
         supportedLocales: context.supportedLocales,
+        debugShowCheckedModeBanner: false,
         locale: context.locale,
         theme: ThemeData(
           useMaterial3: true,
@@ -40,7 +42,8 @@ class _WebApp extends ConsumerWidget {
 }
 
 class _WebHome extends ConsumerStatefulWidget {
-  const _WebHome({required this.role, required this.userId, required this.client});
+  const _WebHome(
+      {required this.role, required this.userId, required this.client});
 
   final String role;
   final String userId;

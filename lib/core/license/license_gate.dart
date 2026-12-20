@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart' as ez;
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'license_service.dart';
@@ -249,7 +249,6 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.copy, size: 20),
-                          tooltip: 'copy_button'.tr(),
                           onPressed: () {
                             Clipboard.setData(
                                 ClipboardData(text: _fingerprint!));
@@ -350,7 +349,7 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                       width: double.infinity,
                       child: FilledButton.tonal(
                         onPressed: _loading ? null : _submitPastedCode,
-                        child: Text('activate_button'.tr()),
+                        child: Text('license_activate_button'.tr()),
                       ),
                     ),
                   ],
