@@ -244,6 +244,8 @@
     "tables_card_title": "Tables",
     "tables_card_value": "Live",
     "tables_card_subtitle": "Table status and real-time updates",
+    "backup_restore_title": "Backup & Restore",
+    "backup_restore_subtitle": "Create backups and restore data",
     "open_pos": "Open Point of Sale",
     "open_finance": "Open Finance",
     "reports_analytics": "Reports & Analytics",
@@ -253,6 +255,20 @@
     "switch_to_dark": "Switch to Dark Mode",
     "id": "ID",
     "id_hint": "e.g. M001"
+  },
+  "backup": {
+    "title": "Backup",
+    "create_new": "Create Backup",
+    "restore_from_file": "Restore from File",
+    "existing_backups": "Existing Backups",
+    "no_backups": "No backups",
+    "created": "Backup created",
+    "restored": "Restored successfully",
+    "confirm_restore": "Confirm Restore",
+    "restore_warning": "This will replace all current data with the backup. Cannot be undone.",
+    "delete_confirm": "Delete this backup?",
+    "restart_required": "Restart Required",
+    "restart_message": "The app must be restarted to apply the restored data."
   },
   "accountant": {
     "title": "Accountant Dashboard",

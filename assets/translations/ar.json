@@ -244,6 +244,8 @@
     "tables_card_title": "الطاولات",
     "tables_card_value": "مباشر",
     "tables_card_subtitle": "حالة الطاولات والتحديث الفوري",
+    "backup_restore_title": "النسخ الاحتياطي والاستعادة",
+    "backup_restore_subtitle": "إنشاء نسخ احتياطية واستعادة البيانات",
     "open_pos": "فتح نقطة البيع",
     "open_finance": "فتح المالية",
     "reports_analytics": "التقارير والتحليلات",
@@ -253,6 +255,20 @@
     "switch_to_dark": "التبديل إلى النمط الليلي",
     "id": "المعرف",
     "id_hint": "مثال: M001"
+  },
+  "backup": {
+    "title": "النسخ الاحتياطي",
+    "create_new": "إنشاء نسخة احتياطية",
+    "restore_from_file": "استعادة من ملف",
+    "existing_backups": "النسخ الاحتياطية الحالية",
+    "no_backups": "لا توجد نسخ احتياطية",
+    "created": "تم إنشاء النسخة الاحتياطية",
+    "restored": "تم الاستعادة بنجاح",
+    "confirm_restore": "تأكيد الاستعادة",
+    "restore_warning": "سيتم استبدال جميع البيانات الحالية بنسخة reservas. لا يمكن التراجع عن هذا الإجراء.",
+    "delete_confirm": "تأكيد حذف النسخة الاحتياطية؟",
+    "restart_required": "مطلوب إعادة التشغيل",
+    "restart_message": "يجب إعادة تشغيل التطبيق لتطبيق البيانات المستعادة."
   },
   "accountant": {
     "title": "لوحة المحاسب",

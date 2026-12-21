@@ -80,6 +80,21 @@ class AppDatabase extends _$AppDatabase {
     await customStatement('VACUUM INTO ?', [path]);
   }
 
+  /// Restores the database from a backup file.
+  /// Closes the current connection, replaces the live DB file, and requires
+  /// an app restart to take effect.
+  Future<void> restoreFrom(String backupPath) async {
+    await close();
+    final dbDir = await _getDatabaseDirectory();
+    final dbFile = File(p.join(dbDir.path, 'resturant_databse.sqlite'));
+    await File(backupPath).copy(dbFile.path, mode: CopyMode.replace);
+  }
+
+  @override
+  Future<void> close() async {
+    super.close();
+  }
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
         beforeOpen: (details) async {

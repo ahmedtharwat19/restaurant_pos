@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart' as ez;
 import 'package:file_picker/file_picker.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'license_service.dart';

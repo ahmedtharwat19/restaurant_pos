@@ -1,5 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap.dart';
@@ -10,6 +10,7 @@ import '../pos/shift_screen.dart';
 import '../pos/tables_screen.dart';
 import '../setup/recipe_screen.dart';
 import '../staff/staff_screen.dart';
+import 'backup_restore_screen.dart';
 import 'pending_devices_screen.dart';
 import 'restaurant_settings_screen.dart';
 
@@ -199,8 +200,8 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.people_alt_outlined,
-                            title: 'الموظفون وحساباتهم',
-                            subtitle: 'إضافة موظف، تعديل PIN، والصلاحيات',
+                            title: 'manager.staff_card_title'.tr(),
+                            subtitle: 'manager.staff_card_subtitle'.tr(),
                             onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -209,9 +210,8 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.account_balance_wallet_outlined,
-                            title: 'المالية والتقارير',
-                            subtitle:
-                                'المبيعات، المرتجعات، المصروفات وحركات النقد',
+                            title: 'manager.finance_card_title'.tr(),
+                            subtitle: 'manager.finance_card_subtitle'.tr(),
                             onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -241,10 +241,21 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           ),
                           const Divider(height: 1),
                           _ActionTile(
+                            icon: Icons.backup_outlined,
+                            title: 'manager.backup_restore_title'.tr(),
+                            subtitle: 'manager.backup_restore_subtitle'.tr(),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const BackupRestoreScreen())),
+                          ),
+                          const Divider(height: 1),
+                          _ActionTile(
                             icon: themeMode == ThemeMode.dark
                                 ? Icons.light_mode
                                 : Icons.dark_mode,
-                            title: Text('manager.dark_mode'.tr()),
+                            title: 'manager.dark_mode'.tr(),
                             subtitle:
                                 themeMode == ThemeMode.dark
                                     ? 'manager.switch_to_light'.tr()
