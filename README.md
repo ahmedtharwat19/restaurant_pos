@@ -44,6 +44,24 @@
 - **دفع مقسّم** بعدة طرق دفع في نفس الطلب (`PAY_ORDER`) مع حساب الباقي للعميل.
 - حالة الطلب/الأصناف ورسائل خطأ واضحة.
 
+### التعديلات على الأصناف (Modifiers)
+- مجموعات تعديلات (حجم، إضافات، إزالة مكونات) مع خيارات لكل مجموعة.
+- حد أدنى/أقصى اختيار، خيار إجباري أو اختياري، خيار افتراضي.
+- تعديل السعر ديناميكياً لكل خيار (إيجابي أو سالب) يُضاف إلى إجمالي الصنف.
+- نافذة اختيار التعديلات تظهر عند إضافة الصنف للسلة إذا كان له مجموعات مرتبطة.
+- تخزين التعديلات لكل صنف في الطلب (`order_item_modifiers`) مع لقطة السعر وقت الإضافة.
+
+### إدارة المخزون (بنية المكونات BOM)
+- خصم المكونات تلقائياً من المخزون عند دفع الطلب بناءً على وصفات الأصناف (`recipe_items`).
+- حقل `minStock` لكل مكون مع تنبيه بصري عندما ينخفض المخزون عن الحد الأدنى.
+- شاشة "التكاليف والوصفات" (`features/setup/recipe_screen.dart`) لإدارة المكونات ووصفات الأصناف وحساب تكلفة الصنف والربح المتوقع.
+- الأصناف الملغاة لا تُخصم من المخزون عند الدفع.
+
+### دمج وتقسيم الطاولات
+- **نقل طلب لطاولة أخرى** (`MOVE_TABLE`): نقل الطلب الحالي مع تحديث حالة الطاولات.
+- **دمج طاولات** (`MERGE_TABLES`): دمج طلبات طاولات متعددة في طلب واحد على الطاولة الأساسية.
+- **تقسيم الفاتورة** (`SPLIT_ORDER`): نقل أصناف مختارة إلى طلب جديد على طاولة أخرى.
+
 ### لوحة إدارة حقيقية
 `lib/features/manager/manager_screen.dart`:
 - هيدر باللوجو + زر فتح نقطة البيع.
@@ -127,7 +145,8 @@ flutter run -d <android-device>
 | الورديات | `features/pos/shift_screen.dart` | كاملة |
 | الطاولات | `features/pos/tables_screen.dart` | كاملة |
 | الموظفون | `features/staff/staff_screen.dart` | كاملة |
-| المالية | `features/finance/finance_screen.dart` | كاملة (قائمة الدخل، تدفق النقدي، المصروفات، مقارنة الفترات) |
+| المالية | `features/finance/finance_screen.dart` | كاملة (قائمة الدخل، تدفق النقدي، المصروفات، مقارنة الفترات، تقرير Z مع تصدير PDF) |
+| وصفات وتكاليف الأصناف | `features/setup/recipe_screen.dart` | كاملة (المكونات، الوصفات/BOM، تنبيه نفاذ المخزون) |
 | إعدادات المطعم | `features/manager/restaurant_settings_screen.dart` | كاملة |
 | الأجهزة المعلقة | `features/manager/pending_devices_screen.dart` | كاملة |
 | شاشة المطبخ KDS | `features/kds/kds_screen.dart` | هيكل/Placeholder منظّم |
@@ -151,6 +170,7 @@ flutter run -d <android-device>
 | دفع / فتح وردية / إغلاق وردية | كاشير أو مدير |
 | الموافقة على الأجهزة / إلغاؤها | كاشير أو مدير |
 | إلغاء الطلب / تعديل الصنف | مدير فقط |
+| نقل / دمج / تقسيم الطاولات | مدير فقط |
 | مزامنة `SYNC` | أي مستخدم نشط |
 
 كل مستخدم غير نشط أو غير موجود يُرفض.
@@ -161,9 +181,9 @@ flutter run -d <android-device>
 
 الأوامر في `lib/core/network/protocol.dart`:
 
-`CREATE_ORDER`, `ADD_ITEMS`, `VOID_ITEM`, `SET_ITEM_STATUS`, `SET_TABLE_STATUS`, `APPLY_DISCOUNT`, `PAY_ORDER`, `CANCEL_ORDER`, `OPEN_SHIFT`, `CLOSE_SHIFT`, `UPDATE_MENU_ITEM`, `SYNC`, `DEVICE_PAIR_APPROVE`, `DEVICE_REVOKE`.
+`CREATE_ORDER`, `ADD_ITEMS`, `VOID_ITEM`, `SET_ITEM_STATUS`, `SET_TABLE_STATUS`, `APPLY_DISCOUNT`, `PAY_ORDER`, `CANCEL_ORDER`, `OPEN_SHIFT`, `CLOSE_SHIFT`, `UPDATE_MENU_ITEM`, `SYNC`, `DEVICE_PAIR_APPROVE`, `DEVICE_REVOKE`, `REFUND`, `MOVE_TABLE`, `MERGE_TABLES`, `SPLIT_ORDER`.
 
-الأحداث: `ORDER_CREATED`, `ORDER_UPDATED`, `TABLE_UPDATED`, `MENU_UPDATED`, `SHIFT_UPDATED`, `PAYMENT_COMPLETED`, `REFUND_CREATED`, `PRINTER_ALERT`, `DEVICE_PAIRED`, `DEVICE_REVOKED`.
+الأحداث: `ORDER_CREATED`, `ORDER_UPDATED`, `TABLE_UPDATED`, `MENU_UPDATED`, `SHIFT_UPDATED`, `PAYMENT_COMPLETED`, `REFUND_CREATED`, `PRINTER_ALERT`, `DEVICE_PAIRED`, `DEVICE_REVOKED`, `ORDER_MOVED`, `TABLES_MERGED`, `ORDER_SPLIT`.
 
 الأجهزة العميلة ترسل `requestId` ويتم تخزين النتيجة في `ProcessedRequests` لضمان عدم تكرار التنفيذ عند إعادة الإرسال.
 
@@ -182,7 +202,7 @@ flutter run -d <android-device>
 
 ## قاعدة البيانات
 
-المخطط في `lib/core/db/tables.dart` (Schema v1.4):
+المخطط في `lib/core/db/tables.dart` (Schema v6):
 
 | الجدول | الغرض |
 |---|---|
@@ -194,11 +214,15 @@ flutter run -d <android-device>
 | `Orders` / `OrderItems` | الطلبات والأصناف مع لقطة السعر/الضريبة |
 | `OrderItems.costSnapshot` | لقطة تكلفة المكونات وقت البيع (تجميد التكلفة) |
 | `Ingredients` / `RecipeItems` | الوصفات وتكلفة المكونات لكل صنف (Schema v4) |
+| `ModifierGroups` / `ModifierOptions` | مجموعات التعديلات والخيارات مع تعديل السعر (Schema v6) |
+| `MenuItemModifierGroups` | ربط الأصناف بمجموعات التعديلات (Schema v6) |
+| `OrderItemModifiers` | التعديلات المختارة لكل صنف في الطلب (Schema v6) |
 | `Payments` | المدفوعات (order/shift/method/amount/cashier) |
 | `Refunds` | المرتجعات المعتمدة |
 | `Shifts` | الورديات، الافتتاحي، المتوقع، الفعلي، الفرق |
 | `CashDrops` | سحوبات/إضافات النقد داخل الوردية |
 | `Expenses` | المصروفات المرتبطة بالوردية |
+| `AuditLogs` | سجل التدقيق: من قام بماذا ومتى (Schema v5) |
 | `Events` / `ProcessedRequests` | سجل الأحداث ومنع تكرار الأوامر |
 | `PrintQueue` / `Printers` | قائمة مهام الطباعة ومحاولات إعادة الإرسال |
 
@@ -211,6 +235,7 @@ flutter run -d <android-device>
   - **قائمة الدخل (P&L):** الإيرادات − المردودات = صافي المبيعات − تكلفة البضاعة المباعة − المصروفات − حركات النقد = الربح الصافي؛ تحليل المبيعات حسب طريقة الدفع، والمبيعات حسب الطاولة.
   - **المصروفات:** تفصيل المصروفات حسب الفئة، سجل المصروفات، إضافة مصروف وحركة نقدية (تتطلب وردية مفتوحة).
   - **تدفق النقدي:** النقد الداخل من المبيعات صافي المردودات − المصروفات النقدية − حركات النقد = صافي التدفق؛ سجل حركات النقد وسجل المردودات.
+  - **تقرير Z اليومي:** ملخص يومي كامل (مبيعات حسب طريقة الدفع، ضريبة، مصروفات، صافي، فرق الكاش، الرصيد الافتتاحي/المتوقع/الفعلي) مع **تصدير PDF** وحفظ التقرير في مجلد المستندات.
 - كل المبالغ تُخزن **بالقرش** كـ `int`؛ COGS يُحسب من `costSnapshot` المجمدة عند البيع، لا من تكلفة الصنف الجارية.
 - إضافة مصروف/حركة نقد تتطلب وردية مفتوحة (لأن الجدول مرتبط بـ `shiftId`).
 - عند إغلاق الوردية يحسب الخادم المتوقع تقريبًا:
@@ -247,7 +272,7 @@ dart run build_runner build --delete-conflicting-outputs
 flutter analyze lib
 ```
 
-الحالة الحالية: `flutter analyze lib` → **No issues found**.
+الحالة الحالية: `flutter analyze lib` → **No issues found**. `flutter test` → **57 اختبار ناجح** (بما في ذلك اختبارات Modifiers، Table Merge/Split، Inventory BOM deduction).
 
 بنية الكود:
 ```
@@ -275,13 +300,11 @@ lib/
 
 ## ما تبقى
 
-لا توجد مهام وظيفية معلقة. جميع الميزات المخطط لها منجزة:
+عناصر وظيفية منتهية: جميع الميزات المخطط لها منجزة (KDS، ويتر، مرتجع، إغلاق وردية، تعديلات الأصناف، تقرير Z مع PDF، مخزون BOM، دمج/تقسيم طاولات، سجل تدقيق، نسخ احتياطي تلقائي، وضع ليلي).
 
-- ✅ **KDS وويتر**: شاشات فعّالة ترسل `SET_ITEM_STATUS` و`CREATE_ORDER` عبر WebSocket، وتُوجّه تلقائياً حسب دور الجهاز من `pin_screen.dart`.
-- ✅ **واجهة مرتجع (`REFUND`)**: موجودة في شاشة المحاسب (`accountant_screen.dart: _refundsTab` + `_showRefundDialog`)، ترسل `Cmd.refund` ويُعالجها الخادم في `host_server.dart:1040`.
-- ✅ **تقارير أعمق**: شاشة المالية بأربعة تبويبات (ملخص، قائمة دخل، مصروفات، تدفق نقدي) مع مقارنة الفترات وربحية الأصناف ومتوسط التذكرة والضريبة ومبيعات الطاولة — في `features/finance/finance_screen.dart`.
-- ✅ **إغلاق وردية داخل POS**: موجود في `pos_screen.dart` عبر زر "أغلق الوردية" في شريط التطبيق عند وجود ردوية مفتوحة.
-- ✅ **الأيقونة**: تستخدم `flutter_svg` من `assets/logo/puresip_logo.svg`، لا حاجة لملفات PNG منفصلة.
+عناصر بسيطة معلقة:
+- ⚠️ مفتاح تعريب `app.title` لا يُحل على ويندوز (`[WARNING] Localization key [app.title] not found`).
+- ⚠️ ملفات أيقونات PNG (`puresip_logo_48/72/144/192/512.png`) غير موجودة؛ يُستخدم SVG حالياً.
 
 ---
 
