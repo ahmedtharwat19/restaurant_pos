@@ -197,8 +197,12 @@ class _AccState extends ConsumerState<AccountantScreen>
               ],
               onChanged: (v) => setDialogState(() => method = v ?? 'cash'),
             ),
-            TextField(controller: amountCtrl, keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: 'accountant.refund_amount'.tr())),
+            TextField(
+                controller: amountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                    labelText: 'accountant.refund_amount'.tr()),
+              ),
             TextField(controller: reasonCtrl,
                 decoration: InputDecoration(labelText: 'accountant.refund_reason'.tr())),
           ]),
@@ -207,7 +211,7 @@ class _AccState extends ConsumerState<AccountantScreen>
                 child: Text('common.cancel'.tr())),
             FilledButton(
               onPressed: () async {
-                final amount = int.tryParse(amountCtrl.text) ?? 0;
+                final amount = Money.parseOrNull(amountCtrl.text) ?? 0;
                 if (amount <= 0 || orderId == null) return;
                 final ws = ref.read(wsClientProvider);
                 final userId = ref.read(currentUserIdProvider);

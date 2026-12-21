@@ -12,6 +12,24 @@ class Money {
     return '$sign${a ~/ 100}.${(a % 100).toString().padLeft(2, '0')}';
   }
 
+  /// Parses an EGP amount typed by the user ("50", "50.5", "50,50",
+  /// "50٫50", Arabic-Indic digits) and returns piasters.
+  static int? parseOrNull(String input) {
+    var s = input.trim();
+    if (s.isEmpty) return null;
+    const arabicDigits = {
+      '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
+      '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+    };
+    s = s.split('').map((c) => arabicDigits[c] ?? c).join();
+    s = s.replaceAll(RegExp(r'[\s٬,]'), '').replaceAll('٫', '.');
+    final v = double.tryParse(s);
+    if (v == null) return null;
+    if (v < 0) return null;
+    final piastres = (v * 100).round();
+    return v == 0 ? 0 : piastres;
+  }
+
   static ({int gross, int net, int tax}) totals({
     required int subtotal,
     int discount = 0,

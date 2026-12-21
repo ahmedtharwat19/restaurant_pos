@@ -96,9 +96,10 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
             const SizedBox(height: 10),
             TextField(
               controller: costCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'تكلفة الوحدة (بالقرش)',
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: 'recipe.cost_per_unit'.tr(),
+                helperText: 'recipe.cost_per_unit_hint'.tr(),
               ),
             ),
             const SizedBox(height: 10),
@@ -129,7 +130,11 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
       ),
     );
     if (ok != true) return;
-    final cost = int.tryParse(costCtrl.text.trim()) ?? 0;
+    final cost = Money.parseOrNull(costCtrl.text.trim());
+    if (cost == null) {
+      _snack('recipe.invalid_cost'.tr());
+      return;
+    }
     final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
     final minStock = int.tryParse(minStockCtrl.text.trim()) ?? 0;
     if (nameCtrl.text.trim().isEmpty) {
@@ -154,7 +159,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
   Future<void> _editIngredient(Ingredient ing) async {
     final nameCtrl = TextEditingController(text: ing.name);
     final unitCtrl = TextEditingController(text: ing.unit);
-    final costCtrl = TextEditingController(text: '${ing.costPerUnit}');
+    final costCtrl = TextEditingController(text: Money.format(ing.costPerUnit));
     final stockCtrl = TextEditingController(text: '${ing.currentStock}');
     final minStockCtrl = TextEditingController(text: '${ing.minStock}');
     final ok = await showDialog<bool>(
@@ -168,7 +173,14 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
             const SizedBox(height: 10),
             TextField(controller: unitCtrl, decoration: const InputDecoration(labelText: 'الوحدة')),
             const SizedBox(height: 10),
-            TextField(controller: costCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تكلفة الوحدة (بالقرش)')),
+            TextField(
+              controller: costCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: 'recipe.cost_per_unit'.tr(),
+                helperText: 'recipe.cost_per_unit_hint'.tr(),
+              ),
+            ),
             const SizedBox(height: 10),
             TextField(controller: stockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المخزون الحالي')),
             const SizedBox(height: 10),
@@ -182,7 +194,11 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
       ),
     );
     if (ok != true) return;
-    final cost = int.tryParse(costCtrl.text.trim()) ?? 0;
+    final cost = Money.parseOrNull(costCtrl.text.trim());
+    if (cost == null) {
+      _snack('recipe.invalid_cost'.tr());
+      return;
+    }
     final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
     final minStock = int.tryParse(minStockCtrl.text.trim()) ?? 0;
     final db = ref.read(databaseProvider);

@@ -358,10 +358,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               const SizedBox(height: 10),
               TextField(
                   controller: amountCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: 'المبلغ (بالقرش)',
-                      helperText: 'مثال: 5000 = 50.00 ج.م')),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                      labelText: 'finance.expense_amount'.tr(),
+                      helperText: 'finance.expense_amount_hint'.tr())),
               const SizedBox(height: 10),
               TextField(
                   controller: descCtrl,
@@ -381,7 +381,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       ),
     );
     if (ok != true) return;
-    final amount = int.tryParse(amountCtrl.text.trim());
+    final amount = Money.parseOrNull(amountCtrl.text.trim());
     if (amount == null || amount <= 0) {
       _snack('finance.invalid_amount'.tr());
       return;
@@ -432,9 +432,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               const SizedBox(height: 10),
               TextField(
                   controller: amountCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration:
-                      const InputDecoration(labelText: 'المبلغ (بالقرش)')),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                      labelText: 'finance.expense_amount'.tr(),
+                      helperText: 'finance.expense_amount_hint'.tr())),
               const SizedBox(height: 10),
               TextField(
                   controller: reasonCtrl,
@@ -453,7 +454,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       ),
     );
     if (ok != true) return;
-    final amount = int.tryParse(amountCtrl.text.trim());
+    final amount = Money.parseOrNull(amountCtrl.text.trim());
     if (amount == null || amount <= 0) {
       _snack('finance.invalid_amount'.tr());
       return;
@@ -825,8 +826,6 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       ..sort((a, b) => b.value.compareTo(a.value)))
                   ListTile(
                     title: Text(e.key),
-                    subtitle: Text('finance.amount_piasters'
-                        .tr(namedArgs: {'amount': e.value.toString()})),
                     trailing: Text('finance.amount_egp'
                         .tr(namedArgs: {'amount': Money.format(e.value)})),
                   ),

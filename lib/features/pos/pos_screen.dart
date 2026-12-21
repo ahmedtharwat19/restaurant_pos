@@ -148,10 +148,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           const SizedBox(height: 12),
           TextField(
             controller: amountCtrl,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'النقدية الفعلية (بالقرش)',
-              helperText: 'مثال: 5000 = 50.00 ج.م',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'shift.actual_cash'.tr(),
+              helperText: 'shift.actual_cash_hint'.tr(),
             ),
           ),
         ]),
@@ -167,9 +167,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       ),
     );
     if (ok != true) return;
-    final actual = int.tryParse(amountCtrl.text.trim());
+    final actual = Money.parseOrNull(amountCtrl.text.trim());
     if (actual == null || actual < 0) {
-      _showSnack('أدخل مبلغًا صحيحًا');
+      _showSnack('shift.enter_correct_amount'.tr());
       return;
     }
     setState(() => _busy = true);
@@ -204,7 +204,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   int get _subtotal => _cart.fold(0, (s, l) => s + l.lineTotal);
   int get _discount {
-    final v = int.tryParse(_discountCtrl.text.trim()) ?? 0;
+    final v = Money.parseOrNull(_discountCtrl.text.trim()) ?? 0;
     if (v < 0) return 0;
     return v > _subtotal ? _subtotal : v;
   }
@@ -1517,7 +1517,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           Row(
             children: [
               Expanded(
-                  child: Text('pos.discount'.tr(),
+                  child: Text('${'pos.discount'.tr()} ج.م',
                       style: TextStyle(color: Color(0xFF5A6A7A))),
               ),
               SizedBox(
@@ -1525,11 +1525,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 height: 36,
                 child: TextField(
                   controller: _discountCtrl,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   textAlign: TextAlign.center,
                   decoration: const InputDecoration(
                       isDense: true,
                       border: OutlineInputBorder(),
+                      hintText: '0.00',
                       contentPadding:
                           EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
                   onChanged: (_) => setState(() {}),
@@ -1669,7 +1670,7 @@ class _MenuItemCard extends StatelessWidget {
                       fontSize: 14,
                       color: Color(0xFF1E2D3D))),
               const SizedBox(height: 6),
-              Text('$price ج.م',
+              Text(price,
                   style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF1F4E5F),
@@ -1717,11 +1718,11 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   @override
   void initState() {
     super.initState();
-    _rows = [_PayRow(method: 'cash', amount: widget.total)];
+    _rows = [_PayRow(method: 'cash', amountPiasters: widget.total)];
   }
 
   int get _paid => _rows.fold(
-      0, (a, r) => a + (int.tryParse(r.controller.text.trim()) ?? 0));
+      0, (a, r) => a + (Money.parseOrNull(r.controller.text.trim()) ?? 0));
   int get _remaining => widget.total - _paid;
 
   void _addRow() {
@@ -1729,7 +1730,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
     setState(() {
       _rows.add(_PayRow(
         method: 'card',
-        amount: remaining > 0 ? remaining : 0,
+        amountPiasters: remaining > 0 ? remaining : 0,
       ));
     });
   }
@@ -1785,11 +1786,11 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                     Expanded(
                       child: TextField(
                         controller: row.controller,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(
                           isDense: true,
-                          labelText: 'المبلغ (بالقرش)',
-                          helperText: 'مثال: 5000 = 50.00 ج.م',
+                          labelText: 'pos.payment_amount'.tr(),
+                          helperText: 'pos.payment_amount_hint'.tr(),
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
@@ -1849,10 +1850,15 @@ class _PaymentDialogState extends State<_PaymentDialog> {
               : () {
                   final result = <Map<String, dynamic>>[];
                   for (final r in _rows) {
-                    final amount = int.tryParse(r.controller.text.trim()) ?? 0;
-                    if (amount > 0) {
-                      result.add({'method': r.method, 'amount': amount});
+                    final text = r.controller.text.trim();
+                    if (text.isEmpty) continue;
+                    final amount = Money.parseOrNull(text);
+                    if (amount == null || amount <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('pos.invalid_amount'.tr())));
+                      return;
                     }
+                    result.add({'method': r.method, 'amount': amount});
                   }
                   if (result.isEmpty) return;
                   Navigator.pop(context, result);
@@ -1865,8 +1871,9 @@ class _PaymentDialogState extends State<_PaymentDialog> {
 }
 
 class _PayRow {
-  _PayRow({required this.method, int amount = 0})
-      : controller = TextEditingController(text: amount == 0 ? '' : '$amount');
+  _PayRow({required this.method, int amountPiasters = 0})
+      : controller = TextEditingController(
+          text: amountPiasters == 0 ? '' : Money.format(amountPiasters));
 
   String method;
   final TextEditingController controller;

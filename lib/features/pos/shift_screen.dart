@@ -61,7 +61,7 @@ class _State extends ConsumerState<ShiftScreen> {
   }
 
   Future<void> _openShift() async {
-    final amount = int.tryParse(_openingCash.text.trim());
+    final amount = Money.parseOrNull(_openingCash.text.trim());
     if (amount == null || amount < 0) {
       _snack('shift.enter_opening_cash'.tr());
       return;
@@ -117,7 +117,7 @@ class _State extends ConsumerState<ShiftScreen> {
       ),
     );
     if (ok != true) return;
-    final actual = int.tryParse(ctrl.text.trim());
+    final actual = Money.parseOrNull(ctrl.text.trim());
     if (actual == null || actual < 0) {
       _snack('shift.enter_correct_amount'.tr());
       return;
