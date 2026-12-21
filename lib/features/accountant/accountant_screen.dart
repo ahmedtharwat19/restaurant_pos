@@ -84,7 +84,7 @@ class _AccState extends ConsumerState<AccountantScreen>
             '${o['tableId'] ?? '—'} · ${(o['items'] as List? ?? []).length} '
             '${'waiter.items_count'.tr()} · ${Money.format(o['total'] as int)}'),
           trailing: o['status'] == 'open'
-              ? const Chip(label: Text('open'), visualDensity: VisualDensity.compact)
+              ? Chip(label: Text('accountant.status_open'.tr()), visualDensity: VisualDensity.compact)
               : null,
         )),
     ]);
@@ -103,8 +103,8 @@ class _AccState extends ConsumerState<AccountantScreen>
         Card(
           child: ListTile(
             leading: const Icon(Icons.restaurant_menu, color: Color(0xFF2E7D5B)),
-            title: const Text('إدارة التكاليف والوصفات'),
-            subtitle: const Text('مكونات الأصناف وحساب الربحية لكل صنف'),
+            title: Text('accountant.costs_title'.tr()),
+            subtitle: Text('accountant.costs_subtitle'.tr()),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(
                 context,
@@ -119,9 +119,23 @@ class _AccState extends ConsumerState<AccountantScreen>
       ? Center(child: Text('accountant.no_expenses'.tr()))
       : ListView(children: [
           for (final e in _snap.expenses)
-            ListTile(title: Text('${e['category']}'),
-                subtitle: Text('${e['description']}'),
-                trailing: Text(Money.format(e['amount'] as int))),
+            ListTile(
+              title: Text('${e['category']}'),
+              subtitle: Text('${e['description']} • ${'accountant.status_label'.tr()}: ${e['status']}'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(Money.format(e['amount'] as int)),
+                  if (e['status'] == 'pending') ...[
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: () => _approveExpense(e['id'] as String),
+                      child: Text('common.ok'.tr()),
+                    ),
+                  ],
+                ],
+              ),
+            ),
         ]);
 
   Widget _refundsTab() => Column(children: [
@@ -222,5 +236,31 @@ class _AccState extends ConsumerState<AccountantScreen>
         ),
       ),
     );
+  }
+
+  Future<void> _approveExpense(String expenseId) async {
+    final ws = ref.read(wsClientProvider);
+    final userId = ref.read(currentUserIdProvider);
+    if (ws == null || userId == null) return;
+    final req = const Uuid().v4();
+    final res = await ws.sendCommand(
+      jsonEncode({
+        'kind': 'command',
+        'type': Cmd.approveExpense,
+        'requestId': req,
+        'userId': userId,
+        'payload': {'id': expenseId},
+      }),
+      req,
+    );
+    final ok = res is Map && res['error'] == null;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(ok
+            ? 'accountant.expense_approved'.tr()
+            : '${'accountant.expense_approve_failed'.tr()}: ${res is Map ? res['error'] : ''}'),
+      ));
+      if (ok) await _load();
+    }
   }
 }

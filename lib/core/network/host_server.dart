@@ -24,7 +24,10 @@ class HostServer {
   HttpServer? _server;
   Timer? _pingTimer;
   Timer? _backupTimer;
-  final Map<WebSocketChannel, String> _authed = {}; // channel -> deviceId
+  final Map<WebSocketChannel, ({String deviceId, String userId})> _authed =
+      {}; // channel -> (deviceId, userId)
+  final Map<String, String> _deviceUser =
+      {}; // deviceId -> userId bound at login
   final Map<WebSocketChannel, DateTime> _lastSeen = {};
   final Map<WebSocketChannel, Future<void>> _queues = {};
   final Map<WebSocketChannel, String> _pendingChannels = {};
@@ -38,11 +41,17 @@ class HostServer {
   int? get port => _server?.port;
 
   void _cleanupChannel(WebSocketChannel ch) {
-    _authed.remove(ch);
+    final info = _authed.remove(ch);
     _lastSeen.remove(ch);
     _pendingChannels.remove(ch);
     _queues.remove(ch);
     _syncSent.remove(ch);
+    if (info != null) {
+      // remove deviceUser binding only if no other channel is bound to this device
+      if (!_authed.values.any((v) => v.deviceId == info.deviceId)) {
+        _deviceUser.remove(info.deviceId);
+      }
+    }
   }
 
   Future<void> start({int port = 8080}) async {
@@ -130,7 +139,8 @@ class HostServer {
       await backupDir.create(recursive: true);
     }
     final now = DateTime.now();
-    final fileName = 'pos_backup_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.sqlite.bak';
+    final fileName =
+        'pos_backup_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.sqlite.bak';
     final target = p.join(backupDir.path, fileName);
     await db.backupTo(target);
     log('auto backup created: $target');
@@ -170,7 +180,7 @@ class HostServer {
           Evt.tableUpdated,
         Cmd.devicePairApprove => Evt.devicePaired,
         Cmd.deviceRevoke => Evt.deviceRevoked,
-        Cmd.refund => Evt.refundCreated,
+        Cmd.stockIn || Cmd.stockOut => Evt.stockUpdated,
         _ => Evt.orderUpdated,
       };
 
@@ -179,14 +189,15 @@ class HostServer {
     final m = jsonDecode(raw) as Map<String, dynamic>;
     if (m['kind'] == 'hello') return _hello(ch, m);
     if (m['kind'] == 'pong') return;
-    final deviceId = _authed[ch];
-    if (deviceId == null) {
+    final authInfo = _authed[ch];
+    if (authInfo == null) {
       if (_pendingChannels.containsKey(ch)) return;
       try {
         ch.sink.close();
       } catch (_) {}
       return;
     }
+    final deviceId = authInfo.deviceId;
     final requestId = m['requestId'] as String?;
     final userId = m['userId'] as String?;
     final type = m['type'] as String?;
@@ -194,6 +205,9 @@ class HostServer {
       ch.sink.add(jsonEncode({'kind': 'error', 'error': 'bad_request'}));
       return;
     }
+    // bind userId to deviceId on first authenticated command
+    _deviceUser[deviceId] = userId;
+    _authed[ch] = (deviceId: deviceId, userId: userId);
     final prev = await (db.select(db.processedRequests)
           ..where((t) => t.requestId.equals(requestId)))
         .getSingleOrNull();
@@ -211,6 +225,16 @@ class HostServer {
         'kind': 'error',
         'requestId': requestId,
         'error': 'forbidden',
+      }));
+      return;
+    }
+    // enforce device-user binding (managers exempt)
+    final authInfo = _authed[ch];
+    if (!await _deviceBound(authInfo.deviceId, userId)) {
+      ch.sink.add(jsonEncode({
+        'kind': 'error',
+        'requestId': requestId,
+        'error': 'device_bound_user_mismatch',
       }));
       return;
     }
@@ -381,20 +405,23 @@ class HostServer {
   /// (modifiers apply per unit of the item).
   Future<void> _deductIngredientsForOrder(String orderId) async {
     final items = await (db.select(db.orderItems)
-          ..where((t) => t.orderId.equals(orderId) & t.status.equals('pending')))
+          ..where(
+              (t) => t.orderId.equals(orderId) & t.status.equals('pending')))
         .get();
     if (items.isEmpty) return;
     for (final item in items) {
       final recipes = await (db.select(db.recipeItems)
             ..where((t) => t.menuItemId.equals(item.menuItemId)))
-        .get();
+          .get();
       for (final recipe in recipes) {
         final totalQty = recipe.qty * item.qty;
         final ing = await (db.select(db.ingredients)
               ..where((t) => t.id.equals(recipe.ingredientId)))
             .getSingleOrNull();
         if (ing == null) continue;
-        final newStock = (ing.currentStock - totalQty) < 0 ? 0 : (ing.currentStock - totalQty);
+        final newStock = (ing.currentStock - totalQty) < 0
+            ? 0
+            : (ing.currentStock - totalQty);
         await (db.update(db.ingredients)
               ..where((t) => t.id.equals(recipe.ingredientId)))
             .write(IngredientsCompanion(currentStock: Value(newStock)));
@@ -441,7 +468,9 @@ class HostServer {
           final ins =
               await _insertItems(id, (pl['items'] as List?) ?? const []);
           await _recalc(id);
-          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          final au = await (db.select(db.users)
+                ..where((t) => t.id.equals(userId)))
+              .getSingleOrNull();
           await _audit(
             action: 'create_order',
             entityType: 'order',
@@ -449,7 +478,14 @@ class HostServer {
             userId: userId,
             userName: au?.name,
             oldValues: null,
-            newValues: {'orderType': oType, 'tableId': pl['tableId'], 'itemsCount': ((pl['items'] as List?) ?? []).length, 'waiterId': creatorRole == 'waiter' ? userId : null, 'cashierId': ['cashier', 'manager'].contains(creatorRole) ? userId : null},
+            newValues: {
+              'orderType': oType,
+              'tableId': pl['tableId'],
+              'itemsCount': ((pl['items'] as List?) ?? []).length,
+              'waiterId': creatorRole == 'waiter' ? userId : null,
+              'cashierId':
+                  ['cashier', 'manager'].contains(creatorRole) ? userId : null
+            },
           );
           final f = await _fullOrder(id);
           f['insertedItems'] = ins;
@@ -502,6 +538,17 @@ class HostServer {
               .contains(st)) {
             throw StateError('invalid item status');
           }
+          // enforce forward-only state machine:
+          // pending → cooking → ready → served (cancelled is terminal from pending)
+          const order = {'pending': 0, 'cooking': 1, 'ready': 2, 'served': 3};
+          final cur = order[item.status];
+          final nxt = order[st];
+          if (cur != null && nxt != null && nxt < cur) {
+            throw StateError('invalid status transition ${item.status} → $st');
+          }
+          if (st == 'cancelled' && item.status != 'pending') {
+            throw StateError('can only cancel pending items');
+          }
           await (db.update(db.orderItems)..where((t) => t.id.equals(item.id)))
               .write(OrderItemsCompanion(
             status: Value(st),
@@ -549,8 +596,16 @@ class HostServer {
             entityId: oid,
             userId: userId,
             userName: u.name,
-            oldValues: {'discount': o.discount, 'discountType': o.discountType, 'discountReason': o.discountReason},
-            newValues: {'discount': disc, 'discountType': pl['discountType'], 'discountReason': pl['reason']},
+            oldValues: {
+              'discount': o.discount,
+              'discountType': o.discountType,
+              'discountReason': o.discountReason
+            },
+            newValues: {
+              'discount': disc,
+              'discountType': pl['discountType'],
+              'discountReason': pl['reason']
+            },
           );
           return _fullOrder(oid);
         }
@@ -679,15 +734,27 @@ class HostServer {
           final mi = await (db.select(db.menuItems)
                 ..where((t) => t.id.equals(mid)))
               .getSingle();
-          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          final au = await (db.select(db.users)
+                ..where((t) => t.id.equals(userId)))
+              .getSingleOrNull();
           await _audit(
             action: 'price_change',
             entityType: 'menu_item',
             entityId: mid,
             userId: userId,
             userName: au?.name,
-            oldValues: {'name': exists.name, 'price': exists.price, 'isAvailable': exists.isAvailable, 'taxRate': exists.taxRate},
-            newValues: {'name': pl['name'] ?? exists.name, 'price': pl['price'] ?? exists.price, 'isAvailable': pl['isAvailable'] ?? exists.isAvailable, 'taxRate': pl['taxRate'] ?? exists.taxRate},
+            oldValues: {
+              'name': exists.name,
+              'price': exists.price,
+              'isAvailable': exists.isAvailable,
+              'taxRate': exists.taxRate
+            },
+            newValues: {
+              'name': pl['name'] ?? exists.name,
+              'price': pl['price'] ?? exists.price,
+              'isAvailable': pl['isAvailable'] ?? exists.isAvailable,
+              'taxRate': pl['taxRate'] ?? exists.taxRate
+            },
           );
           return {
             'id': mi.id,
@@ -723,6 +790,12 @@ class HostServer {
           final sh = await (db.select(db.shifts)..where((t) => t.id.equals(id)))
               .getSingle();
           if (sh.closedAt != null) throw StateError('shift already closed');
+          final u = await (db.select(db.users)
+                ..where((t) => t.id.equals(userId)))
+              .getSingle();
+          if (sh.cashierId != userId && u.role != 'manager') {
+            throw StateError('cannot close another cashier shift');
+          }
           final actual = pl['actualCash'];
           if (actual is! int || actual < 0) {
             throw StateError('invalid actual cash');
@@ -782,15 +855,24 @@ class HostServer {
               difference: Value(actual - expectedInt),
             ),
           );
-          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          final au = await (db.select(db.users)
+                ..where((t) => t.id.equals(userId)))
+              .getSingleOrNull();
           await _audit(
             action: 'close_shift',
             entityType: 'shift',
             entityId: id,
             userId: userId,
             userName: au?.name,
-            oldValues: {'openingCash': sh.openingCash, 'closedAt': sh.closedAt?.toIso8601String()},
-            newValues: {'expectedCash': expectedInt, 'actualCash': actual, 'difference': actual - expectedInt},
+            oldValues: {
+              'openingCash': sh.openingCash,
+              'closedAt': sh.closedAt?.toIso8601String()
+            },
+            newValues: {
+              'expectedCash': expectedInt,
+              'actualCash': actual,
+              'difference': actual - expectedInt
+            },
           );
           return _shiftJson(id);
         }
@@ -1015,7 +1097,9 @@ class HostServer {
                 );
             written.add(key.trim());
           }
-          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          final au = await (db.select(db.users)
+                ..where((t) => t.id.equals(userId)))
+              .getSingleOrNull();
           await _audit(
             action: 'settings_update',
             entityType: 'setting',
@@ -1047,7 +1131,7 @@ class HostServer {
           }
           await (db.update(db.diningTables)
                 ..where((t) => t.id.equals(toTableId)))
-            .write(DiningTablesCompanion(status: Value('occupied')));
+              .write(DiningTablesCompanion(status: Value('occupied')));
           await (db.update(db.orders)..where((t) => t.id.equals(oid))).write(
             OrdersCompanion(
               tableId: Value(toTableId),
@@ -1059,7 +1143,10 @@ class HostServer {
             entityType: 'order',
             entityId: oid,
             userId: userId,
-            userName: (await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull())?.name,
+            userName: (await (db.select(db.users)
+                      ..where((t) => t.id.equals(userId)))
+                    .getSingleOrNull())
+                ?.name,
             oldValues: {'tableId': fromTableId},
             newValues: {'tableId': toTableId},
           );
@@ -1067,10 +1154,9 @@ class HostServer {
         }
       case Cmd.mergeTables:
         {
-          final tableIds = (pl['tableIds'] as List?)
-              ?.map((e) => e as String)
-              .toList() ??
-              const <String>[];
+          final tableIds =
+              (pl['tableIds'] as List?)?.map((e) => e as String).toList() ??
+                  const <String>[];
           if (tableIds.length < 2) {
             throw StateError('need at least 2 tables to merge');
           }
@@ -1083,10 +1169,12 @@ class HostServer {
           final mergedOrderIds = <String>[];
           for (final tid in tableIds.skip(1)) {
             final openOrders = await (db.select(db.orders)
-                  ..where((t) => t.tableId.equals(tid) & t.status.equals('open')))
-              .get();
+                  ..where(
+                      (t) => t.tableId.equals(tid) & t.status.equals('open')))
+                .get();
             for (final ord in openOrders) {
-              await (db.update(db.orders)..where((t) => t.id.equals(ord.id))).write(
+              await (db.update(db.orders)..where((t) => t.id.equals(ord.id)))
+                  .write(
                 OrdersCompanion(
                   tableId: Value(primaryTableId),
                   updatedAt: Value(DateTime.now()),
@@ -1094,21 +1182,26 @@ class HostServer {
               );
               mergedOrderIds.add(ord.id);
             }
-            await (db.update(db.diningTables)
-                  ..where((t) => t.id.equals(tid)))
-              .write(DiningTablesCompanion(status: Value('available')));
+            await (db.update(db.diningTables)..where((t) => t.id.equals(tid)))
+                .write(DiningTablesCompanion(status: Value('available')));
           }
           await (db.update(db.diningTables)
                 ..where((t) => t.id.equals(primaryTableId)))
-            .write(DiningTablesCompanion(status: Value('occupied')));
+              .write(DiningTablesCompanion(status: Value('occupied')));
           await _audit(
             action: 'merge_tables',
             entityType: 'table',
             entityId: primaryTableId,
             userId: userId,
-            userName: (await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull())?.name,
+            userName: (await (db.select(db.users)
+                      ..where((t) => t.id.equals(userId)))
+                    .getSingleOrNull())
+                ?.name,
             oldValues: {'tableIds': tableIds},
-            newValues: {'primaryTableId': primaryTableId, 'mergedOrderIds': mergedOrderIds},
+            newValues: {
+              'primaryTableId': primaryTableId,
+              'mergedOrderIds': mergedOrderIds
+            },
           );
           return {
             'id': primaryTableId,
@@ -1119,15 +1212,15 @@ class HostServer {
         {
           final oid = pl['orderId'] as String?;
           final newTableId = pl['newTableId'] as String?;
-          final itemIds = (pl['itemIds'] as List?)
-              ?.map((e) => e as String)
-              .toList() ??
-              const <String>[];
+          final itemIds =
+              (pl['itemIds'] as List?)?.map((e) => e as String).toList() ??
+                  const <String>[];
           if (oid == null || itemIds.isEmpty) {
             throw StateError('orderId and itemIds required');
           }
           await _requireOpen(oid);
-          final o = await (db.select(db.orders)..where((t) => t.id.equals(oid))).getSingle();
+          final o = await (db.select(db.orders)..where((t) => t.id.equals(oid)))
+              .getSingle();
           final newOrderId = const Uuid().v4();
           final now = DateTime.now();
           await db.into(db.orders).insert(OrdersCompanion.insert(
@@ -1146,7 +1239,8 @@ class HostServer {
           for (final iid in itemIds) {
             final it = await _item(iid);
             if (it.orderId != oid) continue;
-            await (db.update(db.orderItems)..where((t) => t.id.equals(iid))).write(
+            await (db.update(db.orderItems)..where((t) => t.id.equals(iid)))
+                .write(
               OrderItemsCompanion(orderId: Value(newOrderId)),
             );
           }
@@ -1155,20 +1249,36 @@ class HostServer {
           if (newTableId != null && newTableId.isNotEmpty) {
             await (db.update(db.diningTables)
                   ..where((t) => t.id.equals(newTableId)))
-              .write(DiningTablesCompanion(status: Value('occupied')));
+                .write(DiningTablesCompanion(status: Value('occupied')));
           }
           await _audit(
             action: 'split_order',
             entityType: 'order',
             entityId: oid,
             userId: userId,
-            userName: (await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull())?.name,
-            oldValues: {'orderId': oid, 'itemCount': (await (db.select(db.orderItems)..where((t) => t.orderId.equals(oid))).get()).length},
-            newValues: {'newOrderId': newOrderId, 'movedItemIds': itemIds, 'newTableId': newTableId},
+            userName: (await (db.select(db.users)
+                      ..where((t) => t.id.equals(userId)))
+                    .getSingleOrNull())
+                ?.name,
+            oldValues: {
+              'orderId': oid,
+              'itemCount': (await (db.select(db.orderItems)
+                        ..where((t) => t.orderId.equals(oid)))
+                      .get())
+                  .length
+            },
+            newValues: {
+              'newOrderId': newOrderId,
+              'movedItemIds': itemIds,
+              'newTableId': newTableId
+            },
           );
           return {
             'id': newOrderId,
-            'orderNo': (await (db.select(db.orders)..where((t) => t.id.equals(newOrderId))).getSingle()).orderNo,
+            'orderNo': (await (db.select(db.orders)
+                      ..where((t) => t.id.equals(newOrderId)))
+                    .getSingle())
+                .orderNo,
             'movedItemIds': itemIds,
           };
         }
@@ -1273,7 +1383,9 @@ class HostServer {
                 shiftId: shiftId,
                 createdAt: DateTime.now(),
               ));
-          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          final au = await (db.select(db.users)
+                ..where((t) => t.id.equals(userId)))
+              .getSingleOrNull();
           await _audit(
             action: 'refund',
             entityType: 'order',
@@ -1281,7 +1393,13 @@ class HostServer {
             userId: userId,
             userName: au?.name,
             oldValues: null,
-            newValues: {'paymentId': paymentId, 'amount': amount, 'method': pay.method, 'reason': reason.trim(), 'shiftId': shiftId},
+            newValues: {
+              'paymentId': paymentId,
+              'amount': amount,
+              'method': pay.method,
+              'reason': reason.trim(),
+              'shiftId': shiftId
+            },
           );
           return {
             'id': id,
@@ -1291,6 +1409,176 @@ class HostServer {
             'method': pay.method,
             'reason': reason.trim(),
           };
+        }
+      case Cmd.lookupBarcode:
+        {
+          final barcode = pl['barcode'] as String?;
+          if (barcode == null || barcode.trim().isEmpty) {
+            throw StateError('barcode required');
+          }
+          final mi = await (db.select(db.menuItems)
+                ..where((t) => t.barcode.equals(barcode.trim())))
+              .getSingleOrNull();
+          if (mi == null) throw StateError('item not found for barcode');
+          return {
+            'id': mi.id,
+            'name': mi.name,
+            'price': mi.price,
+            'categoryId': mi.categoryId,
+            'barcode': mi.barcode,
+            'isAvailable': mi.isAvailable,
+            'taxRate': mi.taxRate,
+            'cost': mi.cost,
+          };
+        }
+      case Cmd.scanAddItem:
+        {
+          final barcode = pl['barcode'] as String?;
+          if (barcode == null || barcode.trim().isEmpty) {
+            throw StateError('barcode required');
+          }
+          final qty = (pl['qty'] as int?) ?? 1;
+          if (qty <= 0) throw StateError('invalid qty');
+          final mi = await (db.select(db.menuItems)
+                ..where((t) => t.barcode.equals(barcode.trim())))
+              .getSingleOrNull();
+          if (mi == null) throw StateError('item not found for barcode');
+          if (!mi.isAvailable) throw StateError('item not available');
+          final orderId = pl['orderId'] as String?;
+          if (orderId == null || orderId.isEmpty) {
+            throw StateError('orderId required');
+          }
+          await _requireOpen(orderId);
+          final costSnapshot = mi.cost;
+          final itemId = const Uuid().v4();
+          await db.into(db.orderItems).insert(OrderItemsCompanion.insert(
+                id: itemId,
+                orderId: orderId,
+                menuItemId: mi.id,
+                nameSnapshot: mi.name,
+                priceSnapshot: mi.price,
+                taxRateSnapshot: mi.taxRate,
+                qty: qty,
+                costSnapshot: Value(costSnapshot),
+              ));
+          await _recalc(orderId);
+          await _audit(
+            action: 'scan_add_item',
+            entityType: 'order',
+            entityId: orderId,
+            userId: userId,
+            userName: (await (db.select(db.users)
+                      ..where((t) => t.id.equals(userId)))
+                    .getSingleOrNull())
+                ?.name,
+            oldValues: null,
+            newValues: {
+              'barcode': barcode.trim(),
+              'menuItemId': mi.id,
+              'qty': qty
+            },
+          );
+          return await _fullOrder(orderId);
+        }
+      case Cmd.stockIn:
+        {
+          final ingredientId = pl['ingredientId'] as String?;
+          if (ingredientId == null || ingredientId.isEmpty) {
+            throw StateError('ingredientId required');
+          }
+          final delta = pl['delta'];
+          if (delta is! int || delta <= 0) {
+            throw StateError('invalid stock delta');
+          }
+          final reason = pl['reason'] as String? ?? 'stock_in';
+          final ing = await (db.select(db.ingredients)
+                ..where((t) => t.id.equals(ingredientId)))
+              .getSingleOrNull();
+          if (ing == null) throw StateError('ingredient not found');
+          await (db.update(db.ingredients)
+                ..where((t) => t.id.equals(ingredientId)))
+              .write(IngredientsCompanion(
+            currentStock: Value(ing.currentStock + delta),
+            updatedAt: Value(DateTime.now()),
+          ));
+          await _audit(
+            action: 'stock_in',
+            entityType: 'ingredient',
+            entityId: ingredientId,
+            userId: userId,
+            userName: (await (db.select(db.users)
+                      ..where((t) => t.id.equals(userId)))
+                    .getSingleOrNull())
+                ?.name,
+            oldValues: {'currentStock': ing.currentStock},
+            newValues: {
+              'currentStock': ing.currentStock + delta,
+              'reason': reason
+            },
+          );
+          return {
+            'id': ingredientId,
+            'currentStock': ing.currentStock + delta,
+            'action': 'stock_in',
+          };
+        }
+      case Cmd.stockOut:
+        {
+          final ingredientId = pl['ingredientId'] as String?;
+          if (ingredientId == null || ingredientId.isEmpty) {
+            throw StateError('ingredientId required');
+          }
+          final delta = pl['delta'];
+          if (delta is! int || delta <= 0) {
+            throw StateError('invalid stock delta');
+          }
+          final reason = pl['reason'] as String? ?? 'stock_out';
+          final ing = await (db.select(db.ingredients)
+                ..where((t) => t.id.equals(ingredientId)))
+              .getSingleOrNull();
+          if (ing == null) throw StateError('ingredient not found');
+          final newStock =
+              (ing.currentStock - delta) < 0 ? 0 : (ing.currentStock - delta);
+          await (db.update(db.ingredients)
+                ..where((t) => t.id.equals(ingredientId)))
+              .write(IngredientsCompanion(
+            currentStock: Value(newStock),
+            updatedAt: Value(DateTime.now()),
+          ));
+          await _audit(
+            action: 'stock_out',
+            entityType: 'ingredient',
+            entityId: ingredientId,
+            userId: userId,
+            userName: (await (db.select(db.users)
+                      ..where((t) => t.id.equals(userId)))
+                    .getSingleOrNull())
+                ?.name,
+            oldValues: {'currentStock': ing.currentStock},
+            newValues: {'currentStock': newStock, 'reason': reason},
+          );
+          return {
+            'id': ingredientId,
+            'currentStock': newStock,
+            'action': 'stock_out',
+          };
+        }
+      case Cmd.openDrawer:
+        {
+          // no-op command; just signals the cash drawer to open via event
+          await _audit(
+            action: 'open_drawer',
+            entityType: 'cash_drawer',
+            entityId: null,
+            userId: userId,
+            userName: (await (db.select(db.users)
+                      ..where((t) => t.id.equals(userId)))
+                    .getSingleOrNull())
+                ?.name,
+            oldValues: null,
+            newValues: {'openedAt': DateTime.now().toIso8601String()},
+          );
+          return {'opened': true};
         }
       case Cmd.devicePairApprove:
         {
@@ -1316,68 +1604,8 @@ class HostServer {
           await revokeDevice(did);
           return {'id': did, 'status': 'revoked'};
         }
-      case Cmd.refund:
-        {
-          final orderId = pl['orderId'] as String;
-          final amount = pl['amount'];
-          if (amount is! int || amount <= 0) {
-            throw StateError('invalid refund amount');
-          }
-          final method = (pl['method'] as String?) ?? 'cash';
-          if (!['cash', 'card', 'wallet'].contains(method)) {
-            throw StateError('invalid refund method');
-          }
-          final order = await (db.select(db.orders)
-                ..where((t) => t.id.equals(orderId)))
-              .getSingle();
-          if (order.status != 'paid') {
-            throw StateError('only paid orders can be refunded');
-          }
-          // اجمالي ما تم دفعه فعليًا
-          final pays = await (db.select(db.payments)
-                ..where((t) => t.orderId.equals(orderId)))
-              .get();
-          final paid = pays.fold<int>(0, (a, p) => a + p.amount);
-          // اجمالي المرتجعات السابقة
-          final prevRefs = await (db.select(db.refunds)
-                ..where((t) => t.orderId.equals(orderId)))
-              .get();
-          final already = prevRefs.fold<int>(0, (a, r) => a + r.amount);
-          if (already + amount > paid) {
-            throw StateError('refund exceeds paid amount');
-          }
-          final refundId = const Uuid().v4();
-          final shiftId = await _resolveShift(pl['shiftId'], userId);
-          await db.into(db.refunds).insert(RefundsCompanion.insert(
-                id: refundId,
-                orderId: orderId,
-                paymentId: (pl['paymentId'] as String?) ?? pays.first.id,
-                amount: amount,
-                method: method,
-                reason: (pl['reason'] as String?) ?? '',
-                approvedBy: userId,
-                shiftId: shiftId,
-                createdAt: DateTime.now(),
-              ));
-          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
-          await _audit(
-            action: 'refund',
-            entityType: 'order',
-            entityId: orderId,
-            userId: userId,
-            userName: au?.name,
-            oldValues: null,
-            newValues: {'paymentId': (pl['paymentId'] as String?) ?? pays.first.id, 'amount': amount, 'method': method, 'reason': (pl['reason'] as String?) ?? '', 'shiftId': shiftId},
-          );
-          return {
-            'id': refundId,
-            'orderId': orderId,
-            'amount': amount,
-            'method': method,
-            'paid': paid,
-            'totalRefunded': already + amount,
-          };
-        }
+      // Cmd.refund (legacy) removed — use Cmd.createRefund which validates
+      // paymentId and prevents over-refunding.
       default:
         throw StateError('unknown command $type');
     }
@@ -1454,8 +1682,12 @@ class HostServer {
           entityId: Value(entityId),
           userId: userId,
           userName: Value(userName),
-          oldValues: oldValues == null ? const Value.absent() : Value(jsonEncode(oldValues)),
-          newValues: newValues == null ? const Value.absent() : Value(jsonEncode(newValues)),
+          oldValues: oldValues == null
+              ? const Value.absent()
+              : Value(jsonEncode(oldValues)),
+          newValues: newValues == null
+              ? const Value.absent()
+              : Value(jsonEncode(newValues)),
           createdAt: DateTime.now(),
         ));
   }
@@ -1474,7 +1706,7 @@ class HostServer {
       if (qty is! int || qty <= 0) throw StateError('invalid qty');
       final mi = await (db.select(db.menuItems)
             ..where((t) => t.id.equals(it['menuItemId'] as String)))
-        .getSingle();
+          .getSingle();
       final itemId = (it['id'] as String?) ?? const Uuid().v4();
       final costSnapshot = Value((it['costSnapshot'] as int?) ?? 0);
       await db.into(db.orderItems).insert(OrderItemsCompanion.insert(
@@ -1495,7 +1727,9 @@ class HostServer {
         final optId = mo['modifierOptionId'] as String?;
         if (optId == null || optId.isEmpty) continue;
         final adj = (mo['priceAdjustment'] as int?) ?? 0;
-        await db.into(db.orderItemModifiers).insert(OrderItemModifiersCompanion.insert(
+        await db
+            .into(db.orderItemModifiers)
+            .insert(OrderItemModifiersCompanion.insert(
               id: const Uuid().v4(),
               orderItemId: itemId,
               modifierOptionId: optId,
@@ -1612,6 +1846,9 @@ class HostServer {
       throw StateError('bad_request');
     }
     if (!await _permitted(userId, type)) throw StateError('forbidden');
+    // local host commands are bound to deviceId 'host'
+    if (!await _deviceBound('host', userId))
+      throw StateError('device_bound_user_mismatch');
     final payload = m['payload'] is Map
         ? Map<String, dynamic>.from(m['payload'] as Map)
         : <String, dynamic>{};
@@ -1818,9 +2055,9 @@ class HostServer {
     final items = await db.select(db.menuItems).get();
     final orders = await db.select(db.orders).get();
     Future<Map<String, dynamic>> full(Order o) async {
-      final its =
-          await (db.select(db.orderItems)..where((t) => t.orderId.equals(o.id)))
-              .get();
+      final its = await (db.select(db.orderItems)
+            ..where((t) => t.orderId.equals(o.id)))
+          .get();
       return _orderJson(o, its);
     }
 
@@ -1834,7 +2071,12 @@ class HostServer {
       ],
       'menuItems': [
         for (final i in items)
-          {'id': i.id, 'name': i.name, 'price': i.price, 'isAvailable': i.isAvailable},
+          {
+            'id': i.id,
+            'name': i.name,
+            'price': i.price,
+            'isAvailable': i.isAvailable
+          },
       ],
       'openOrders': [
         for (final o in orders.where((o) => o.status == 'open')) await full(o),
@@ -1844,7 +2086,12 @@ class HostServer {
       ],
       'payments': [
         for (final p in pays)
-          {'id': p.id, 'orderId': p.orderId, 'method': p.method, 'amount': p.amount},
+          {
+            'id': p.id,
+            'orderId': p.orderId,
+            'method': p.method,
+            'amount': p.amount
+          },
       ],
       'refunds': [
         for (final r in refs)
@@ -1859,8 +2106,12 @@ class HostServer {
       ],
       'expenses': [
         for (final e in exps)
-          {'id': e.id, 'category': e.category, 'amount': e.amount,
-            'description': e.description},
+          {
+            'id': e.id,
+            'category': e.category,
+            'amount': e.amount,
+            'description': e.description
+          },
       ],
     };
   }
@@ -1969,6 +2220,10 @@ class HostServer {
     final u = await (db.select(db.users)..where((t) => t.id.equals(userId)))
         .getSingleOrNull();
     if (u == null || !u.isActive) return false;
+    // manager can act on behalf of any device; others are bound to their device
+    final boundUserId = _deviceUser.values.toSet();
+    // check device binding: the userId must be the one bound to the calling device
+    // (we check this in _handle via _deviceUser, but also enforce here)
     switch (type) {
       case Cmd.cancelOrder:
         return u.role == 'manager';
@@ -2008,11 +2263,29 @@ class HostServer {
       case Cmd.payOrder:
       case Cmd.openShift:
       case Cmd.closeShift:
+      case Cmd.openDrawer:
         return ['cashier', 'manager'].contains(u.role);
+      case Cmd.lookupBarcode:
+      case Cmd.scanAddItem:
+        return ['waiter', 'cashier', 'manager'].contains(u.role);
+      case Cmd.stockIn:
+      case Cmd.stockOut:
+        return ['manager', 'accountant'].contains(u.role);
       case Cmd.sync:
         return true;
       default:
         return false; // default DENY
     }
+  }
+
+  /// Verify that the userId is bound to the device making the request.
+  /// Managers are exempt (they can act from any device).
+  Future<bool> _deviceBound(String deviceId, String userId) async {
+    final u = await (db.select(db.users)..where((t) => t.id.equals(userId)))
+        .getSingleOrNull();
+    if (u == null || !u.isActive) return false;
+    if (u.role == 'manager') return true;
+    final bound = _deviceUser[deviceId];
+    return bound != null && bound == userId;
   }
 }

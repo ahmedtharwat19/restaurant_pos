@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,30 +11,30 @@ import 'connect_host_screen.dart';
 class SetupScreen extends StatelessWidget {
   const SetupScreen({super.key});
 
-  IconData _iconFor(String role) {
-    if (role.contains('مضيف')) return Icons.point_of_sale;
-    if (role.contains('KDS')) return Icons.kitchen_outlined;
-    if (role == 'ويتر') return Icons.room_service_outlined;
-    if (role == 'مدير') return Icons.admin_panel_settings_outlined;
+  IconData _iconFor(String roleId) {
+    if (roleId == 'cashier_host') return Icons.point_of_sale;
+    if (roleId == 'kds') return Icons.kitchen_outlined;
+    if (roleId == 'waiter') return Icons.room_service_outlined;
+    if (roleId == 'manager') return Icons.admin_panel_settings_outlined;
     return Icons.calculate_outlined;
   }
 
-  String _descFor(String role) {
-    if (role.contains('مضيف')) return 'الجهاز الرئيسي: الطلبات، الدفع، الطباعة والمزامنة';
-    if (role.contains('KDS')) return 'عرض أوامر المطبخ ومتابعة حالة التجهيز';
-    if (role == 'ويتر') return 'أخذ الطلبات وإرسالها للمطبخ من الطاولة';
-    if (role == 'مدير') return 'التقارير والإعدادات والصلاحيات والأجهزة';
-    return 'متابعة المصروفات والتقارير المالية';
+  String _descFor(String roleId) {
+    if (roleId == 'cashier_host') return 'setup.desc_cashier_host'.tr();
+    if (roleId == 'kds') return 'setup.desc_kds'.tr();
+    if (roleId == 'waiter') return 'setup.desc_waiter'.tr();
+    if (roleId == 'manager') return 'setup.desc_manager'.tr();
+    return 'setup.desc_accountant'.tr();
   }
 
   @override
   Widget build(BuildContext context) {
     final roles = [
-      'كاشير / مضيف Windows',
-      'شاشة شيف KDS',
-      'ويتر',
-      'مدير',
-      'محاسب',
+      {'id': 'cashier_host', 'name': 'setup.role_cashier_host'.tr()},
+      {'id': 'kds', 'name': 'setup.role_kds'.tr()},
+      {'id': 'waiter', 'name': 'setup.role_waiter'.tr()},
+      {'id': 'manager', 'name': 'setup.role_manager'.tr()},
+      {'id': 'accountant', 'name': 'setup.role_accountant'.tr()},
     ];
     return Scaffold(
       body: SafeArea(
@@ -47,7 +48,7 @@ class SetupScreen extends StatelessWidget {
                 const Center(child: AppLogo(size: 72, showWordmark: true)),
                 const SizedBox(height: 28),
                 Text(
-                  'اختر دور هذا الجهاز',
+                  'setup.choose_role'.tr(),
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         color: const Color(0xFF1A2B3C),
@@ -56,7 +57,7 @@ class SetupScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'سيتم تهيئة الواجهة والصلاحيات حسب الدور المختار.',
+                  'setup.init_hint'.tr(),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.grey.shade700),
                 ),
@@ -70,12 +71,12 @@ class SetupScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                           onTap: () async {
                             final prefs = await SharedPreferences.getInstance();
-                            await prefs.setString('device_role', r);
+                            await prefs.setString('device_role', r['id'] as String);
                             if (context.mounted) {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => r.contains('مضيف')
+                                  builder: (_) => (r['id'] as String) == 'cashier_host'
                                       ? const PinScreen()
                                       : const ConnectHostScreen(),
                                 ),
@@ -93,16 +94,16 @@ class SetupScreen extends StatelessWidget {
                                     color: AppBrand.primary.withValues(alpha: 0.08),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: Icon(_iconFor(r), color: AppBrand.primary),
+                                  child: Icon(_iconFor(r['id'] as String), color: AppBrand.primary),
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(r, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                                      Text(r['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                                       const SizedBox(height: 4),
-                                      Text(_descFor(r), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                                      Text(_descFor(r['id'] as String), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
                                     ],
                                   ),
                                 ),
@@ -143,7 +144,7 @@ class SetupScreen extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'أجهزة العميل تبدأ بحالة "بانتظار الموافقة" حتى يوافق عليها الكاشير/المدير ثم تحصل على رمز اتصال.',
+                          'setup.client_waiting'.tr(),
                           style: TextStyle(color: Colors.grey.shade800, fontSize: 12),
                         ),
                       ),

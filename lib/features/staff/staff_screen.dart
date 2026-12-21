@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' hide Column;
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -29,7 +30,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text(existing == null ? 'إضافة موظف' : 'تعديل موظف'),
+          title: Text(existing == null ? 'staff.add_title'.tr() : 'staff.edit_title'.tr()),
           content: SizedBox(
             width: 420,
             child: Form(
@@ -39,21 +40,21 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                 children: [
                   TextFormField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'الاسم'),
+                    decoration: InputDecoration(labelText: 'staff.name'.tr()),
                     validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'الاسم مطلوب' : null,
+                        (v == null || v.trim().isEmpty) ? 'staff.name_required'.tr() : null,
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     initialValue: role,
-                    decoration: const InputDecoration(labelText: 'الدور'),
-                    items: const [
-                      DropdownMenuItem(value: 'manager', child: Text('مدير')),
-                      DropdownMenuItem(value: 'cashier', child: Text('كاشير')),
-                      DropdownMenuItem(value: 'waiter', child: Text('ويتر')),
-                      DropdownMenuItem(value: 'kds', child: Text('مطبخ/KDS')),
+                    decoration: InputDecoration(labelText: 'staff.role'.tr()),
+                    items: [
+                      DropdownMenuItem(value: 'manager', child: Text('staff.role_manager'.tr())),
+                      DropdownMenuItem(value: 'cashier', child: Text('staff.role_cashier'.tr())),
+                      DropdownMenuItem(value: 'waiter', child: Text('staff.role_waiter'.tr())),
+                      DropdownMenuItem(value: 'kds', child: Text('staff.role_kds'.tr())),
                       DropdownMenuItem(
-                          value: 'accountant', child: Text('محاسب')),
+                          value: 'accountant', child: Text('staff.role_accountant'.tr())),
                     ],
                     onChanged: (v) => setLocal(() => role = v ?? role),
                   ),
@@ -62,20 +63,20 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                     controller: pinCtrl,
                     keyboardType: TextInputType.number,
                     obscureText: true,
-                    decoration: InputDecoration(
-                      labelText: existing == null
-                          ? 'رمز PIN'
-                          : 'رمز PIN جديد (اختياري)',
+                      decoration: InputDecoration(
+                          labelText: existing == null
+                              ? 'staff.pin'.tr()
+                              : 'staff.pin_new'.tr()),
                     ),
                     validator: (v) {
                       if (existing == null) {
                         if (v == null || v.trim().length < 4) {
-                          return 'PIN 4 أرقام على الأقل';
+                          return 'staff.pin_min_length'.tr();
                         }
                       } else if (v != null &&
                           v.isNotEmpty &&
                           v.trim().length < 4) {
-                        return 'PIN 4 أرقام على الأقل';
+                        return 'staff.pin_min_length'.tr();
                       }
                       return null;
                     },
@@ -83,20 +84,20 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                   const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('السماح بالخصم (للكاشير)'),
+                    title: Text('staff.allow_discount'.tr()),
                     value: canDiscount,
                     onChanged: (v) => setLocal(() => canDiscount = v),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('السماح بإلغاء صنف/مرتجع (للكاشير)'),
+                    title: Text('staff.allow_void'.tr()),
                     value: canVoid,
                     onChanged: (v) => setLocal(() => canVoid = v),
                   ),
                   if (existing != null)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('حساب نشط'),
+                      title: Text('staff.active_account'.tr()),
                       value: isActive,
                       onChanged: (v) => setLocal(() => isActive = v),
                     ),
@@ -107,17 +108,16 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('إلغاء')),
+                child: Text('common.cancel'.tr())),
             FilledButton(
               onPressed: () {
                 if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
               },
-              child: const Text('حفظ'),
-            ),
+              child: Text('common.save'.tr())),
           ],
         ),
       ),
-    );
+    )
     if (ok != true) return;
 
     final db = ref.read(databaseProvider);
@@ -160,18 +160,18 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
     }
     if (mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('تم الحفظ')));
+          .showSnackBar(SnackBar(content: Text('staff.saved'.tr())));
       setState(() {});
     }
   }
 
   String _roleAr(String role) => switch (role) {
-        'manager' => 'مدير',
-        'cashier' => 'كاشير',
-        'waiter' => 'ويتر',
-        'kds' => 'مطبخ/KDS',
-        'chef' => 'مطبخ',
-        'accountant' => 'محاسب',
+        'manager' => 'staff.role_manager'.tr(),
+        'cashier' => 'staff.role_cashier'.tr(),
+        'waiter' => 'staff.role_waiter'.tr(),
+        'kds' => 'staff.role_kds'.tr(),
+        'chef' => 'staff.role_chef'.tr(),
+        'accountant' => 'staff.role_accountant'.tr(),
         _ => role,
       };
 
@@ -180,14 +180,14 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
     final db = ref.watch(databaseProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('الموظفون والصلاحيات'),
+        title: Text('staff.title'.tr()),
         actions: [
           Padding(
             padding: const EdgeInsets.all(8),
             child: FilledButton.icon(
               onPressed: () => _upsertUser(),
               icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('إضافة موظف'),
+              label: Text('staff.add_button'.tr()),
             ),
           ),
         ],
@@ -197,8 +197,8 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'بحث بالاسم أو الدور...',
+              decoration: InputDecoration(
+                hintText: 'staff.search_hint'.tr(),
                 prefixIcon: Icon(Icons.search),
               ),
               onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
@@ -220,7 +220,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                       .toList();
                 }
                 if (users.isEmpty) {
-                  return const Center(child: Text('لا يوجد موظفون'));
+                  return Center(child: Text('staff.empty'.tr()));
                 }
                 return ListView.separated(
                   padding: const EdgeInsets.all(16),
@@ -243,7 +243,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                             style:
                                 const TextStyle(fontWeight: FontWeight.w600)),
                         subtitle: Text(
-                            '${_roleAr(u.role)} • ${u.isActive ? 'نشط' : 'موقوف'}${u.canDiscount ? ' • خصم' : ''}${u.canVoid ? ' • إلغاء' : ''}'),
+                            '${_roleAr(u.role)} • ${u.isActive ? 'staff.active'.tr() : 'staff.inactive'.tr()}${u.canDiscount ? ' • ${'staff.can_discount'.tr()}' : ''}${u.canVoid ? ' • ${'staff.can_void'.tr()}' : ''}'),
                         trailing: IconButton(
                           icon: const Icon(Icons.edit_outlined),
                           onPressed: () => _upsertUser(existing: u),

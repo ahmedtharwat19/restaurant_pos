@@ -1,5 +1,6 @@
 // lib/features/splash/splash_screen.dart
 import 'package:material_ui/material_ui.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -43,9 +44,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Container(
+    return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -112,7 +111,7 @@ class _SplashScreenState extends State<SplashScreen>
               child: ScaleTransition(
                 scale: _scale,
                 child: Text(
-                  'Restaurant POS',
+                  'app.title'.tr(),
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.85),
                     fontSize: 17,
@@ -156,7 +155,7 @@ class _SplashScreenState extends State<SplashScreen>
           ],
         ),
       ),
-    ),
-  );
+    )
+  ;
   }
 }

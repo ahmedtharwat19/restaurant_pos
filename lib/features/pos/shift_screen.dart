@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart' hide Column;
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -33,7 +34,7 @@ class _State extends ConsumerState<ShiftScreen> {
     final ws = ref.read(wsClientProvider);
     final userId = ref.read(currentUserIdProvider);
     if (ws == null || userId == null) {
-      _snack('سجّل الدخول أولاً');
+      _snack('auth.login_first'.tr());
       return null;
     }
     final req = const Uuid().v4();
@@ -62,7 +63,7 @@ class _State extends ConsumerState<ShiftScreen> {
   Future<void> _openShift() async {
     final amount = int.tryParse(_openingCash.text.trim());
     if (amount == null || amount < 0) {
-      _snack('أدخل مبلغ افتتاح صحيح (بالقرش)');
+      _snack('shift.enter_opening_cash'.tr());
       return;
     }
     setState(() => _busy = true);
@@ -70,7 +71,7 @@ class _State extends ConsumerState<ShiftScreen> {
       final res = await _send(
           Cmd.openShift, {'id': const Uuid().v4(), 'openingCash': amount});
       if (res != null && mounted) {
-        _snack('تم فتح الوردية');
+        _snack('shift.shift_open'.tr());
         Navigator.pushReplacement(
             context, MaterialPageRoute(builder: (_) => const PosScreen()));
       }
@@ -84,21 +85,21 @@ class _State extends ConsumerState<ShiftScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('إغلاق الوردية'),
+        title: Text('shift.close_title'.tr()),
         content: SizedBox(
           width: 360,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('رصيد الافتتاح: ${Money.format(shift.openingCash)} ج.م'),
+              Text('shift.opening_cash_short'.tr() + ': ${Money.format(shift.openingCash)} ج.م'),
               const SizedBox(height: 8),
               TextField(
                 controller: ctrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'النقد الفعلي في الدرج (بالقرش)',
-                  helperText: 'مثال: 125000 = 1250.00 ج.م',
+                  decoration: InputDecoration(
+                    labelText: 'shift.actual_cash'.tr(),
+                    helperText: 'shift.actual_cash_hint'.tr(),
                 ),
               ),
             ],
@@ -107,17 +108,17 @@ class _State extends ConsumerState<ShiftScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
+              child: Text('common.cancel'.tr())),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('إغلاق الوردية')),
+              child: Text('shift.close_button'.tr())),
         ],
       ),
     );
     if (ok != true) return;
     final actual = int.tryParse(ctrl.text.trim());
     if (actual == null || actual < 0) {
-      _snack('أدخل مبلغًا صحيحًا');
+      _snack('shift.enter_correct_amount'.tr());
       return;
     }
     setState(() => _busy = true);
@@ -126,7 +127,11 @@ class _State extends ConsumerState<ShiftScreen> {
           Cmd.closeShift, {'shiftId': shift.id, 'actualCash': actual});
       if (res != null) {
         final diff = (res['difference'] as int?) ?? 0;
-        _snack('تم إغلاق الوردية. الفرق: ${Money.format(diff)} ج.م');
+        _snack('shift.shift_closed_detail'.tr(args: [
+          Money.format(res['expectedCash'] as int),
+          Money.format(res['actualCash'] as int),
+          Money.format(diff),
+        ]));
         setState(() {});
       }
     } finally {
@@ -139,7 +144,7 @@ class _State extends ConsumerState<ShiftScreen> {
     final db = ref.watch(databaseProvider);
     final userId = ref.watch(currentUserIdProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('الورديات والكاشير')),
+      appBar: AppBar(title: Text('shift.recent_shifts'.tr())),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -178,8 +183,8 @@ class _State extends ConsumerState<ShiftScreen> {
                                   ),
                                   child: Text(
                                     current == null
-                                        ? 'لا توجد وردية مفتوحة'
-                                        : 'وردية مفتوحة',
+                                        ? 'shift.no_open_shift'.tr()
+                                        : 'shift.shift_open_status'.tr(),
                                     style: TextStyle(
                                       color: current == null
                                           ? const Color(0xFFB3261E)
@@ -193,16 +198,16 @@ class _State extends ConsumerState<ShiftScreen> {
                             ),
                             const SizedBox(height: 16),
                             if (current == null) ...[
-                              Text('فتح وردية جديدة',
+                              Text('shift.new_shift'.tr(),
                                   style: Theme.of(context)
                                       .textTheme
                                       .titleLarge
                                       ?.copyWith(fontWeight: FontWeight.w700)),
                               const SizedBox(height: 8),
-                              Text(
-                                  'أدخل رصيد الافتتاح النقدي (بالقرش) لبدء استقبال الطلبات.',
-                                  style:
-                                      TextStyle(color: Colors.grey.shade700)),
+                                  Text(
+                                      'shift.enter_opening'.tr(),
+                                      style:
+                                          TextStyle(color: Colors.grey.shade700)),
                               const SizedBox(height: 14),
                               Row(
                                 children: [
@@ -210,9 +215,9 @@ class _State extends ConsumerState<ShiftScreen> {
                                     child: TextField(
                                       controller: _openingCash,
                                       keyboardType: TextInputType.number,
-                                      decoration: const InputDecoration(
-                                        labelText: 'رصيد الافتتاح (بالقرش)',
-                                        helperText: 'مثال: 50000 = 500.00 ج.م',
+                                       decoration: InputDecoration(
+                                         labelText: 'shift.opening_cash_label'.tr(),
+                                         helperText: 'shift.opening_hint'.tr(),
                                         prefixIcon:
                                             Icon(Icons.payments_outlined),
                                       ),
@@ -222,12 +227,12 @@ class _State extends ConsumerState<ShiftScreen> {
                                   FilledButton.icon(
                                     onPressed: _busy ? null : _openShift,
                                     icon: const Icon(Icons.play_arrow_rounded),
-                                    label: Text(_busy ? '...' : 'فتح الوردية'),
+                                    label: Text(_busy ? '...' : 'shift.open_button'.tr()),
                                   ),
                                 ],
                               ),
                             ] else ...[
-                              Text('الوردية الحالية',
+                              Text('shift.current_shift'.tr(),
                                   style: Theme.of(context)
                                       .textTheme
                                       .titleLarge
@@ -238,14 +243,14 @@ class _State extends ConsumerState<ShiftScreen> {
                                 runSpacing: 8,
                                 children: [
                                   _InfoChip(
-                                      label: 'بدأت',
+                                      label: 'shift.opened'.tr(),
                                       value: _fmtDt(current.openedAt)),
                                   _InfoChip(
-                                      label: 'رصيد الافتتاح',
+                                      label: 'shift.opening_cash_short'.tr(),
                                       value:
                                           '${Money.format(current.openingCash)} ج.م'),
                                   _InfoChip(
-                                      label: 'المعرف',
+                                      label: 'shift.id'.tr(),
                                       value: current.id.substring(0, 8)),
                                 ],
                               ),
@@ -260,14 +265,14 @@ class _State extends ConsumerState<ShiftScreen> {
                                         MaterialPageRoute(
                                             builder: (_) => const PosScreen())),
                                     icon: const Icon(Icons.point_of_sale),
-                                    label: const Text('الدخول لنقطة البيع'),
+                                    label: Text('shift.enter_pos'.tr()),
                                   ),
                                   OutlinedButton.icon(
                                     onPressed: _busy
                                         ? null
                                         : () => _closeShift(current),
                                     icon: const Icon(Icons.lock_outline),
-                                    label: const Text('إغلاق الوردية'),
+                                    label: Text('shift.close_shift'.tr()),
                                   ),
                                 ],
                               ),
@@ -277,17 +282,17 @@ class _State extends ConsumerState<ShiftScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Text('آخر الورديات',
+                    Text('shift.recent_shifts'.tr(),
                         style: Theme.of(context)
                             .textTheme
                             .titleMedium
                             ?.copyWith(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
                     if (shifts.isEmpty)
-                      const Card(
+                      Card(
                           child: Padding(
                               padding: EdgeInsets.all(20),
-                              child: Text('لا توجد ورديات بعد')))
+                              child: Text('shift.no_shifts'.tr())))
                     else
                       ...shifts.map((s) => Card(
                             margin: const EdgeInsets.only(bottom: 8),
@@ -314,10 +319,10 @@ class _State extends ConsumerState<ShiftScreen> {
               },
             )
           else
-            const Card(
+            Card(
                 child: Padding(
                     padding: EdgeInsets.all(20),
-                    child: Text('سجّل الدخول لعرض الورديات'))),
+                    child: Text('shift.login_first_shift'.tr()))),
           const SizedBox(height: 12),
           const BrandFooter(),
         ],

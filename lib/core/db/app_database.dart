@@ -44,7 +44,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   static LazyDatabase _open() => LazyDatabase(() async {
         final dir = await _getDatabaseDirectory();
@@ -258,6 +258,14 @@ class AppDatabase extends _$AppDatabase {
             ''');
             await customStatement('''
               CREATE INDEX IF NOT EXISTS idx_order_item_modifiers_item ON order_item_modifiers(order_item_id);
+            ''');
+          }
+          if (from < 7) {
+            await customStatement('''
+              ALTER TABLE menu_items ADD COLUMN barcode TEXT;
+            ''');
+            await customStatement('''
+              CREATE UNIQUE INDEX IF NOT EXISTS idx_menu_items_barcode ON menu_items(barcode) WHERE barcode IS NOT NULL;
             ''');
           }
         },

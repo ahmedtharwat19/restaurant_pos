@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,7 +45,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                         MaterialPageRoute(builder: (_) => const PosScreen()),
                       ),
                       icon: const Icon(Icons.point_of_sale),
-                      label: const Text('فتح نقطة البيع'),
+                      label: Text('manager.open_pos'.tr()),
                     ),
                   ],
                 ),
@@ -57,7 +58,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'لوحة الإدارة',
+                      'manager.dashboard_title'.tr(),
                       style:
                           Theme.of(context).textTheme.headlineSmall?.copyWith(
                                 fontWeight: FontWeight.w800,
@@ -66,7 +67,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'إدارة التشغيل اليومي والإعدادات والأجهزة من مكان واحد.',
+                      'manager.dashboard_subtitle'.tr(),
                       style: TextStyle(color: Colors.grey.shade700),
                     ),
                     const SizedBox(height: 20),
@@ -83,58 +84,58 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                         childAspectRatio: ratio,
                         children: [
                           _StatCard(
-                            title: 'نقطة البيع',
-                            value: 'جاهزة',
-                            subtitle: 'إنشاء الطلبات واستقبال الدفع',
+                            title: 'manager.pos_card_title'.tr(),
+                            value: 'manager.pos_card_value'.tr(),
+                            subtitle: 'manager.pos_card_subtitle'.tr(),
                             icon: Icons.point_of_sale,
                             color: const Color(0xFF1F4E5F),
                           ),
                           _StatCard(
-                            title: 'الوردية',
-                            value: 'إدارة',
-                            subtitle: 'فتح/إغلاق الوردية ومتابعة النقد',
+                            title: 'manager.shift_card_title'.tr(),
+                            value: 'manager.shift_card_value'.tr(),
+                            subtitle: 'manager.shift_card_subtitle'.tr(),
                             icon: Icons.access_time,
                             color: const Color(0xFF2E7D5B),
                           ),
                           _StatCard(
-                            title: 'الأجهزة',
-                            value: 'مزامنة',
-                            subtitle: 'موافقة الأجهزة ومراقبة الاتصال',
+                            title: 'manager.devices_card_title'.tr(),
+                            value: 'manager.devices_card_value'.tr(),
+                            subtitle: 'manager.devices_card_subtitle'.tr(),
                             icon: Icons.devices_outlined,
                             color: const Color(0xFF7A5A2E),
                           ),
                           _StatCard(
-                            title: 'الإعدادات',
-                            value: 'المطعم',
-                            subtitle: 'بيانات المطعم والفاتورة',
+                            title: 'manager.settings_card_title'.tr(),
+                            value: 'manager.settings_card_value'.tr(),
+                            subtitle: 'manager.settings_card_subtitle'.tr(),
                             icon: Icons.settings_outlined,
                             color: const Color(0xFF5A4A8A),
                           ),
                           _StatCard(
-                            title: 'الموظفون',
-                            value: 'الصلاحيات',
-                            subtitle: 'حسابات الكاشير والويتر والمطبخ',
+                            title: 'manager.staff_card_title'.tr(),
+                            value: 'manager.staff_card_value'.tr(),
+                            subtitle: 'manager.staff_card_subtitle'.tr(),
                             icon: Icons.people_alt_outlined,
                             color: const Color(0xFF1D6A75),
                           ),
                           _StatCard(
-                            title: 'المالية',
-                            value: 'التقارير',
-                            subtitle: 'مبيعات ومرتجعات ومصروفات',
+                            title: 'manager.finance_card_title'.tr(),
+                            value: 'manager.finance_card_value'.tr(),
+                            subtitle: 'manager.finance_card_subtitle'.tr(),
                             icon: Icons.account_balance_wallet_outlined,
                             color: const Color(0xFFB26A00),
                           ),
                           _StatCard(
-                            title: 'التكاليف والوصفات',
-                            value: 'إدارة',
-                            subtitle: 'مكونات الأصناف وربحية كل صنف',
+                            title: 'manager.costs_card_title'.tr(),
+                            value: 'manager.costs_card_value'.tr(),
+                            subtitle: 'manager.costs_card_subtitle'.tr(),
                             icon: Icons.restaurant_menu,
                             color: const Color(0xFF2E7D5B),
                           ),
                           _StatCard(
-                            title: 'الطاولات',
-                            value: 'مباشر',
-                            subtitle: 'حالة الطاولات والتحديث الفوري',
+                            title: 'manager.tables_card_title'.tr(),
+                            value: 'manager.tables_card_value'.tr(),
+                            subtitle: 'manager.tables_card_subtitle'.tr(),
                             icon: Icons.table_restaurant_outlined,
                             color: const Color(0xFFB3261E),
                           ),
@@ -142,7 +143,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                       );
                     }),
                     const SizedBox(height: 24),
-                    Text('الإجراءات السريعة',
+                    Text('manager.quick_actions'.tr(),
                         style: Theme.of(context)
                             .textTheme
                             .titleMedium
@@ -153,8 +154,8 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                         children: [
                           _ActionTile(
                             icon: Icons.point_of_sale,
-                            title: 'نقطة البيع',
-                            subtitle: 'فتح شاشة الطلبات والكاشير',
+                            title: 'manager.pos_card_title'.tr(),
+                            subtitle: 'افتح شاشة الطلبات والكاشير',
                             onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -163,7 +164,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.access_time,
-                            title: 'الورديات',
+                            title: 'manager.shifts'.tr(),
                             subtitle:
                                 'فتح وردية جديدة أو إغلاق الوردية الحالية',
                             onTap: () => Navigator.push(
@@ -174,7 +175,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.devices_outlined,
-                            title: 'الأجهزة المعلقة',
+                            title: 'manager.pending_devices'.tr(),
                             subtitle:
                                 'مراجعة أجهزة الـ KDS/الويتر والموافقة عليها',
                             onTap: () => Navigator.push(
@@ -186,7 +187,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.storefront_outlined,
-                            title: 'إعدادات المطعم',
+                            title: 'manager.restaurant_info'.tr(),
                             subtitle:
                                 'اسم المطعم، العنوان، الهاتف، الضريبة، تذييل الفاتورة',
                             onTap: () => Navigator.push(
@@ -219,7 +220,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.restaurant_menu,
-                            title: 'التكاليف والوصفات',
+                            title: 'manager.costs_card_title'.tr(),
                             subtitle:
                                 'إدارة المكونات الخام ووصفات الأصناف وحساب الربحية',
                             onTap: () => Navigator.push(
@@ -230,7 +231,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           const Divider(height: 1),
                           _ActionTile(
                             icon: Icons.table_restaurant_outlined,
-                            title: 'حالة الطاولات',
+                            title: 'manager.tables_card_title'.tr(),
                             subtitle:
                                 'متاحة / مشغولة / محجوزة / تنظيف بشكل مباشر',
                             onTap: () => Navigator.push(
@@ -243,11 +244,11 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                             icon: themeMode == ThemeMode.dark
                                 ? Icons.light_mode
                                 : Icons.dark_mode,
-                            title: 'النمط الليلي',
+                            title: Text('manager.dark_mode'.tr()),
                             subtitle:
                                 themeMode == ThemeMode.dark
-                                    ? 'التبديل إلى النمط الفاتح'
-                                    : 'التبديل إلى النمط الليلي',
+                                    ? 'manager.switch_to_light'.tr()
+                                    : 'manager.switch_to_dark'.tr(),
                             onTap: () async {
                               final next = themeMode == ThemeMode.dark
                                   ? ThemeMode.light
@@ -280,12 +281,12 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('التقارير والتحليلات',
+                                  Text('manager.reports_analytics'.tr(),
                                       style: TextStyle(
                                           fontWeight: FontWeight.w700)),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'ملخص المبيعات والمرتجعات والمصروفات وحركات النقد متاح الآن في شاشة المالية.',
+                                    'manager.reports_desc'.tr(),
                                     style: TextStyle(
                                         fontSize: 12,
                                         color: Colors.grey.shade700),
@@ -300,7 +301,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                                     context,
                                     MaterialPageRoute(
                                         builder: (_) => const FinanceScreen())),
-                                child: const Text('فتح المالية'),
+                                child: Text('manager.open_finance'.tr()),
                               ),
                             ),
                           ],

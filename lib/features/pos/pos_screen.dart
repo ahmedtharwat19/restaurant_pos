@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart' hide Column;
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -41,8 +42,7 @@ class _CartLine {
   int sentQty = 0; // qty already sent to host for current order
 
   int get unsentQty => qty - sentQty;
-  int get modifierAdjustment =>
-      modifiers.values.fold<int>(0, (s, a) => s + a);
+  int get modifierAdjustment => modifiers.values.fold<int>(0, (s, a) => s + a);
   int get lineTotal => (price + modifierAdjustment) * qty;
   int get lineCost => costSnapshot * qty;
 }
@@ -122,11 +122,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         .get();
     if (mounted) {
       setState(() {
-        _shift = rows.isEmpty ? null : {
-          'id': rows.first.id,
-          'openingCash': rows.first.openingCash,
-          'openedAt': rows.first.openedAt,
-        };
+        _shift = rows.isEmpty
+            ? null
+            : {
+                'id': rows.first.id,
+                'openingCash': rows.first.openingCash,
+                'openedAt': rows.first.openedAt,
+              };
         _shiftLoading = false;
       });
     }
@@ -140,9 +142,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('إغلاق الوردية'),
+        title: Text('shift.close_title'.tr()),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('الافتتاحي: ${Money.format(_shift!['openingCash'] as int)} ج.م'),
+          Text('shift.opening_cash_pos'.tr(args: [Money.format(_shift!['openingCash'] as int)])),
           const SizedBox(height: 12),
           TextField(
             controller: amountCtrl,
@@ -154,10 +156,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('common.cancel'.tr())),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('إغلاق'),
+            child: Text('shift.close_button'.tr()),
           ),
         ],
       ),
@@ -179,7 +183,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('تم إغلاق الوردية'),
+            title: Text('shift.shift_closed'.tr()),
             content: Text(
               'المتوقع: ${Money.format(res['expectedCash'] as int)} ج.م\n'
               'الفعلي: ${Money.format(res['actualCash'] as int)} ج.م\n'
@@ -187,7 +191,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             ),
             actions: [
               FilledButton(
-                  onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+                  onPressed: () => Navigator.pop(ctx), child: Text('common.done'.tr())),
             ],
           ),
         );
@@ -250,8 +254,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           l.menuItemId == item.id &&
           l.notes == null &&
           l.modifiers.length == selectedMods.length &&
-          !l.modifiers.entries.any((e) =>
-              !selectedMods.entries.contains(MapEntry(e.key, e.value))));
+          !l.modifiers.entries.any(
+              (e) => !selectedMods.entries.contains(MapEntry(e.key, e.value))));
       if (existing.isNotEmpty) {
         existing.first.qty++;
       } else {
@@ -272,7 +276,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               ));
             }
           });
-          });
+        });
       }
     });
   }
@@ -283,14 +287,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     for (final g in groups) {
       final mg = await (db.select(db.modifierGroups)
             ..where((t) => t.id.equals(g.modifierGroupId)))
-        .getSingleOrNull();
+          .getSingleOrNull();
       if (!mounted) return null;
       if (mg == null || !mg.isActive) continue;
       final options = await (db.select(db.modifierOptions)
-            ..where((t) =>
-                t.groupId.equals(mg.id) & t.isActive.equals(true))
+            ..where((t) => t.groupId.equals(mg.id) & t.isActive.equals(true))
             ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
-        .get();
+          .get();
       if (!mounted) return null;
       if (options.isEmpty) continue;
       final selected = <String>{}; // selected option IDs for this group
@@ -321,21 +324,21 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                     final isSel = selected.contains(o.id);
                     return ListTile(
                       leading: Checkbox(
-                        value: isSel,
-                        onChanged: mg.isRequired && selected.length <= 1
-                            ? null
-                            : (_) {
-                                setModalState(() {
-                                  if (isSel) {
-                                    selected.remove(o.id);
-                                  } else {
-                                    if (mg.maxSelection == 1) {
-                                      selected.clear();
+                          value: isSel,
+                          onChanged: mg.isRequired && selected.length <= 1
+                              ? null
+                              : (_) {
+                                  setModalState(() {
+                                    if (isSel) {
+                                      selected.remove(o.id);
+                                    } else {
+                                      if (mg.maxSelection == 1) {
+                                        selected.clear();
+                                      }
+                                      selected.add(o.id);
                                     }
-                                    selected.add(o.id);
-                                  }
-                                });
-                              }),
+                                  });
+                                }),
                       title: Text(o.name),
                       subtitle: o.priceAdjustment != 0
                           ? Text(
@@ -344,14 +347,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                             )
                           : null,
                     );
-                  }).toList(),
+                  }),
                   const SizedBox(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       TextButton(
                           onPressed: () => Navigator.pop(ctx),
-                          child: const Text('إلغاء')),
+                          child: Text('common.cancel'.tr())),
                       const SizedBox(width: 12),
                       FilledButton(
                         onPressed: () {
@@ -361,7 +364,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                           }
                           Navigator.pop(ctx, selections);
                         },
-                        child: const Text('تأكيد'),
+                        child: Text('common.ok'.tr()),
                       ),
                     ],
                   ),
@@ -401,22 +404,22 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('ملاحظة - ${line.name}'),
+        title: Text('pos.note_label'.tr(args: [line.name])),
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'مثال: بدون بصل / زيادة جبنة',
-            border: OutlineInputBorder(),
-          ),
+            decoration: InputDecoration(
+              hintText: 'pos.note_hint'.tr(),
+              border: OutlineInputBorder(),
+            ),
           maxLines: 2,
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+              onPressed: () => Navigator.pop(ctx), child: Text('common.cancel'.tr())),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: const Text('حفظ')),
+              child: Text('common.save'.tr())),
         ],
       ),
     );
@@ -625,15 +628,17 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('تم الدفع بنجاح'),
-            content: Text(
-              'الإجمالي: ${Money.format(_total)} ج.م\n'
-              'المدفوع: ${Money.format(paid)} ج.م\n'
-              'المتبقي للعميل: ${Money.format(change)} ج.م',
-            ),
+             title: Text('pos.payment_success'.tr()),
+             content: Text(
+               'pos.payment_content'.tr(namedArgs: {
+                 'total': Money.format(_total),
+                 'paid': Money.format(paid),
+                 'change': Money.format(change),
+               }),
+             ),
             actions: [
               FilledButton(
-                  onPressed: () => Navigator.pop(ctx), child: const Text('تم'))
+                  onPressed: () => Navigator.pop(ctx), child: Text('common.done'.tr()))
             ],
           ),
         );
@@ -658,11 +663,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final picked = await showDialog<DiningTable>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('اختر الطاولة'),
+        title: Text('pos.select_table'.tr()),
         content: SizedBox(
           width: 420,
           child: tables.isEmpty
-              ? const Text('لا توجد طاولات. أضف طاولات من الإعدادات.')
+              ? Text('pos.no_tables'.tr())
               : Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -678,7 +683,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+              onPressed: () => Navigator.pop(ctx), child: Text('common.close'.tr())),
         ],
       ),
     );
@@ -709,29 +714,29 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('عمليات الطلب الحالي',
+             Text('pos.table_ops'.tr(),
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
             const SizedBox(height: 12),
             ListTile(
               leading: const Icon(Icons.change_circle),
-              title: const Text('نقل الطلب لطاولة أخرى'),
+              title: Text('pos.move_table'.tr()),
               onTap: () => Navigator.pop(ctx, 'move'),
             ),
             ListTile(
               leading: const Icon(Icons.merge),
-              title: const Text('دمج مع طاولة أخرى'),
+              title: Text('pos.merge_table'.tr()),
               onTap: () => Navigator.pop(ctx, 'merge'),
             ),
             ListTile(
               leading: Icon(Icons.content_cut),
-              title: const Text('تقسيم الفاتورة (طلب جديد)'),
+              title: Text('pos.split_bill'.tr()),
               onTap: () => Navigator.pop(ctx, 'split'),
             ),
             const SizedBox(height: 12),
             if (_selectedTableId != null)
               ListTile(
                 leading: const Icon(Icons.check_circle),
-                title: Text('طاولة حالية: $_selectedTableName'),
+                title: Text('pos.current_table'.tr(args: [_selectedTableName])),
                 onTap: () => Navigator.pop(ctx),
               ),
           ],
@@ -743,11 +748,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       final picked = await showDialog<DiningTable>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('نقل الطلب إلى'),
+          title: Text('pos.move_to'.tr()),
           content: SizedBox(
             width: 420,
             child: tables.isEmpty
-                ? const Text('لا توجد طاولات')
+                ? Text('pos.no_tables_found'.tr())
                 : Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -755,7 +760,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       for (final t in tables)
                         if (t.id != _selectedTableId)
                           ChoiceChip(
-                            label: Text('${t.name} (${_tableStatusAr(t.status)})'),
+                            label:
+                                Text('${t.name} (${_tableStatusAr(t.status)})'),
                             selected: false,
                             onSelected: (_) => Navigator.pop(ctx, t),
                           ),
@@ -764,7 +770,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('common.cancel'.tr())),
           ],
         ),
       );
@@ -786,11 +793,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       final picked = await showDialog<DiningTable>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('اختر الطاولة لدمجها مع الطاولة الحالية'),
+          title: Text('pos.merge_with'.tr()),
           content: SizedBox(
             width: 420,
             child: tables.isEmpty
-                ? const Text('لا توجد طاولات')
+                ? Text('pos.no_tables_found'.tr())
                 : Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -798,7 +805,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       for (final t in tables)
                         if (t.id != _selectedTableId)
                           ChoiceChip(
-                            label: Text('${t.name} (${_tableStatusAr(t.status)})'),
+                            label:
+                                Text('${t.name} (${_tableStatusAr(t.status)})'),
                             selected: false,
                             onSelected: (_) => Navigator.pop(ctx, t),
                           ),
@@ -807,7 +815,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('common.cancel'.tr())),
           ],
         ),
       );
@@ -817,9 +826,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         });
         if (res != null) {
           setState(() {
-            _selectedTableName = tables
-                .firstWhere((t) => t.id == _selectedTableId)
-                .name;
+            _selectedTableName =
+                tables.firstWhere((t) => t.id == _selectedTableId).name;
           });
           _showSnack('تم دمج الطاولات');
         }
@@ -828,11 +836,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       final picked = await showDialog<DiningTable>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('اختر الطاولة للطلب الجديد'),
+          title: Text('pos.split_table'.tr()),
           content: SizedBox(
             width: 420,
             child: tables.isEmpty
-                ? const Text('لا توجد طاولات')
+                ? Text('pos.no_tables_found'.tr())
                 : Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -840,7 +848,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       for (final t in tables)
                         if (t.id != _selectedTableId)
                           ChoiceChip(
-                            label: Text('${t.name} (${_tableStatusAr(t.status)})'),
+                            label:
+                                Text('${t.name} (${_tableStatusAr(t.status)})'),
                             selected: false,
                             onSelected: (_) => Navigator.pop(ctx, t),
                           ),
@@ -849,7 +858,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('common.cancel'.tr())),
           ],
         ),
       );
@@ -880,7 +890,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('اختر الأصناف للنقل إلى الطلب الجديد',
+               Text('pos.select_items_split'.tr(),
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               const SizedBox(height: 12),
               Expanded(
@@ -891,7 +901,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                     final isSel = selected.contains(line.menuItemId);
                     return CheckboxListTile(
                       title: Text(line.name),
-                      subtitle: Text('×${line.qty} • ${Money.format(line.lineTotal)} ج.م'),
+                      subtitle: Text(
+                          '×${line.qty} • ${Money.format(line.lineTotal)} ج.م'),
                       value: isSel,
                       onChanged: (_) => setModalState(() {
                         if (isSel) {
@@ -911,11 +922,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 children: [
                   TextButton(
                       onPressed: () => Navigator.pop(ctx),
-                      child: const Text('إلغاء')),
+                      child: Text('common.cancel'.tr())),
                   const SizedBox(width: 12),
                   FilledButton(
-                    onPressed: selected.isEmpty ? null : () => Navigator.pop(ctx, selected.toList()),
-                    child: const Text('تقسيم'),
+                    onPressed: selected.isEmpty
+                        ? null
+                        : () => Navigator.pop(ctx, selected.toList()),
+                     child: Text('common.ok'.tr()),
                   ),
                 ],
               ),
@@ -928,10 +941,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   String _tableStatusAr(String s) => switch (s) {
-        'available' => 'متاحة',
-        'occupied' => 'مشغولة',
-        'reserved' => 'محجوزة',
-        'cleaning' => 'تنظيف',
+        'available' => 'tables.available'.tr(),
+        'occupied' => 'tables.occupied'.tr(),
+        'reserved' => 'tables.reserved'.tr(),
+        'cleaning' => 'tables.clearing'.tr(),
         _ => s,
       };
 
@@ -953,7 +966,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('نقطة البيع',
+                 Text('pos.goto_pos'.tr()),
                     style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 18,
@@ -983,14 +996,16 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           if (_shiftLoading)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: SizedBox(width: 20, height: 20,
+              child: SizedBox(
+                  width: 20,
+                  height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2)),
             )
           else if (_shift != null)
             FilledButton.tonalIcon(
               onPressed: _busy ? null : _closeShift,
               icon: const Icon(Icons.lock_open, size: 18),
-              label: const Text('أغلق الوردية'),
+              label: Text('shift.close_shift'.tr()),
               style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFFFDECEA),
                   foregroundColor: const Color(0xFFB3261E)),
@@ -1000,7 +1015,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const ShiftScreen())),
               icon: const Icon(Icons.access_time, size: 18),
-              label: const Text('افتح وردية'),
+              label: Text('shift.open_shift'.tr()),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -1010,7 +1025,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   MaterialPageRoute(
                       builder: (_) => const PendingDevicesScreen())),
               icon: const Icon(Icons.devices_outlined, size: 18),
-              label: const Text('الأجهزة'),
+              label: Text('pos.devices'.tr()),
             ),
           ),
           const SizedBox(width: 4),
@@ -1051,23 +1066,30 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.access_time, color: Color(0xFFB26A00), size: 20),
+                  const Icon(Icons.access_time,
+                      color: Color(0xFFB26A00), size: 20),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('الوردية مفتوحة',
-                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                         Text('shift.shift_open_status'.tr(),
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 14)),
                         const SizedBox(height: 2),
-                        Text('الافتتاحي: ${Money.format(_shift!['openingCash'] as int)} ج.م • فتحت في ${_shift!['openedAt']}',
-                            style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                        Text(
+                            'الافتتاحي: ${Money.format(_shift!['openingCash'] as int)} ج.م • فتحت في ${_shift!['openedAt']}',
+                            style: TextStyle(
+                                fontSize: 12, color: Colors.grey.shade700)),
                       ],
                     ),
                   ),
-                  const Text('أغلق من الزر أعلاه',
-                      style: TextStyle(fontSize: 11, color: Color(0xFFB26A00), fontWeight: FontWeight.w600)),
+                   Text('shift.close_from_above'.tr(),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFFB26A00),
+                          fontWeight: FontWeight.w600)),
                 ],
               ),
             ),
@@ -1115,14 +1137,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       child: Row(
         children: [
           SegmentedButton<String>(
-            segments: const [
+            segments: [
               ButtonSegment(
                   value: 'dine_in',
-                  label: Text('صالة'),
+                  label: Text('pos.dine_in'.tr()),
                   icon: Icon(Icons.table_restaurant_outlined)),
               ButtonSegment(
                   value: 'takeaway',
-                  label: Text('سفري'),
+                  label: Text('pos.takeaway'.tr()),
                   icon: Icon(Icons.shopping_bag_outlined)),
             ],
             selected: {_orderType},
@@ -1199,7 +1221,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 8),
                 child: ChoiceChip(
-                  label: const Text('الكل'),
+                  label: Text('pos.all'.tr()),
                   selected: _selectedCategoryId == null,
                   onSelected: (_) => setState(() => _selectedCategoryId = null),
                 ),
@@ -1290,16 +1312,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 const Icon(Icons.receipt_long_outlined,
                     color: Color(0xFF1F4E5F)),
                 const SizedBox(width: 8),
-                const Expanded(
-                  child: Text('الطلب الحالي',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                Expanded(
+                     child: Text('pos.current_order'.tr(),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 ),
                 if (_cart.isNotEmpty)
                   TextButton.icon(
                     onPressed: _busy ? null : _clearCart,
                     icon: const Icon(Icons.delete_outline, size: 18),
-                    label: const Text('مسح'),
+                     label: Text('pos.clear_cart'.tr()),
                     style: TextButton.styleFrom(
                         foregroundColor: Colors.red.shade700),
                   ),
@@ -1365,7 +1386,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                         decoration: BoxDecoration(
                             color: const Color(0xFFE8F1F4),
                             borderRadius: BorderRadius.circular(6)),
-                        child: const Text('مرسل',
+                         child: Text('pos.line_sent'.tr(),
                             style: TextStyle(
                                 fontSize: 10, color: Color(0xFF1F4E5F))),
                       ),
@@ -1402,7 +1423,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 if (line.notes != null && line.notes!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text('ملاحظة: ${line.notes}',
+                    child: Text('pos.note_text'.tr(namedArgs: {'note': line.notes ?? ''}),
                         style: TextStyle(
                             fontSize: 11, color: Colors.orange.shade800)),
                   ),
@@ -1424,12 +1445,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       const SizedBox(width: 12),
                       InkWell(
                         onTap: () => _removeLine(line),
-                        child: const Padding(
-                          padding: EdgeInsets.only(top: 4),
-                          child: Text('حذف',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFFB3261E),
+                         child: Padding(
+                           padding: EdgeInsets.only(top: 4),
+                            child: Text('pos.delete_line'.tr(),
+                               style: TextStyle(
+                                   fontSize: 11,
+                                   color: Color(0xFFB3261E),
                                   fontWeight: FontWeight.w600)),
                         ),
                       ),
@@ -1489,9 +1510,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const Expanded(
-                  child: Text('خصم (قرش)',
-                      style: TextStyle(color: Color(0xFF5A6A7A)))),
+              Expanded(
+                  child: Text('pos.discount'.tr(),
+                      style: TextStyle(color: Color(0xFF5A6A7A))),
+              ),
               SizedBox(
                 width: 110,
                 height: 36,
@@ -1511,7 +1533,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               TextButton(
                 onPressed:
                     (_busy || _activeOrderId == null) ? null : _applyDiscount,
-                child: const Text('تطبيق'),
+                child: Text('pos.apply'.tr()),
               ),
             ],
           ),
@@ -1520,11 +1542,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           const Divider(height: 18),
           Row(
             children: [
-              const Expanded(
-                  child: Text('الإجمالي',
+              Expanded(
+                  child: Text('pos.grand_total'.tr(),
                       style: TextStyle(
                           fontSize: 18, fontWeight: FontWeight.w800))),
-              Text('${Money.format(_total)} ج.م',
+              Text('finance.amount_egp'.tr(namedArgs: {'amount': Money.format(_total)}),
                   style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -1557,7 +1579,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.payments_outlined),
-                  label: const Text('دفع'),
+                  label: Text('pos.pay'.tr()),
                   style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 48),
                       backgroundColor: const Color(0xFF1F4E5F)),
@@ -1566,7 +1588,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          const Text('الأسعار شاملة الضريبة • يتم حساب الإجماليات على الخادم',
+          Text('pos.prices_include_tax'.tr()),
               style: TextStyle(fontSize: 10, color: Color(0xFF7A8794))),
         ],
       ),
@@ -1589,10 +1611,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   String _statusAr(String s) => switch (s) {
-        'open' => 'مفتوح',
-        'paid' => 'مدفوع',
-        'cancelled' => 'ملغي',
-        'preparing' => 'قيد التحضير',
+        'open' => 'pos.order_status_open'.tr(),
+        'paid' => 'pos.order_status_paid'.tr(),
+        'cancelled' => 'pos.order_status_cancelled'.tr(),
+        'preparing' => 'pos.order_status_preparing'.tr(),
         _ => s,
       };
 }
@@ -1715,14 +1737,14 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('الدفع'),
+      title: Text('pos.payment_title'.tr()),
       content: SizedBox(
         width: 480,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('الإجمالي المطلوب: ${Money.format(widget.total)} ج.م',
+            Text('pos.total_required'.tr(args: [Money.format(widget.total)]),
                 style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
@@ -1739,13 +1761,13 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                       width: 150,
                       child: DropdownButtonFormField<String>(
                         initialValue: row.method,
-                        decoration: const InputDecoration(
-                            isDense: true, labelText: 'الطريقة'),
-                        items: const [
-                          DropdownMenuItem(value: 'cash', child: Text('نقدي')),
-                          DropdownMenuItem(value: 'card', child: Text('بطاقة')),
+                        decoration: InputDecoration(
+                            isDense: true, labelText: 'pos.payment_method'.tr()),
+                        items: [
+                          DropdownMenuItem(value: 'cash', child: Text('accountant.cash'.tr())),
+                          DropdownMenuItem(value: 'card', child: Text('accountant.card'.tr())),
                           DropdownMenuItem(
-                              value: 'wallet', child: Text('محفظة')),
+                              value: 'wallet', child: Text('finance.z_wallet'.tr())),
                         ],
                         onChanged: (v) =>
                             setState(() => row.method = v ?? 'cash'),
@@ -1783,7 +1805,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
               child: TextButton.icon(
                 onPressed: _addRow,
                 icon: const Icon(Icons.add),
-                label: const Text('إضافة طريقة دفع أخرى'),
+                 label: Text('pos.add_payment_method'.tr()),
               ),
             ),
             const SizedBox(height: 4),
@@ -1812,7 +1834,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء')),
+            child: Text('common.cancel'.tr())),
         FilledButton(
           onPressed: _paid <= 0
               ? null
@@ -1827,7 +1849,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                   if (result.isEmpty) return;
                   Navigator.pop(context, result);
                 },
-          child: const Text('تأكيد الدفع'),
+           child: Text('pos.confirm_payment'.tr()),
         ),
       ],
     );

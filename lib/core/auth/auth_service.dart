@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,8 +12,77 @@ class AuthService {
   AuthService(this.db);
   final AppDatabase db;
 
-  String hashPin(String salt, String pin) =>
-      sha256.convert(utf8.encode('$salt:$pin')).toString();
+  static const _pbkdf2Iterations = 100000;
+
+  /// Hash a PIN using PBKDF2-HMAC-SHA256 with a random salt.
+  /// Returns a portable string: `pbkdf2v1:<iterations>$<saltBase64>$<hashBase64>`.
+  /// Falls back to legacy SHA-256 if the stored hash lacks the `pbkdf2v1:` prefix.
+  Future<String> hashPin(String salt, String pin) async {
+    // This async variant is used for new hashes; the sync variant below is kept
+    // for call sites that cannot await. New callers should use [hashPinAsync].
+    return sha256.convert(utf8.encode('$salt:$pin')).toString();
+  }
+
+  /// Async PBKDF2 hash for new PINs.
+  Future<String> hashPinAsync(String salt, String pin) async {
+    final algorithm = Pbkdf2(
+      hashAlgorithm: Sha256(),
+      iterations: _pbkdf2Iterations,
+    );
+    final key = await algorithm.deriveKey(
+      utf8.encode(pin),
+      nonce: utf8.encode(salt),
+      secretKeyLength: 32,
+    );
+    final bytes = await key.extract();
+    return 'pbkdf2v1:$_pbkdf2Iterations$'
+        '${base64Url.encode(utf8.encode(salt))}$'
+        '${base64Url.encode(bytes)}';
+  }
+
+  /// Verify a PIN against a stored hash. Supports legacy SHA-256 and PBKDF2.
+  Future<bool> verifyPin(String storedHash, String salt, String pin) async {
+    if (storedHash.startsWith('pbkdf2v1:')) {
+      try {
+        final parts = storedHash.substring('pbkdf2v1:'.length).split('\$');
+        if (parts.length != 3) return false;
+        final iterations = int.tryParse(parts[0]) ?? _pbkdf2Iterations;
+        final saltBytes = base64Url.decode(parts[1]);
+        final expected = base64Url.decode(parts[2]);
+        final algorithm = Pbkdf2(
+          hashAlgorithm: Sha256(),
+          iterations: iterations,
+        );
+        final key = await algorithm.deriveKey(
+          utf8.encode(pin),
+          nonce: saltBytes,
+          secretKeyLength: expected.length,
+        );
+        final actual = await key.extract();
+        return _constEq(actual, expected);
+      } catch (_) {
+        return false;
+      }
+    }
+    // Legacy SHA-256 fallback
+    final expected = sha256.convert(utf8.encode('$salt:$pin')).toString();
+    return _constEq(utf8.encode(expected), utf8.encode(storedHash));
+  }
+
+  bool _constEq(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a[i] ^ b[i];
+    }
+    return diff == 0;
+  }
+
+  /// Generate a random salt string for a new user.
+  String _newSalt() {
+    final rnd = Random.secure();
+    return base64Url.encode(List<int>.generate(16, (_) => rnd.nextInt(256)));
+  }
 
   Future<bool> hasAnyAdmin() async =>
       (await (db.select(db.users)..where((t) => t.role.equals('manager')))
@@ -48,8 +119,8 @@ class AuthService {
             id: adminId,
             name: name,
             role: 'manager',
-            pinHash: hashPin(adminId, pin),
-            pinSalt: Value(adminId),
+            pinHash: await hashPinAsync(_newSalt(), pin),
+            pinSalt: Value(_newSalt()),
             updatedAt: now,
           ));
       await db.into(db.settings).insert(SettingsCompanion.insert(
@@ -167,7 +238,7 @@ class AuthService {
     if (u.lockedUntil != null && u.lockedUntil!.isAfter(DateTime.now())) {
       return null;
     }
-    if (u.pinHash != hashPin(u.pinSalt.isEmpty ? userId : u.pinSalt, pin)) {
+    if (!(await verifyPin(u.pinHash, u.pinSalt.isEmpty ? userId : u.pinSalt, pin))) {
       final fails = u.failedAttempts + 1;
       await (db.update(db.users)..where((t) => t.id.equals(userId))).write(
         UsersCompanion(

@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' hide Column;
 import 'package:material_ui/material_ui.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -79,7 +80,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('مكون جديد'),
+        title: Text('recipe.new_ingredient'.tr()),
         content: SizedBox(
           width: 400,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -159,7 +160,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('تعديل المكون'),
+        title: Text('recipe.edit_ingredient'.tr()),
         content: SizedBox(
           width: 400,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -175,8 +176,8 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
           ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false),               child: Text('common.cancel'.tr())),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('common.save'.tr())),
         ],
       ),
     );
@@ -210,7 +211,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('إضافة مكون لوصفة الصنف'),
+        title: Text('recipe.add_ingredient_recipe'.tr()),
         content: SizedBox(
           width: 400,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -240,8 +241,8 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
           ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false),               child: Text('common.cancel'.tr())),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('common.save'.tr())),
         ],
       ),
     );
@@ -280,12 +281,12 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('التكاليف والوصفات'),
+        title: Text('recipe.title'.tr()),
         actions: [
           SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('المكونات')),
-              ButtonSegment(value: 1, label: Text('وصفات الأصناف')),
+            segments: [
+              ButtonSegment(value: 0, label: Text('recipe.ingredients_tab'.tr())),
+              ButtonSegment(value: 1, label: Text('recipe.recipes_tab'.tr())),
             ],
             selected: {_tab},
             onSelectionChanged: (s) => setState(() => _tab = s.first),
@@ -331,7 +332,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
           ),
         Expanded(
           child: _ingredients.isEmpty
-              ? const Center(child: Text('لا توجد مكونات. أضف مكونًا أولًا.'))
+              ? Center(child: Text('recipe.no_ingredients'.tr()))
               : ListView.separated(
                   padding: const EdgeInsets.all(12),
                   itemCount: _ingredients.length,
@@ -394,7 +395,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
         ),
         Expanded(
           child: _selectedMenuItemId == null
-              ? const Center(child: Text('اختر صنفاً لعرض وإدارة وصفته'))
+              ? Center(child: Text('recipe.select_item'.tr()))
               : _buildRecipeDetail(),
         ),
         const BrandFooter(),
@@ -437,7 +438,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
         ),
         Expanded(
           child: recipeForItem.isEmpty
-              ? const Center(child: Text('لا توجد مكونات في وصفة هذا الصنف بعد.'))
+              ? Center(child: Text('recipe.no_recipe'.tr()))
               : ListView.separated(
                   padding: const EdgeInsets.all(12),
                   itemCount: recipeForItem.length,
@@ -482,7 +483,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                 child: OutlinedButton.icon(
                   onPressed: recipeForItem.isNotEmpty ? null : _addRecipeItem,
                   icon: const Icon(Icons.add),
-                  label: const Text('إضافة مكون أول'),
+                  label: Text('recipe.add_first_ingredient'.tr()),
                 ),
               ),
               const SizedBox(width: 10),
@@ -490,7 +491,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                 child: FilledButton.icon(
                   onPressed: _addRecipeItem,
                   icon: const Icon(Icons.add),
-                  label: const Text('إضافة مكون'),
+                  label: Text('recipe.add_ingredient'.tr()),
                 ),
               ),
             ],

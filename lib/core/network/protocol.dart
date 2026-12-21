@@ -56,6 +56,11 @@ abstract class Cmd {
       moveTable = 'MOVE_TABLE', // نقل طلب لطاولة أخرى
       mergeTables = 'MERGE_TABLES', // دمج طاولات
       splitOrder = 'SPLIT_ORDER'; // تقسيم الفاتورة
+      lookupBarcode = 'LOOKUP_BARCODE', // البحث عن صنف بالباركود
+      scanAddItem = 'SCAN_ADD_ITEM', // إضافة صنف للطلب عبر الماسح
+      stockIn = 'STOCK_IN', // إضافة مخزون
+      stockOut = 'STOCK_OUT', // صرف مخزون
+      openDrawer = 'OPEN_DRAWER'; // فتح درج النقدية
 }
 
 abstract class Evt {
@@ -72,7 +77,8 @@ abstract class Evt {
       printerAlert = 'PRINTER_ALERT',
       devicePaired = 'DEVICE_PAIRED',
       deviceRevoked = 'DEVICE_REVOKED',
-      orderMoved = 'ORDER_MOVED',
-      tablesMerged = 'TABLES_MERGED',
-      orderSplit = 'ORDER_SPLIT';
+        orderMoved = 'ORDER_MOVED',
+        tablesMerged = 'TABLES_MERGED',
+        orderSplit = 'ORDER_SPLIT',
+        stockUpdated = 'STOCK_UPDATED';
 }

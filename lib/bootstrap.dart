@@ -8,6 +8,7 @@ import 'app.dart';
 export 'core/auth/auth_service.dart';
 import 'core/db/app_database.dart';
 export 'core/db/app_database.dart';
+import 'core/license/license_service.dart';
 import 'core/network/host_server.dart';
 import 'core/network/outbox.dart';
 import 'core/network/ws_client.dart';
@@ -87,6 +88,7 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
 
 Future<Widget> buildApp({required bool isHost}) async {
   final db = AppDatabase();
+  LicenseService.instance = LicenseService(db);
   HostServer? server;
   WsClient? client;
   if (isHost) {

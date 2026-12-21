@@ -68,6 +68,7 @@ class MenuItems extends Table {
   TextColumn get id => text()();
   TextColumn get categoryId => text()();
   TextColumn get name => text()();
+  TextColumn get barcode => text().nullable()(); // باركود للماسح الضوئي
   IntColumn get price => integer()();
   IntColumn get cost => integer().withDefault(const Constant(0))();
   IntColumn get taxRate => integer().withDefault(const Constant(1400))(); // bp

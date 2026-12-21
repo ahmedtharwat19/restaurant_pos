@@ -94,11 +94,11 @@ class _BootstrapAdminScreenState extends ConsumerState<BootstrapAdminScreen> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: _adminIdController,
-                    decoration: InputDecoration(
-                      labelText: 'Manager ID',
-                      hintText: 'e.g. M001',
-                      border: const OutlineInputBorder(),
-                    ),
+                      decoration: InputDecoration(
+                        labelText: 'manager.id'.tr(),
+                        hintText: 'manager.id_hint'.tr(),
+                        border: const OutlineInputBorder(),
+                      ),
                   ),
                   const SizedBox(height: 16),
                   TextField(

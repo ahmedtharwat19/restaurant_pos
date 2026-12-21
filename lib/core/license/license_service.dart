@@ -17,8 +17,9 @@ class LicenseService {
 
   LicenseService(this.db);
 
-  LicenseService._() : db = AppDatabase();
-  static final LicenseService instance = LicenseService._();
+  static LicenseService? _instance;
+  static LicenseService get instance => _instance!;
+  static set instance(LicenseService value) => _instance = value;
 
   static const String _publicKeyBase64 =
       '2YvaBI0PQnulucFLW_XitiK8ALBLBEghvmDPrXF9iXU=';
@@ -415,5 +416,10 @@ class LicenseService {
 
   Future<Directory> _getSupportDir() async {
     return await getApplicationDocumentsDirectory();
+  }
+
+  /// أغلق قاعدة بيانات الترخيص عند إنهاء التطبيق لتجنب تضارب الملفات على Windows.
+  Future<void> close() async {
+    await db.close();
   }
 }

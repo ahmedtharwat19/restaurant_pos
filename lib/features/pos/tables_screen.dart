@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart' hide Column;
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -26,7 +27,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     final ws = ref.read(wsClientProvider);
     final userId = ref.read(currentUserIdProvider);
     if (ws == null || userId == null) {
-      _snack('سجّل الدخول أولاً');
+      _snack('auth.login_first'.tr());
       return;
     }
     final req = const Uuid().v4();
@@ -44,7 +45,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
       _snack('${res['error']}');
       return;
     }
-    _snack('تم تحديث حالة الطاولة ${t.name}');
+    _snack('tables.change_status'.tr(args: [t.name]));
   }
 
   void _snack(String msg) {
@@ -57,7 +58,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     final db = ref.watch(databaseProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('حالة الطاولات'),
+        title: Text('tables.title'.tr()),
         actions: [
           Padding(
             padding: const EdgeInsets.all(8),
@@ -65,7 +66,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const PosScreen())),
               icon: const Icon(Icons.point_of_sale),
-              label: const Text('نقطة البيع'),
+              label: Text('pos.goto_pos'.tr()),
             ),
           ),
         ],
@@ -78,8 +79,8 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
               children: [
                 Expanded(
                   child: TextField(
-                    decoration: const InputDecoration(
-                      hintText: 'بحث باسم الطاولة...',
+                    decoration: InputDecoration(
+                      hintText: 'tables.search_table'.tr(),
                       prefixIcon: Icon(Icons.search),
                     ),
                     onChanged: (v) =>
@@ -111,7 +112,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       .toList();
                 }
                 if (tables.isEmpty) {
-                  return const Center(child: Text('لا توجد طاولات مطابقة'));
+                  return Center(child: Text('tables.no_matching'.tr()));
                 }
                 return ListView(
                   padding: const EdgeInsets.all(16),
@@ -123,7 +124,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                           spacing: 8,
                           children: [
                             ChoiceChip(
-                              label: const Text('كل المناطق'),
+                               label: Text('tables.all_areas'.tr()),
                               selected: _area == null,
                               onSelected: (_) => setState(() => _area = null),
                             ),
@@ -176,7 +177,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('تغيير حالة ${t.name}',
+              Text('tables.change_status'.tr(args: [t.name]),
                   style: Theme.of(ctx)
                       .textTheme
                       .titleMedium
@@ -202,7 +203,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       MaterialPageRoute(builder: (_) => const PosScreen()));
                 },
                 icon: const Icon(Icons.point_of_sale),
-                label: const Text('فتح طلب على هذه الطاولة'),
+                label: Text('tables.open_order'.tr()),
               ),
             ],
           ),
@@ -220,10 +221,10 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
         _ => Colors.grey,
       };
   String _statusAr(String s) => switch (s) {
-        'available' => 'متاحة',
-        'occupied' => 'مشغولة',
-        'reserved' => 'محجوزة',
-        'cleaning' => 'تنظيف',
+        'available' => 'tables.available'.tr(),
+        'occupied' => 'tables.occupied'.tr(),
+        'reserved' => 'tables.reserved'.tr(),
+        'cleaning' => 'tables.clearing'.tr(),
         _ => s,
       };
 }
@@ -243,10 +244,10 @@ class _TableCard extends StatelessWidget {
       _ => Colors.grey,
     };
     final label = switch (table.status) {
-      'available' => 'متاحة',
-      'occupied' => 'مشغولة',
-      'reserved' => 'محجوزة',
-      'cleaning' => 'تنظيف',
+      'available' => 'tables.available'.tr(),
+      'occupied' => 'tables.occupied'.tr(),
+      'reserved' => 'tables.reserved'.tr(),
+      'cleaning' => 'tables.clearing'.tr(),
       _ => table.status,
     };
     return InkWell(
@@ -281,7 +282,7 @@ class _TableCard extends StatelessWidget {
                   style: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 18)),
               const SizedBox(height: 4),
-              Text('${table.area ?? 'بدون منطقة'} • ${table.capacity} مقعد',
+              Text('${table.area ?? 'tables.without_area'.tr()} • ${table.capacity} ${'tables.seats'.tr()}',
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
             ],
           ),

@@ -254,8 +254,8 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                             Clipboard.setData(
                                 ClipboardData(text: _fingerprint!));
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text('تم النسخ للحافظة')),
+                              SnackBar(
+                                  content: Text('copied_to_clipboard'.tr())),
                             );
                           },
                         ),
@@ -268,17 +268,17 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text('لغة / Language: '),
+                      Text('language_label'.tr()),
                       OutlinedButton.icon(
                         onPressed: () => _changeLocale(const Locale('ar')),
                         icon: const Text('AR'),
-                        label: const Text('عربي'),
+                        label: Text('language.arabic'.tr()),
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed: () => _changeLocale(const Locale('en')),
                         icon: const Text('EN'),
-                        label: const Text('English'),
+                        label: Text('language.english'.tr()),
                       ),
                     ],
                   ),
@@ -379,12 +379,11 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                   TextButton.icon(
                     onPressed: _loading
                         ? null
-                        : () {
+                        : () async {
                             if (Platform.isWindows) {
-                              exit(0);
-                            } else {
-                              SystemNavigator.pop();
+                              await LicenseService.instance.close();
                             }
+                            SystemNavigator.pop();
                           },
                     icon: const Icon(Icons.exit_to_app, size: 18),
                     label: Text('exit_app'.tr()),

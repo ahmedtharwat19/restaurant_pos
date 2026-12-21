@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -90,7 +91,7 @@ class _State extends ConsumerState<PinScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'تسجيل الدخول',
+                            'auth.login_title'.tr(),
                             style: Theme.of(context)
                                 .textTheme
                                 .headlineSmall
@@ -98,15 +99,15 @@ class _State extends ConsumerState<PinScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'ادخل باسم المستخدم أو المعرّف مع رمز PIN.',
+                            'auth.login_hint'.tr(),
                             style: TextStyle(color: Colors.grey.shade700),
                           ),
                           const SizedBox(height: 20),
                           TextField(
                             controller: _id,
                             textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'اسم المستخدم أو المعرّف',
+                            decoration: InputDecoration(
+                              labelText: 'auth.username_or_id'.tr(),
                               prefixIcon: Icon(Icons.person_outline),
                             ),
                           ),
@@ -116,8 +117,8 @@ class _State extends ConsumerState<PinScreen> {
                             obscureText: true,
                             keyboardType: TextInputType.number,
                             onSubmitted: (_) => _busy ? null : _login(),
-                            decoration: const InputDecoration(
-                              labelText: 'رمز PIN',
+                            decoration: InputDecoration(
+                              labelText: 'auth.pin'.tr(),
                               prefixIcon: Icon(Icons.lock_outline),
                             ),
                           ),
@@ -135,7 +136,7 @@ class _State extends ConsumerState<PinScreen> {
                                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                   )
                                 : const Icon(Icons.login),
-                            label: Text(_busy ? 'جارٍ التحقق...' : 'دخول'),
+                            label: Text(_busy ? 'auth.verifying'.tr() : 'auth.login_button'.tr()),
                           ),
                         ],
                       ),
