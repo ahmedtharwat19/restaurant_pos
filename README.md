@@ -145,7 +145,7 @@ flutter run -d <android-device>
 | الورديات | `features/pos/shift_screen.dart` | كاملة |
 | الطاولات | `features/pos/tables_screen.dart` | كاملة |
 | الموظفون | `features/staff/staff_screen.dart` | كاملة |
-| المالية | `features/finance/finance_screen.dart` | كاملة (قائمة الدخل، تدفق النقدي، المصروفات، مقارنة الفترات، تقرير Z مع تصدير PDF) |
+| المالية | `features/finance/finance_screen.dart` | كاملة (قائمة الدخل، تدفق النقدي، المصروفات، مقارنة الفترات، تقرير Z مع تصدير PDF و CSV وتفقيط المبلغ بالحروف) |
 | وصفات وتكاليف الأصناف | `features/setup/recipe_screen.dart` | كاملة (المكونات، الوصفات/BOM، تنبيه نفاذ المخزون) |
 | إعدادات المطعم | `features/manager/restaurant_settings_screen.dart` | كاملة |
 | الأجهزة المعلقة | `features/manager/pending_devices_screen.dart` | كاملة |
@@ -197,12 +197,14 @@ flutter run -d <android-device>
 - الإجمالي النهائي والخصم والدفع تُحسب وتُتحقق في الخادم، لا في العميل.
 - الخصم لا يمكن أن يتجاوز المبلغ الفرعي، والكاشير مقيد بنسبة قابلة للضبط.
 - الدفع المقسّم مسموح: عدة بنود `payments` في أمر `PAY_ORDER`؛ الخادم يرفض الدفع الأقل من الإجمالي ويحسب الباقي.
+- الإدخال في الواجهات بالجنيه فقط (`Money.parseOrNull`: `50`, `50.5`, `50,50`، والأرقام العربية) ويُحوَّل إلى قرش للاستدلال؛ لا يُطلب من المستخدم إدخال القرش.
+- التفقيط بالحروف يُحسب من إجمالي الطلب أو صافي النقد في الإيصال وتقرير Z، بالعربي والإنجليزي.
 
 ---
 
 ## قاعدة البيانات
 
-المخطط في `lib/core/db/tables.dart` (Schema v6):
+المخطط في `lib/core/db/tables.dart` (Schema v7 — يضيف `menu_items.barcode` مع فهرس فريد):
 
 | الجدول | الغرض |
 |---|---|
@@ -249,7 +251,7 @@ flutter run -d <android-device>
 
 - `PrintService` يحفظ كل مهمة في `PrintQueue` ويعيد المحاولة حتى 3 مرات ثم يعلام عبر `onFailed`.
 - الطابعات من نوع `network` تُرسل أوامر ESC/POS عبر TCP إلى `host:port` (الافتراضي 9100).
-- الإيصال يتضمن بيانات المطعم من `RestaurantInfo`، تفاصيل الطلب، المدفوعات، الباقي، وتذييل **PureSip / Powered by PureSip**.
+- الإيصال يتضمن بيانات المطعم من `RestaurantInfo`، تفاصيل الطلب، المدفوعات، الباقي، وتذييل **PureSip / Powered by PureSip**، مع **تفقيط المبلغ بالحروف** بالعربية و"In words" بالإنجليزية عبر `lib/core/utils/amount_in_words.dart`.
 - أوامر المطبخ (`kitchenTicket`) تدعم إرسال أصناف محددة عند الإضافة.
 
 ---
@@ -272,7 +274,7 @@ dart run build_runner build --delete-conflicting-outputs
 flutter analyze lib
 ```
 
-الحالة الحالية: `flutter analyze lib` → **No issues found**. `flutter test` → **57 اختبار ناجح** (بما في ذلك اختبارات Modifiers، Table Merge/Split، Inventory BOM deduction).
+الحالة الحالية: `flutter analyze lib` → **No issues found**. `flutter test` → **75 اختبار ناجح** (بما في ذلك اختبارات Modifiers، Table Merge/Split، Inventory BOM deduction، وAmount-in-words).
 
 بنية الكود:
 ```
@@ -286,7 +288,7 @@ lib/
     network/               بروتوكول، خادم، عميل WebSocket، outbox
     printing/              إيصالات وطابقة الطباعة
     settings/              بيانات المطعم
-    utils/                 Money
+    utils/                 Money, AmountInWords
     widgets/               AppLogo وBrandFooter
   features/
     auth/ setup/           الدخول والتهيئة والربط
@@ -300,7 +302,7 @@ lib/
 
 ## ما تبقى
 
-عناصر وظيفية منتهية: جميع الميزات المخطط لها منجزة (KDS، ويتر، مرتجع، إغلاق وردية، تعديلات الأصناف، تقرير Z مع PDF، مخزون BOM، دمج/تقسيم طاولات، سجل تدقيق، نسخ احتياطي تلقائي، وضع ليلي).
+عناصر وظيفية منتهية: جميع الميزات المخطط لها منجزة (KDS، ويتر، مرتجع، إغلاق وردية، تعديلات الأصناف، تقرير Z مع PDF و CSV، تفقيط المبلغ بالحروف، مخزون BOM، دمج/تقسيم طاولات، سجل تدقيق، نسخ احتياطي تلقائي، وضع ليلي).
 
 عناصر بسيطة معلقة:
 - ⚠️ مفتاح تعريب `app.title` لا يُحل على ويندوز (`[WARNING] Localization key [app.title] not found`).

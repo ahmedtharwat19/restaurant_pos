@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../settings/restaurant_info.dart';
+import '../utils/amount_in_words.dart';
 import '../utils/money.dart';
 
 /// ESC/POS receipt + kitchen ticket builder (80mm = 48 chars, 58mm = 32).
@@ -64,6 +65,8 @@ class ReceiptBuilder {
     out.addAll(_line(
       _row('TOTAL ${info.currency}', Money.format(order['total'] as int)),
     ));
+    out.addAll(_line('بالحروف: ${AmountInWords.arabic(order['total'] as int)}'));
+    out.addAll(_line('In words: ${AmountInWords.english(order['total'] as int)}'));
     out.addAll(_cmd([0x1B, 0x45, 0]));
     for (final pay in payments) {
       out.addAll(

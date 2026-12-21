@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 
 import '../../bootstrap.dart';
+import '../../core/utils/amount_in_words.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_brand.dart';
 
@@ -1203,6 +1204,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     buf.writeln('  الفرق: ${Money.format(_zDifference)}');
     buf.writeln('');
     buf.writeln('= صافي النقد اليومي: ${Money.format(netCash)}');
+    buf.writeln('بالحروف: ${AmountInWords.arabic(netCash)}');
+    buf.writeln('In words: ${AmountInWords.english(netCash)}');
     buf.writeln('');
     buf.writeln(' PureSip POS - جميع الحقوق محفوظة');
     return buf.toString();
@@ -1381,6 +1384,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     fontWeight: pw.FontWeight.bold,
                     color: PdfColor.fromInt(
                         netCash >= 0 ? 0xFF2E7D5B : 0xFFB3261E))),
+            pw.Text('بالحروف: ${AmountInWords.arabic(netCash)}'),
+            pw.Text('In words: ${AmountInWords.english(netCash)}'),
             pw.SizedBox(height: 24),
             pw.Text('finance.footer'.tr(),
                 style: pw.TextStyle(fontSize: 10, color: PdfColors.grey)),
