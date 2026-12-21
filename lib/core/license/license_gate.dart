@@ -148,7 +148,7 @@ class _ActivationScreenState extends State<_ActivationScreen> {
   }
 
   Future<void> _pickAndActivate() async {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['lic'],
     );
