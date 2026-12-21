@@ -12,7 +12,7 @@
 - البيانات تُحفظ محليًا في **SQLite عبر Drift**؛ الخادم هو المرجع النهائي للعمليات المالية.
 - الهوية: **PureSip** (`© PureSip - جميع الحقوق محفوظة`).
 
-## 2.렇산 التقنية
+## 2.렇سان التقنية
 
 | الجزء | التقنية | المسار |
 |---|---|---|
@@ -28,21 +28,23 @@
 | الطباعة | إيصالات + TCP 9100 | `lib/core/printing/` |
 | الهوية | PureSip | `lib/core/widgets/app_brand.dart` |
 | التМестنة | `easy_localization` (تصدير `intl/intl.dart` يُخفي `TextDirection` → استورد باسم `ez`) | `assets/translations/{en,ar}.json` |
+| PDF | `pdf` package لتقرير Z | `lib/features/finance/finance_screen.dart` |
+| التفضيلات | `shared_preferences` (theme_mode_v1) | `lib/bootstrap.dart` |
 
 ## 3. المسارات والملفات الرئيسية
 
-- `lib/app.dart` — `RestaurantApp`: Splash → LicenseGate → MaterialApp.
+- `lib/app.dart` — `RestaurantApp`: Splash → LicenseGate → MaterialApp. يدعم الوضع الليلي/الفاتح عبر `themeModeProvider`.
 - `lib/main.dart` / `main_native.dart` — اختيار Host حسب `Platform.isWindows`.
-- `lib/bootstrap.dart` — Providers: `databaseProvider`، `authServiceProvider`، `bootstrapStatusProvider`.
-- `lib/core/db/app_database.dart` — `AppDatabase`، `databaseProvider` (السطر 154)، `schemaVersion = 4`، `onUpgrade` v3→v4، `backupTo`.
-- `lib/core/db/tables.dart` — كل الجداول: `Settings`، `Users`، `Devices`، `DiningTables`، `Categories`، `MenuItems`، `Orders`، `OrderItems` (بما فيه `costSnapshot`)، `Payments`، `Refunds`، `Shifts`، `CashDrops`، `Expenses`، `Events`، `ProcessedRequests`، `PrintQueue`، `Printers`، الجداول الترخيصية (schema v3)، وجداول Schema v4: `Ingredients`، `RecipeItems`.
-- `lib/core/db/app_database.g.dart` — يُعاد توليده بـ `build_runner` (102 مخرجات).
-- `lib/core/network/host_server.dart` — `_insertItems` يقرأ `costSnapshot`؛ `_permitted` يحدد الصلاحيات (الرفض افتراضي).
+- `lib/bootstrap.dart` — Providers: `databaseProvider`، `authServiceProvider`، `bootstrapStatusProvider`، `themeModeProvider` (`ThemeModeNotifier` backed by `shared_preferences` key `theme_mode_v1`).
+- `lib/core/db/app_database.dart` — `AppDatabase`، `databaseProvider`، **`schemaVersion = 6`**، `onUpgrade` v3→v4→v5→v6، `backupTo`.
+- `lib/core/db/tables.dart` — كل الجداول: `Settings`، `Users`، `Devices`، `DiningTables`، `Categories`، `MenuItems`، `Orders`، `OrderItems` (بما فيه `costSnapshot`)، `Payments`، `Refunds`، `Shifts`، `CashDrops`، `Expenses`، `Events`، `ProcessedRequests`، `PrintQueue`، `Printers`، الجداول الترخيصية (schema v3)، Schema v4: `Ingredients`، `RecipeItems`، Schema v5: `AuditLogs`، Schema v6: `ModifierGroups`، `ModifierOptions`، `MenuItemModifierGroups`، `OrderItemModifiers`.
+- `lib/core/db/app_database.g.dart` — يُعاد توليده بـ `build_runner` (حوالي 74 مخرجات).
+- `lib/core/network/host_server.dart` — `_insertItems` يقرأ `costSnapshot` + التعديلات؛ `_recalc` يضيف تعديلات السعر؛ `_deductIngredientsForOrder` يخصم المخزون عند الدفع (BOM)؛ أوامر `MOVE_TABLE`/`MERGE_TABLES`/`SPLIT_ORDER`؛ `_permitted` يحدد الصلاحيات (الرفض افتراضي، مدير فقط للجداول).
 - `lib/core/auth/auth_service.dart` — `authServiceProvider`، `bootstrapStatusProvider`، `AuthService.bootstrap`.
 - `lib/features/setup/bootstrap_admin_screen.dart` — إنشاء أول مدير في التشغيل الأول.
-- `lib/features/finance/finance_screen.dart` — الشاشة المالية بأربعة تبويبات (ملخص، قائمة الدخل، المصروفات، تدفق النقدي) + مقارنة فترات.
-- `lib/features/pos/pos_screen.dart` — نقطة البيع، سلة، دفع مقسّم، إغلاق وردية.
-- `lib/features/setup/recipe_screen.dart` — شاشة الوصفات والمكونات (مدير/محاسب).
+- `lib/features/setup/recipe_screen.dart` — شاشة الوصفات والمكونات (مدير/محاسب)، حقل `minStock`، تنبيه نفاذ المخزون.
+- `lib/features/finance/finance_screen.dart` — الشاشة المالية بخمسة تبويبات (ملخص، قائمة الدخل، المصروفات، تدفق النقدي، تقرير Z) + مقارنة فترات + **تصدير PDF**.
+- `lib/features/pos/pos_screen.dart` — نقطة البيع، سلة مع تعديلات، دفع مقسّم، إغلاق وردية، نقل/دمج/تقسيم طاولات.
 - `lib/core/utils/money.dart` — `netFromGross`، `extractTax`، `totals`، `format` (المبالغ بالقرش `int`).
 
 ## 4. قيود تقنية مهمة (لا تُكسر)
@@ -53,7 +55,7 @@
 4. **استيراد drift** في شاشات Flutter التي تستورد `material_ui`: استخدم `import 'package:drift/drift.dart' as drift;` (تجنب تصادم `Table`/`Column`).
 5. **easy_localization** يُخفي `TextDirection` — استوردها باسم `ez`، واستخدم `Directionality(textDirection: TextDirection.ltr/rtl)` من Flutter.
 6. **المبالغ تُخزن بالقرش كـ `int`** (مثلاً `4500` = 45.00 ج.م)، ولا تُحسب totales في العميل — الخادم يتحقق.
-7. **لا تُCommit ملفات `*.bak` ولا `Add-I18n.py`** (gliatignore يُتجاهل `*.sqlite.bak` فقط، plain `*.bak` غير مُتجاهل).
+7. **لا تُCommit ملفات `*.bak` ولا `Add-I18n.py`** (`.gitignore` يُتجاهل `*.sqlite.bak` فقط، plain `*.bak` غير مُتجاهل).
 8. **لا تُقبل أي تغييرات دون تشغيل `flutter analyze lib` + `flutter test`** होना خالي من الأخطاء.
 9. **لا تُعلق (comments) إلا إذا طُلب صراحة.**
 10. **واجهة المستخدم بالعربية.**
@@ -64,7 +66,7 @@
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 flutter analyze lib          # يجب أن يظهر: No issues found
-flutter test                 # يجب أن يمر all tests (حالياً 11/11)
+flutter test                 # يجب أن يمر all tests (حالياً 57/57)
 flutter run -d windows       # Host/قashier
 flutter run -d <android>     # عميل (ويتر/KDS/مدير/محاسب)
 ```
@@ -73,12 +75,23 @@ flutter run -d <android>     # عميل (ويتر/KDS/مدير/محاسب)
 
 ## 6. حالة العمل الحالية (آخر تحديث)
 
-- `flutter analyze lib` → **No issues found**.
-- `flutter test` → **11/11 ناجح**.
-- آخر commit: `4dfce92` "Add financial statements: P&L, cash flow, expense breakdown, period comparison".
-- تم تنفيذ: نظام الترخيص، ش splash، شاشة أول مدير، الورديات، POS (دفع مقسّم)، المحاسبة المالية الشاملة (P&L، تدفق نقدي، مصروفات، مقارنة فترات)، وصفات ومكونات (Schema v4 + `costSnapshot`)، **KDS فعّال (`SET_ITEM_STATUS`)**، **ويتر فعّال (`CREATE_ORDER`)**، **واجهة مرتجع (`REFUND`) في شاشة المحاسب**، **إغلاق وردية داخل POS**.
-- ما تبقى: لا توجد مهام وظيفية معلقة. جميع الميزات المخطط لها منجزة.
-- إنشاء ملفات أيقونة PNG غير مطلوب (تُستخدم `flutter_svg` من `assets/logo/puresip_logo.svg`).
+- `flutter analyze lib` → **No issues found** (تنبيهات معلوماتية فقط، لا أخطاء).
+- `flutter test` → **57/57 ناجح**.
+- آخر commit: `12c37b7` "Update README: modifiers, Z-Report PDF, inventory BOM, table merge/split, schema v6, tests".
+- الميزات المنفذة والمُلتزمة:
+  - نظام الترخيص، ش splash، شاشة أول مدير، الورديات، POS (دفع مقسّم).
+  - المحاسبة المالية الشاملة (P&L، تدفق نقدي، مصروفات، مقارنة فترات، **تقرير Z مع تصدير PDF**).
+  - وصفات ومكونات (Schema v4 + `costSnapshot`)، **خصم المخزون تلقائياً عند الدفع (BOM)**، **تنبيه نفاذ المخزون**.
+  - **التعديلات على الأصناف (Schema v6)**: مجموعات تعديلات، خيارات مع تعديل سعر ديناميكي، تخزين التعديلات لكل صنف في الطلب.
+  - **إدارة الطاولات المتقدمة**: نقل طلب (`MOVE_TABLE`)، دمج طاولات (`MERGE_TABLES`)، تقسيم فاتورة (`SPLIT_ORDER`).
+  - **سجل التدقيق (Schema v5)**: `AuditLogs` يُسجل من قام بماذا ومتى (خصم، إلغاء، مرتجع، تعديل سعر، إغلاق وردية، إنشاء طلب).
+  - **نسخ احتياطي تلقائي**: جدولة يومية (كل 24 ساعة) عبر `drift backupTo` إلى مجلد `backups/`.
+  - **وضع الليلي (Dark Mode)**: تبديل via `themeModeProvider` + `shared_preferences`، محفوظ في شاشة المدير.
+  - **KDS فعّال (`SET_ITEM_STATUS`)**، **ويتر فعّال (`CREATE_ORDER`)**، **واجهة مرتجع (`REFUND`) في شاشة المحاسب**، **إغلاق وردية داخل POS**.
+- ما تبقى (عناصر بسيطة غير واجبة):
+  - ⚠️ مفتاح تعريب `app.title` لا يُحل على ويندوز (`[WARNING] Localization key [app.title] not found`).
+  - ⚠️ ملفات أيقونات PNG (`puresip_logo_48/72/144/192/512.png`) غير موجودة؛ يُستخدم SVG حالياً.
+- ملفات الاختبار الجديدة: `test/modifier_commands_test.dart` (6 اختبارات)، `test/table_merge_split_test.dart` (6 اختبارات)، `test/inventory_deduction_test.dart` (3 اختبارات).
 
 ## 7. توجيهات الالتزام (commit/push)
 
@@ -92,8 +105,18 @@ flutter run -d <android>     # عميل (ويتر/KDS/مدير/محاسب)
 
 | الدور | ما يراه |
 |---|---|
-| كاشير (POS) | طاولة/سفري، سلة، إرسال المطبخ، دفع مقسّم، إغلاق وردية |
+| كاشير (POS) | طاولة/سفري، سلة مع تعديلات، إرسال المطبخ، دفع مقسّم، إغلاق وردية، نقل/دمج/تقسيم طاولات |
 | مطبخ (KDS) | وقائع الأصناف وتغيير الحالة (`SET_ITEM_STATUS`) — واجهة جاهزة |
 | ويتر | إنشاء طلبات ومتابعة — واجهة جاهزة |
-| مدير | لوحة، موظفين، طاولات، إعدادات، أجهزة، مالية، وصفات |
+| مدير | لوحة، موظفين، طاولات، إعدادات، أجهزة، مالية، وصفات، وضع الليلي |
 | محاسب | المالية، قائمة الدخل، تدفق النقدي، المصروفات، المرتجعات، الوصفات |
+
+## 9. جداول قاعدة البيانات حسب الإصدار
+
+| الإصدار | الجداول المضافة |
+|---|---|
+| v1 | `Settings`, `Users`, `Devices`, `DiningTables`, `Categories`, `MenuItems`, `Orders`, `OrderItems`, `Payments`, `Refunds`, `Shifts`, `CashDrops`, `Events`, `ProcessedRequests`, `PrintQueue`, `Printers`, `Expenses` |
+| v3 | `LicenseTable`, `ActivatedDeviceTable`, `AppMetaTable` |
+| v4 | `Ingredients`, `RecipeItems` + `OrderItems.costSnapshot` |
+| v5 | `AuditLogs` + فهارس |
+| v6 | `ModifierGroups`, `ModifierOptions`, `MenuItemModifierGroups`, `OrderItemModifiers` + فهارس |
