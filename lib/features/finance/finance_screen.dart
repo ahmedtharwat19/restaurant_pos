@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' as drift;
@@ -1135,38 +1136,39 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.picture_as_pdf),
-                  label: Text('finance.export_pdf'.tr()),
-                  onPressed: () async {
-                    await _exportZReportPdf(dateStr, netCash);
-                  },
-                ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.picture_as_pdf),
+                label: Text('finance.export_pdf'.tr()),
+                onPressed: () async {
+                  await _exportZReportPdf(dateStr, netCash);
+                },
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.print),
-                  label: Text('finance.print_report'.tr()),
-                  onPressed: () {
-                    final report = _zReportText(dateStr, netCash);
-                    _showReportDialog(report);
-                  },
-                ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.table_chart),
+                label: Text('finance.export_csv'.tr()),
+                onPressed: () async {
+                  await _exportZReportCsv(dateStr, netCash);
+                },
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.file_download),
-                  label: Text('finance.save_as_text'.tr()),
-                  onPressed: () {
-                    final report = _zReportText(dateStr, netCash);
-                    _showReportDialog(report);
-                  },
-                ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.print),
+                label: Text('finance.print_report'.tr()),
+                onPressed: () {
+                  final report = _zReportText(dateStr, netCash);
+                  _showReportDialog(report);
+                },
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.file_download),
+                label: Text('finance.save_as_text'.tr()),
+                onPressed: () {
+                  final report = _zReportText(dateStr, netCash);
+                  _showReportDialog(report);
+                },
               ),
             ],
           ),
@@ -1230,6 +1232,98 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         ],
       ),
     );
+  }
+
+  String _csvCell(String? value) {
+    final v = value ?? '';
+    if (v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r')) {
+      return '"${v.replaceAll('"', '""')}"';
+    }
+    return v;
+  }
+
+  String _egpCsv(int v) {
+    final sign = v < 0 ? '-' : '';
+    final a = v.abs();
+    return '$sign${a ~/ 100}.${(a % 100).toString().padLeft(2, '0')}';
+  }
+
+  String _buildZReportCsv(String dateStr, int netCash) {
+    final b = StringBuffer();
+    void row(List<String> cells) => b.writeln(cells.map(_csvCell).join(','));
+
+    row(['PureSip POS', 'Z Report', dateStr]);
+    row(['Orders', _zOrderCount.toString()]);
+    row([]);
+    row(['Section', 'Label', 'Amount EGP']);
+    row(['Summary', 'Gross sales',
+        _egpCsv(_zCashSales + _zCardSales + _zWalletSales)]);
+    row(['Summary', 'Refunds', _egpCsv(-_zRefunds)]);
+    row(['Summary', 'Net sales', _egpCsv(_zNet)]);
+    row(['Summary', 'Tax collected', _egpCsv(_zTax)]);
+    row(['Summary', 'Opening cash', _egpCsv(_zOpeningCash)]);
+    row(['Summary', 'Cash drops', _egpCsv(-_zCashDrops)]);
+    row(['Summary', 'Expenses', _egpCsv(-_zExpenses)]);
+    row(['Summary', 'Expected cash', _egpCsv(_zExpectedCash)]);
+    row(['Summary', 'Actual cash', _egpCsv(_zActualCash)]);
+    row(['Summary', 'Difference', _egpCsv(_zDifference)]);
+    row(['Summary', 'Net daily cash', _egpCsv(netCash)]);
+    row([]);
+    row(['Sales by method', 'Label', 'Amount EGP']);
+    row(['Sales by method', 'Cash', _egpCsv(_zCashSales)]);
+    row(['Sales by method', 'Card', _egpCsv(_zCardSales)]);
+    row(['Sales by method', 'Wallet', _egpCsv(_zWalletSales)]);
+    row([]);
+    if (_salesByTable.isNotEmpty) {
+      row(['Sales by table', 'Table', 'Amount EGP']);
+      for (final t in _salesByTable) {
+        row(['Sales by table', '${t['tableName']}',
+            _egpCsv(t['amount'] as int)]);
+      }
+      row([]);
+    }
+    if (_topItems.isNotEmpty) {
+      row(['Top items', 'Item', 'Qty', 'Revenue EGP', 'Cost EGP', 'Profit EGP']);
+      for (final it in _topItems) {
+        row(['Top items', '${it['name']}', '${it['qty']}',
+            _egpCsv(it['revenue'] as int), _egpCsv(it['cost'] as int),
+            _egpCsv(it['profit'] as int)]);
+      }
+      row([]);
+    }
+    if (_expenseRows.isNotEmpty) {
+      row(['Expenses', 'Date', 'Category', 'Description', 'Amount EGP']);
+      for (final e in _expenseRows) {
+        row(['Expenses', e.createdAt.toLocal().toIso8601String(),
+            e.category, e.description, _egpCsv(e.amount)]);
+      }
+      row([]);
+    }
+    if (_dropRows.isNotEmpty) {
+      row(['Cash drops', 'Date', 'Type', 'Reason', 'Amount EGP']);
+      for (final d in _dropRows) {
+        row(['Cash drops', d.createdAt.toLocal().toIso8601String(),
+            d.type, d.reason, _egpCsv(d.amount)]);
+      }
+      row([]);
+    }
+    if (_refundRows.isNotEmpty) {
+      row(['Refunds', 'Date', 'Order', 'Method', 'Reason', 'Amount EGP']);
+      for (final r in _refundRows) {
+        row(['Refunds', r.createdAt.toLocal().toIso8601String(), r.orderId,
+            r.method, r.reason, _egpCsv(r.amount)]);
+      }
+    }
+    return b.toString();
+  }
+
+  Future<void> _exportZReportCsv(String dateStr, int netCash) async {
+    final csv = '\uFEFF${_buildZReportCsv(dateStr, netCash)}';
+    final dir = await getApplicationDocumentsDirectory();
+    final file = File(p.join(dir.path, 'Z_Report_$dateStr.csv'));
+    await file.writeAsString(csv, encoding: utf8);
+    if (!mounted) return;
+    _snack('finance.csv_saved'.tr(namedArgs: {'path': file.path}));
   }
 
   Future<void> _exportZReportPdf(String dateStr, int netCash) async {
