@@ -1997,6 +1997,10 @@ class HostServer {
       case Cmd.addItems:
       case Cmd.setTableStatus:
         return ['waiter', 'cashier', 'manager'].contains(u.role);
+      case Cmd.moveTable:
+      case Cmd.mergeTables:
+      case Cmd.splitOrder:
+        return ['manager'].contains(u.role);
       case Cmd.setItemStatus:
         return ['chef', 'kds', 'cashier', 'manager'].contains(u.role);
       case Cmd.applyDiscount:
