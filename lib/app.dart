@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'core/auth/auth_service.dart';
 import 'features/setup/bootstrap_admin_screen.dart';
 import 'features/setup/setup_screen.dart';
 import 'core/license/license_gate.dart';
 import 'features/splash/splash_screen.dart';
+import 'bootstrap.dart';
 
 class RestaurantApp extends ConsumerStatefulWidget {
   const RestaurantApp({super.key});
@@ -27,6 +27,7 @@ class _RestaurantAppState extends ConsumerState<RestaurantApp> {
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = ref.watch(themeModeProvider);
     if (_showSplash) return const SplashScreen();
     return LicenseGate(
       child: Consumer(
@@ -41,9 +42,16 @@ class _RestaurantAppState extends ConsumerState<RestaurantApp> {
                 localizationsDelegates: context.localizationDelegates,
                 supportedLocales: context.supportedLocales,
                 locale: context.locale,
+                themeMode: themeMode,
                 theme: ThemeData(
                   useMaterial3: true,
                   colorSchemeSeed: const Color(0xFF1F4E5F),
+                  brightness: Brightness.light,
+                ),
+                darkTheme: ThemeData(
+                  useMaterial3: true,
+                  colorSchemeSeed: const Color(0xFF1F4E5F),
+                  brightness: Brightness.dark,
                 ),
                 home: const SetupScreen(),
               );

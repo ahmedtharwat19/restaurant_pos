@@ -301,3 +301,22 @@ class RecipeItems extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+// ---------------------------------------------------------------------------
+// Schema v5 - سجل التدقيق (Audit Log)
+// ---------------------------------------------------------------------------
+
+class AuditLogs extends Table {
+  TextColumn get id => text()();
+  TextColumn get action => text()(); // discount, void, refund, price_change, settings_update, create_order, close_shift, etc.
+  TextColumn get entityType => text()(); // order, item, menu_item, setting, shift
+  TextColumn get entityId => text().nullable()();
+  TextColumn get userId => text()();
+  TextColumn get userName => text().nullable()();
+  TextColumn get oldValues => text().nullable()(); // JSON
+  TextColumn get newValues => text().nullable()(); // JSON
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

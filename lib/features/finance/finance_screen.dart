@@ -18,7 +18,7 @@ class FinanceScreen extends ConsumerStatefulWidget {
 }
 
 class _FinanceScreenState extends ConsumerState<FinanceScreen> {
-  int _tab = 0; // 0=ملخص, 1=دخل, 2=مصروفات, 3=تدفق نقدي
+  int _tab = 0; // 0=ملخص, 1=دخل, 2=مصروفات, 3=تدفق نقدي, 4=تقرير Z
   int _rangeDays = 1; // 1 = today, 7, 30, 0 = all
   bool _loading = true;
 
@@ -44,6 +44,20 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   int _prevNetSales = 0;
   int _prevExpenses = 0;
   int _prevNetProfit = 0;
+  // Z-Report today
+  int _zCashSales = 0;
+  int _zCardSales = 0;
+  int _zWalletSales = 0;
+  int _zRefunds = 0;
+  int _zNet = 0;
+  int _zTax = 0;
+  int _zExpenses = 0;
+  int _zCashDrops = 0;
+  int _zOpeningCash = 0;
+  int _zExpectedCash = 0;
+  int _zActualCash = 0;
+  int _zDifference = 0;
+  int _zOrderCount = 0;
 
   @override
   void initState() {
@@ -205,6 +219,23 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final prevExpenses = prevExps.fold<int>(0, (a, e) => a + e.amount);
     final prevDropsTotal = prevDrops.fold<int>(0, (a, d) => a + d.amount);
 
+    // Shift info for expected/actual cash (computed before setState to avoid await inside setState)
+    final userId = ref.read(currentUserIdProvider);
+    int zOpening = 0, zExpected = 0, zActual = 0, zDiff = 0;
+    if (userId != null) {
+      final shiftRows = await (db.select(db.shifts)
+            ..where((t) => t.cashierId.equals(userId))
+            ..orderBy([(t) => drift.OrderingTerm.desc(t.openedAt)]))
+        .get();
+      if (shiftRows.isNotEmpty) {
+        final sh = shiftRows.first;
+        zOpening = sh.openingCash;
+        zExpected = sh.expectedCash ?? 0;
+        zActual = sh.actualCash ?? 0;
+        zDiff = (sh.actualCash ?? 0) - (sh.expectedCash ?? 0);
+      }
+    }
+
     if (mounted) {
       setState(() {
         _grossSales = grossSales;
@@ -230,6 +261,39 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         _prevNetSales = prevNetSales;
         _prevExpenses = prevExpenses;
         _prevNetProfit = prevNetSales - prevExpenses - prevDropsTotal; // rough
+
+        // Z-Report today (from today's data already loaded)
+        int zCash = 0, zCard = 0, zWallet = 0;
+        for (final p in pays) {
+          if (p.method == 'cash') {
+            zCash += p.amount;
+          } else if (p.method == 'card') {
+            zCard += p.amount;
+          } else if (p.method == 'wallet') {
+            zWallet += p.amount;
+          }
+        }
+        int zRef = refs.fold<int>(0, (a, r) => a + r.amount);
+        int zExp = exps.fold<int>(0, (a, e) => a + e.amount);
+        int zDrop = drops.where((d) => d.type == 'drop').fold<int>(0, (a, d) => a + d.amount);
+        int zTax = paidOrders.fold<int>(0, (a, o) => a + o.tax);
+        int zNet = grossSales - zRef;
+        int zOrderCount = orderIds.length;
+
+        _zCashSales = zCash;
+        _zCardSales = zCard;
+        _zWalletSales = zWallet;
+        _zRefunds = zRef;
+        _zNet = zNet;
+        _zTax = zTax;
+        _zExpenses = zExp;
+        _zCashDrops = zDrop;
+        _zOpeningCash = zOpening;
+        _zExpectedCash = zExpected;
+        _zActualCash = zActual;
+        _zDifference = zDiff;
+        _zOrderCount = zOrderCount;
+
         _loading = false;
       });
     }
@@ -418,6 +482,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               _tabButton(1, 'قائمة الدخل'),
               _tabButton(2, 'المصروفات'),
               _tabButton(3, 'تدفق النقدي'),
+              _tabButton(4, 'تقرير Z'),
               const Spacer(),
               _rangeChip(),
             ],
@@ -433,6 +498,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                 _incomeStatementTab(),
                 _expensesTab(),
                 _cashFlowTab(),
+                _zReportTab(),
               ],
             ),
     );
@@ -888,6 +954,152 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       );
                     },
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _zReportTab() {
+    final now = DateTime.now();
+    final dateStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final netCash = _zCashSales - _zRefunds - _zCashDrops;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('تقرير Z اليومي — $dateStr',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _isRow('التاريخ', dateStr),
+                  _isRow('عدد الطلبات', '$_zOrderCount'),
+                  const Divider(height: 16),
+                  Text('المبيعات حسب طريقة الدفع',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  _isRow('نقدي', Money.format(_zCashSales)),
+                  _isRow('بطاقة', Money.format(_zCardSales)),
+                  _isRow('محفظة', Money.format(_zWalletSales)),
+                  _isRow('إجمالي المبيعات', Money.format(_zCashSales + _zCardSales + _zWalletSales),
+                      bold: true),
+                  const SizedBox(height: 12),
+                  _isRow('(-) المردودات', '-${Money.format(_zRefunds)}'),
+                  _isRow('صافي المبيعات', Money.format(_zNet), bold: true),
+                  _isRow('الضريبة المحصلة', Money.format(_zTax)),
+                  const Divider(height: 16),
+                  Text('الصندوق والورديات',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  _isRow('الرصيد الافتتاحي', Money.format(_zOpeningCash)),
+                  _isRow('(-) السحب من الصندوق', '-${Money.format(_zCashDrops)}'),
+                  _isRow('(-) المصروفات', '-${Money.format(_zExpenses)}'),
+                  _isRow('الصندوق المتوقع', Money.format(_zExpectedCash),
+                      bold: true),
+                  _isRow('الصندوق الفعلي', Money.format(_zActualCash)),
+                  _isRow('الفرق', Money.format(_zDifference),
+                      bold: true,
+                      color: _zDifference >= 0
+                          ? const Color(0xFF2E7D5B)
+                          : const Color(0xFFB3261E)),
+                  const Divider(height: 16),
+                  _isRow('= صافي النقد اليومي', Money.format(netCash),
+                      bold: true,
+                      color: netCash >= 0
+                          ? const Color(0xFF2E7D5B)
+                          : const Color(0xFFB3261E)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.print),
+                  label: const Text('طباعة التقرير'),
+                  onPressed: () {
+                    final report = _zReportText(dateStr, netCash);
+                    _showReportDialog(report);
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.file_download),
+                  label: const Text('حفظ كنص'),
+                  onPressed: () {
+                    final report = _zReportText(dateStr, netCash);
+                    _showReportDialog(report);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _zReportText(String dateStr, int netCash) {
+    final buf = StringBuffer();
+    buf.writeln('تقرير Z اليومي — $dateStr');
+    buf.writeln('=' * 40);
+    buf.writeln('عدد الطلبات: $_zOrderCount');
+    buf.writeln('');
+    buf.writeln('المبيعات حسب طريقة الدفع:');
+    buf.writeln('  نقدي: ${Money.format(_zCashSales)}');
+    buf.writeln('  بطاقة: ${Money.format(_zCardSales)}');
+    buf.writeln('  محفظة: ${Money.format(_zWalletSales)}');
+    buf.writeln('  إجمالي المبيعات: ${Money.format(_zCashSales + _zCardSales + _zWalletSales)}');
+    buf.writeln('');
+    buf.writeln('(-) المردودات: -${Money.format(_zRefunds)}');
+    buf.writeln('صافي المبيعات: ${Money.format(_zNet)}');
+    buf.writeln('الضريبة المحصلة: ${Money.format(_zTax)}');
+    buf.writeln('');
+    buf.writeln('الصندوق والورديات:');
+    buf.writeln('  الرصيد الافتتاحي: ${Money.format(_zOpeningCash)}');
+    buf.writeln('  (-) السحب من الصندوق: -${Money.format(_zCashDrops)}');
+    buf.writeln('  (-) المصروفات: -${Money.format(_zExpenses)}');
+    buf.writeln('  الصندوق المتوقع: ${Money.format(_zExpectedCash)}');
+    buf.writeln('  الصندوق الفعلي: ${Money.format(_zActualCash)}');
+    buf.writeln('  الفرق: ${Money.format(_zDifference)}');
+    buf.writeln('');
+    buf.writeln('= صافي النقد اليومي: ${Money.format(netCash)}');
+    buf.writeln('');
+    buf.writeln(' PureSip POS - جميع الحقوق محفوظة');
+    return buf.toString();
+  }
+
+  void _showReportDialog(String report) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تقرير Z اليومي'),
+        content: SizedBox(
+          width: 400,
+          height: 400,
+          child: SingleChildScrollView(
+            child: Text(report, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('تم'),
           ),
         ],
       ),

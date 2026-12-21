@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../bootstrap.dart';
 import '../../core/widgets/app_brand.dart';
 import '../finance/finance_screen.dart';
 import '../pos/pos_screen.dart';
@@ -10,11 +12,17 @@ import '../staff/staff_screen.dart';
 import 'pending_devices_screen.dart';
 import 'restaurant_settings_screen.dart';
 
-class ManagerScreen extends StatelessWidget {
+class ManagerScreen extends ConsumerStatefulWidget {
   const ManagerScreen({super.key});
 
   @override
+  ConsumerState<ManagerScreen> createState() => _ManagerScreenState();
+}
+
+class _ManagerScreenState extends ConsumerState<ManagerScreen> {
+  @override
   Widget build(BuildContext context) {
+    final themeMode = ref.watch(themeModeProvider);
     return Scaffold(
       body: SafeArea(
         child: CustomScrollView(
@@ -229,6 +237,24 @@ class ManagerScreen extends StatelessWidget {
                                 context,
                                 MaterialPageRoute(
                                     builder: (_) => const TablesScreen())),
+                          ),
+                          const Divider(height: 1),
+                          _ActionTile(
+                            icon: themeMode == ThemeMode.dark
+                                ? Icons.light_mode
+                                : Icons.dark_mode,
+                            title: 'النمط الليلي',
+                            subtitle:
+                                themeMode == ThemeMode.dark
+                                    ? 'التبديل إلى النمط الفاتح'
+                                    : 'التبديل إلى النمط الليلي',
+                            onTap: () async {
+                              final next = themeMode == ThemeMode.dark
+                                  ? ThemeMode.light
+                                  : ThemeMode.dark;
+                              await ref.read(themeModeProvider.notifier).set(next);
+                              if (mounted) setState(() {});
+                            },
                           ),
                         ],
                       ),

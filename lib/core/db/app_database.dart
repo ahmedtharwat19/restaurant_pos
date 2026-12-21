@@ -33,13 +33,14 @@ part 'app_database.g.dart';
   LicenseTable,
   ActivatedDeviceTable,
   AppMetaTable,
+  AuditLogs,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_open());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   static LazyDatabase _open() => LazyDatabase(() async {
         final dir = await _getDatabaseDirectory();
@@ -172,6 +173,28 @@ class AppDatabase extends _$AppDatabase {
             ''');
             await customStatement('''
               ALTER TABLE order_items ADD COLUMN cost_snapshot INTEGER NOT NULL DEFAULT 0;
+            ''');
+          }
+          if (from < 5) {
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS audit_logs (
+                id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id TEXT,
+                user_id TEXT NOT NULL,
+                user_name TEXT,
+                old_values TEXT,
+                new_values TEXT,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (id)
+              );
+            ''');
+            await customStatement('''
+              CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(user_id, created_at);
+            ''');
+            await customStatement('''
+              CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action, created_at);
             ''');
           }
         },

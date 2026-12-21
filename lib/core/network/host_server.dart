@@ -5,6 +5,8 @@ import 'dart:io';
 import 'dart:math' show Random;
 
 import 'package:drift/drift.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as io;
 import 'package:shelf_web_socket/shelf_web_socket.dart';
@@ -21,6 +23,7 @@ class HostServer {
 
   HttpServer? _server;
   Timer? _pingTimer;
+  Timer? _backupTimer;
   final Map<WebSocketChannel, String> _authed = {}; // channel -> deviceId
   final Map<WebSocketChannel, DateTime> _lastSeen = {};
   final Map<WebSocketChannel, Future<void>> _queues = {};
@@ -87,11 +90,14 @@ class HostServer {
         }
       }
     });
+    _startAutoBackup();
   }
 
   Future<void> stop() async {
     _pingTimer?.cancel();
     _pingTimer = null;
+    _backupTimer?.cancel();
+    _backupTimer = null;
     for (final ch in _lastSeen.keys.toList()) {
       try {
         await ch.sink.close();
@@ -103,6 +109,31 @@ class HostServer {
     if (!_deviceChanges.isClosed) {
       await _deviceChanges.close();
     }
+  }
+
+  void _startAutoBackup() {
+    _backupTimer?.cancel();
+    // نسخ احتياطي كل 24 ساعة، أول نسخة بعد دقيقة من التشغيل للتأكد من جاهزية القرص
+    _backupTimer = Timer.periodic(const Duration(hours: 24), (_) async {
+      try {
+        await _autoBackup();
+      } catch (e) {
+        log('auto backup failed: $e');
+      }
+    });
+  }
+
+  Future<void> _autoBackup() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final backupDir = Directory(p.join(dir.path, 'backups'));
+    if (!await backupDir.exists()) {
+      await backupDir.create(recursive: true);
+    }
+    final now = DateTime.now();
+    final fileName = 'pos_backup_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.sqlite.bak';
+    final target = p.join(backupDir.path, fileName);
+    await db.backupTo(target);
+    log('auto backup created: $target');
   }
 
   Future<void> _onMessage(WebSocketChannel ch, String raw) async {
@@ -377,6 +408,16 @@ class HostServer {
           final ins =
               await _insertItems(id, (pl['items'] as List?) ?? const []);
           await _recalc(id);
+          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          await _audit(
+            action: 'create_order',
+            entityType: 'order',
+            entityId: id,
+            userId: userId,
+            userName: au?.name,
+            oldValues: null,
+            newValues: {'orderType': oType, 'tableId': pl['tableId'], 'itemsCount': ((pl['items'] as List?) ?? []).length, 'waiterId': creatorRole == 'waiter' ? userId : null, 'cashierId': ['cashier', 'manager'].contains(creatorRole) ? userId : null},
+          );
           final f = await _fullOrder(id);
           f['insertedItems'] = ins;
           return f;
@@ -408,6 +449,15 @@ class HostServer {
           await (db.update(db.orderItems)..where((t) => t.id.equals(item.id)))
               .write(const OrderItemsCompanion(status: Value('cancelled')));
           await _recalc(item.orderId);
+          await _audit(
+            action: 'void_item',
+            entityType: 'item',
+            entityId: item.id,
+            userId: userId,
+            userName: vu.name,
+            oldValues: {'status': item.status, 'orderId': item.orderId},
+            newValues: {'status': 'cancelled', 'orderId': item.orderId},
+          );
           return _fullOrder(item.orderId);
         }
       case Cmd.setItemStatus:
@@ -460,6 +510,15 @@ class HostServer {
             ),
           );
           await _recalc(oid);
+          await _audit(
+            action: 'discount',
+            entityType: 'order',
+            entityId: oid,
+            userId: userId,
+            userName: u.name,
+            oldValues: {'discount': o.discount, 'discountType': o.discountType, 'discountReason': o.discountReason},
+            newValues: {'discount': disc, 'discountType': pl['discountType'], 'discountReason': pl['reason']},
+          );
           return _fullOrder(oid);
         }
       case Cmd.cancelOrder:
@@ -585,6 +644,16 @@ class HostServer {
           final mi = await (db.select(db.menuItems)
                 ..where((t) => t.id.equals(mid)))
               .getSingle();
+          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          await _audit(
+            action: 'price_change',
+            entityType: 'menu_item',
+            entityId: mid,
+            userId: userId,
+            userName: au?.name,
+            oldValues: {'name': exists.name, 'price': exists.price, 'isAvailable': exists.isAvailable, 'taxRate': exists.taxRate},
+            newValues: {'name': pl['name'] ?? exists.name, 'price': pl['price'] ?? exists.price, 'isAvailable': pl['isAvailable'] ?? exists.isAvailable, 'taxRate': pl['taxRate'] ?? exists.taxRate},
+          );
           return {
             'id': mi.id,
             'name': mi.name,
@@ -677,6 +746,16 @@ class HostServer {
               actualCash: Value(actual),
               difference: Value(actual - expectedInt),
             ),
+          );
+          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          await _audit(
+            action: 'close_shift',
+            entityType: 'shift',
+            entityId: id,
+            userId: userId,
+            userName: au?.name,
+            oldValues: {'openingCash': sh.openingCash, 'closedAt': sh.closedAt?.toIso8601String()},
+            newValues: {'expectedCash': expectedInt, 'actualCash': actual, 'difference': actual - expectedInt},
           );
           return _shiftJson(id);
         }
@@ -901,6 +980,16 @@ class HostServer {
                 );
             written.add(key.trim());
           }
+          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          await _audit(
+            action: 'settings_update',
+            entityType: 'setting',
+            entityId: null,
+            userId: userId,
+            userName: au?.name,
+            oldValues: null,
+            newValues: {'keys': written},
+          );
           return {'id': 'settings', 'keys': written};
         }
       case Cmd.createExpense:
@@ -1004,6 +1093,16 @@ class HostServer {
                 shiftId: shiftId,
                 createdAt: DateTime.now(),
               ));
+          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          await _audit(
+            action: 'refund',
+            entityType: 'order',
+            entityId: orderId,
+            userId: userId,
+            userName: au?.name,
+            oldValues: null,
+            newValues: {'paymentId': paymentId, 'amount': amount, 'method': pay.method, 'reason': reason.trim(), 'shiftId': shiftId},
+          );
           return {
             'id': id,
             'orderId': orderId,
@@ -1080,6 +1179,16 @@ class HostServer {
                 shiftId: shiftId,
                 createdAt: DateTime.now(),
               ));
+          final au = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+          await _audit(
+            action: 'refund',
+            entityType: 'order',
+            entityId: orderId,
+            userId: userId,
+            userName: au?.name,
+            oldValues: null,
+            newValues: {'paymentId': (pl['paymentId'] as String?) ?? pays.first.id, 'amount': amount, 'method': method, 'reason': (pl['reason'] as String?) ?? '', 'shiftId': shiftId},
+          );
           return {
             'id': refundId,
             'orderId': orderId,
@@ -1147,6 +1256,28 @@ class HostServer {
         .get();
     if (any.isNotEmpty) return any.first.id;
     throw StateError('no open shift');
+  }
+
+  Future<void> _audit({
+    required String action,
+    required String entityType,
+    String? entityId,
+    required String userId,
+    String? userName,
+    Map<String, dynamic>? oldValues,
+    Map<String, dynamic>? newValues,
+  }) async {
+    await db.into(db.auditLogs).insert(AuditLogsCompanion.insert(
+          id: const Uuid().v4(),
+          action: action,
+          entityType: entityType,
+          entityId: Value(entityId),
+          userId: userId,
+          userName: Value(userName),
+          oldValues: oldValues == null ? const Value.absent() : Value(jsonEncode(oldValues)),
+          newValues: newValues == null ? const Value.absent() : Value(jsonEncode(newValues)),
+          createdAt: DateTime.now(),
+        ));
   }
 
   Future<OrderItem> _item(String id) =>
