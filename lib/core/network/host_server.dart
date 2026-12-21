@@ -229,8 +229,7 @@ class HostServer {
       return;
     }
     // enforce device-user binding (managers exempt)
-    final authInfo = _authed[ch];
-    if (!await _deviceBound(authInfo.deviceId, userId)) {
+    if (!await _deviceBound(deviceId, userId)) {
       ch.sink.add(jsonEncode({
         'kind': 'error',
         'requestId': requestId,
@@ -1847,8 +1846,9 @@ class HostServer {
     }
     if (!await _permitted(userId, type)) throw StateError('forbidden');
     // local host commands are bound to deviceId 'host'
-    if (!await _deviceBound('host', userId))
+    if (!await _deviceBound('host', userId)) {
       throw StateError('device_bound_user_mismatch');
+    }
     final payload = m['payload'] is Map
         ? Map<String, dynamic>.from(m['payload'] as Map)
         : <String, dynamic>{};
@@ -1996,7 +1996,7 @@ class HostServer {
     final lastEventId = (m['lastEventId'] as int?) ?? 0;
     _syncSent[ch] = lastEventId;
     _tokenHandoff.remove(dev.id);
-    _authed[ch] = dev.id;
+    _authed[ch] = (deviceId: dev.id, userId: '');
     ch.sink.add(jsonEncode({
       'kind': 'welcome',
       'serverTime': DateTime.now().toUtc().toIso8601String(),
@@ -2208,7 +2208,8 @@ class HostServer {
       eventId: evId,
     );
     if (!_deviceChanges.isClosed) _deviceChanges.add(null);
-    for (final e in _authed.entries.where((e) => e.value == id).toList()) {
+    for (final e
+        in _authed.entries.where((e) => e.value.deviceId == id).toList()) {
       try {
         e.key.sink.close();
       } catch (_) {}
@@ -2221,7 +2222,6 @@ class HostServer {
         .getSingleOrNull();
     if (u == null || !u.isActive) return false;
     // manager can act on behalf of any device; others are bound to their device
-    final boundUserId = _deviceUser.values.toSet();
     // check device binding: the userId must be the one bound to the calling device
     // (we check this in _handle via _deviceUser, but also enforce here)
     switch (type) {

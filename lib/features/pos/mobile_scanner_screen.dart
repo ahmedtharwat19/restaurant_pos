@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -211,9 +213,8 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen> {
                             ],
                           ),
                         ),
-          ),
-        ],
-      ),
-    );
+                        ],
+                      ),
+                    );
   }
 }

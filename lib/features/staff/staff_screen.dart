@@ -63,11 +63,10 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                     controller: pinCtrl,
                     keyboardType: TextInputType.number,
                     obscureText: true,
-                      decoration: InputDecoration(
-                          labelText: existing == null
-                              ? 'staff.pin'.tr()
-                              : 'staff.pin_new'.tr()),
-                    ),
+                    decoration: InputDecoration(
+                        labelText: existing == null
+                            ? 'staff.pin'.tr()
+                            : 'staff.pin_new'.tr()),
                     validator: (v) {
                       if (existing == null) {
                         if (v == null || v.trim().length < 4) {
@@ -117,7 +116,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           ],
         ),
       ),
-    )
+    );
     if (ok != true) return;
 
     final db = ref.read(databaseProvider);
@@ -132,7 +131,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
             id: id,
             name: name,
             role: role,
-            pinHash: auth.hashPin(id, pin),
+            pinHash: await auth.hashPin(id, pin),
             canDiscount: Value(canDiscount),
             canVoid: Value(canVoid),
             pinSalt: Value(id),
@@ -149,7 +148,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           isActive: Value(isActive),
           pinHash: pin.isEmpty
               ? const Value.absent()
-              : Value(auth.hashPin(
+              : Value(await auth.hashPin(
                   existing.pinSalt.isEmpty ? existing.id : existing.pinSalt,
                   pin)),
           updatedAt: Value(now),

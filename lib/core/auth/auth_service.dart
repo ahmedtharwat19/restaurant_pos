@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
-import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/cryptography.dart' as crypto_pkg;
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -25,18 +25,18 @@ class AuthService {
 
   /// Async PBKDF2 hash for new PINs.
   Future<String> hashPinAsync(String salt, String pin) async {
-    final algorithm = Pbkdf2(
-      hashAlgorithm: Sha256(),
+    final algorithm = crypto_pkg.Pbkdf2(
+      macAlgorithm: crypto_pkg.Hmac.sha256(),
       iterations: _pbkdf2Iterations,
+      bits: 256,
     );
     final key = await algorithm.deriveKey(
-      utf8.encode(pin),
+      secretKey: crypto_pkg.SecretKey(utf8.encode(pin)),
       nonce: utf8.encode(salt),
-      secretKeyLength: 32,
     );
-    final bytes = await key.extract();
-    return 'pbkdf2v1:$_pbkdf2Iterations$'
-        '${base64Url.encode(utf8.encode(salt))}$'
+    final bytes = (await key.extract()).bytes;
+    return 'pbkdf2v1:$_pbkdf2Iterations\$'
+        '${base64Url.encode(utf8.encode(salt))}\$'
         '${base64Url.encode(bytes)}';
   }
 
@@ -49,16 +49,16 @@ class AuthService {
         final iterations = int.tryParse(parts[0]) ?? _pbkdf2Iterations;
         final saltBytes = base64Url.decode(parts[1]);
         final expected = base64Url.decode(parts[2]);
-        final algorithm = Pbkdf2(
-          hashAlgorithm: Sha256(),
+        final algorithm = crypto_pkg.Pbkdf2(
+          macAlgorithm: crypto_pkg.Hmac.sha256(),
           iterations: iterations,
+          bits: expected.length * 8,
         );
         final key = await algorithm.deriveKey(
-          utf8.encode(pin),
+          secretKey: crypto_pkg.SecretKey(utf8.encode(pin)),
           nonce: saltBytes,
-          secretKeyLength: expected.length,
         );
-        final actual = await key.extract();
+        final actual = (await key.extract()).bytes;
         return _constEq(actual, expected);
       } catch (_) {
         return false;

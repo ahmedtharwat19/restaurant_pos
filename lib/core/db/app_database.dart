@@ -87,12 +87,7 @@ class AppDatabase extends _$AppDatabase {
     await close();
     final dbDir = await _getDatabaseDirectory();
     final dbFile = File(p.join(dbDir.path, 'resturant_databse.sqlite'));
-    await File(backupPath).copy(dbFile.path, mode: CopyMode.replace);
-  }
-
-  @override
-  Future<void> close() async {
-    super.close();
+    await File(backupPath).copy(dbFile.path);
   }
 
   @override

@@ -160,15 +160,16 @@ Future<void> _insertUser(
   String id,
   String name,
   String role,
-) =>
-    db.into(db.users).insert(UsersCompanion.insert(
-          id: id,
-          name: name,
-          role: role,
-          pinHash: auth.hashPin(id, '1234'),
-          pinSalt: Value(id),
-          updatedAt: DateTime.now(),
-        ));
+) async {
+  await db.into(db.users).insert(UsersCompanion.insert(
+        id: id,
+        name: name,
+        role: role,
+        pinHash: await auth.hashPin(id, '1234'),
+        pinSalt: Value(id),
+        updatedAt: DateTime.now(),
+      ));
+}
 
 Future<void> _insertDevice(
   AppDatabase db,

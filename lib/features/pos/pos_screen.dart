@@ -706,6 +706,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final tables = await (db.select(db.diningTables)
           ..orderBy([(t) => OrderingTerm.asc(t.name)]))
         .get();
+    if (!mounted) return;
     final result = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => Padding(
@@ -736,7 +737,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             if (_selectedTableId != null)
               ListTile(
                 leading: const Icon(Icons.check_circle),
-                title: Text('pos.current_table'.tr(args: [_selectedTableName])),
+                title: Text('pos.current_table'.tr(args: [_selectedTableName ?? ''])),
                 onTap: () => Navigator.pop(ctx),
               ),
           ],
@@ -745,6 +746,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     );
     if (result == null) return;
     if (result == 'move') {
+      if (!mounted) return;
       final picked = await showDialog<DiningTable>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -790,6 +792,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         }
       }
     } else if (result == 'merge') {
+      if (!mounted) return;
       final picked = await showDialog<DiningTable>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -833,6 +836,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         }
       }
     } else if (result == 'split') {
+      if (!mounted) return;
       final picked = await showDialog<DiningTable>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -966,11 +970,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                 Text('pos.goto_pos'.tr()),
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 18,
-                        color: Color(0xFF1A2B3C))),
+                 Text(
+                   'pos.goto_pos'.tr(),
+                   style: TextStyle(
+                       fontWeight: FontWeight.w700,
+                       fontSize: 18,
+                       color: Color(0xFF1A2B3C)),
+                 ),
                 Text(
                   _activeOrderNo != null
                       ? 'طلب $_activeOrderNo • ${_statusAr(_activeOrderStatus)}'
@@ -1588,8 +1594,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Text('pos.prices_include_tax'.tr()),
-              style: TextStyle(fontSize: 10, color: Color(0xFF7A8794))),
+          Text(
+            'pos.prices_include_tax'.tr(),
+            style: TextStyle(fontSize: 10, color: Color(0xFF7A8794)),
+          ),
         ],
       ),
     );

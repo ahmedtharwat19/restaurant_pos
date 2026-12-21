@@ -22,7 +22,7 @@ Future<void> main() async {
           id: u[0],
           name: u[1],
           role: u[2],
-          pinHash: auth.hashPin(u[0], '1234'),
+          pinHash: await auth.hashPin(u[0], '1234'),
           pinSalt: Value(u[0]),
           updatedAt: DateTime.now(),
         ));

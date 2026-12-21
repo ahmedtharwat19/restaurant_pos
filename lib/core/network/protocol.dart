@@ -55,7 +55,7 @@ abstract class Cmd {
       refund = 'REFUND', // 👈 جديد
       moveTable = 'MOVE_TABLE', // نقل طلب لطاولة أخرى
       mergeTables = 'MERGE_TABLES', // دمج طاولات
-      splitOrder = 'SPLIT_ORDER'; // تقسيم الفاتورة
+      splitOrder = 'SPLIT_ORDER', // تقسيم الفاتورة
       lookupBarcode = 'LOOKUP_BARCODE', // البحث عن صنف بالباركود
       scanAddItem = 'SCAN_ADD_ITEM', // إضافة صنف للطلب عبر الماسح
       stockIn = 'STOCK_IN', // إضافة مخزون

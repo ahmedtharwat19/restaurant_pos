@@ -1,11 +1,14 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
 import '../../core/network/protocol.dart';
 import '../../core/utils/money.dart';
-import '../../core/widgets/app_brand.dart';
 
 /// شاشة إدارة المخزون: عرض المكونات، مستويات المخزون، إضافة/صرف مخزون.
 class StockScreen extends ConsumerStatefulWidget {
@@ -18,7 +21,6 @@ class StockScreen extends ConsumerStatefulWidget {
 class _StockScreenState extends ConsumerState<StockScreen> {
   bool _loading = true;
   List<Map<String, dynamic>> _ingredients = [];
-  String? _error;
 
   @override
   void initState() {
@@ -29,7 +31,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
   Future<void> _load() async {
     final db = ref.read(databaseProvider);
     final rows = await (db.select(db.ingredients)
-          ..orderBy([(t) => (t.name)]))
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
         .get();
     if (!mounted) return;
     setState(() {
@@ -74,7 +76,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       _showSnack(type == 'in' ? 'stock.added'.tr() : 'stock.deducted'.tr());
       await _load();
     } else {
-      setState(() => _error = res is Map ? '${res['error']}' : 'stock.operation_failed'.tr());
+      _showSnack(res is Map ? '${res['error']}' : 'stock.operation_failed'.tr());
     }
   }
 
@@ -129,7 +131,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  bool get _isLowStock => (ing) => (ing['currentStock'] as int) <= (ing['minStock'] as int);
+  bool _isLowStock(Map<String, dynamic> ing) =>
+      (ing['currentStock'] as int) <= (ing['minStock'] as int);
 
   @override
   Widget build(BuildContext context) {

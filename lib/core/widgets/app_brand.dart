@@ -1,4 +1,3 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -18,7 +17,11 @@ class AppBrand {
 }
 
 class AppLogo extends StatelessWidget {
-  const AppLogo({super.key, this.size = 40, this.showWordmark = false, this.light = false});
+  const AppLogo(
+      {super.key,
+      this.size = 40,
+      this.showWordmark = false,
+      this.light = false});
 
   final double size;
   final bool showWordmark;
@@ -80,13 +83,15 @@ class BrandFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = light ? Colors.white70 : Colors.grey.shade600;
     return Padding(
-      padding: padding ?? const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      padding:
+          padding ?? const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           AppLogo(size: 28),
           const SizedBox(width: 8),
-          Text('Restaurant POS', style: TextStyle(fontWeight: FontWeight.w600, color: color)),
+          Text('Restaurant POS',
+              style: TextStyle(fontWeight: FontWeight.w600, color: color)),
         ],
       ),
     );

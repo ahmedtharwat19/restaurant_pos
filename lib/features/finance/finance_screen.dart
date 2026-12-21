@@ -119,7 +119,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         ? <OrderItem>[]
         : await (db.select(db.orderItems)
               ..where((t) => t.orderId.isIn(paidOrderIdSet))
-              ..where((t) => t.status.isIn(['served', 'ready', 'cooking', 'pending'])))
+              ..where((t) =>
+                  t.status.isIn(['served', 'ready', 'cooking', 'pending'])))
             .get();
 
     // aggregate
@@ -156,8 +157,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final grossProfit = netSales - cogs;
     final netProfit = grossProfit - expensesTotal - dropsTotal;
     final orderIds = pays.map((p) => p.orderId).toSet();
-    final avgTicket =
-        paidOrders.isEmpty ? 0 : paidOrders.fold<int>(0, (a, o) => a + o.total) ~/ paidOrders.length;
+    final avgTicket = paidOrders.isEmpty
+        ? 0
+        : paidOrders.fold<int>(0, (a, o) => a + o.total) ~/ paidOrders.length;
 
     // expense by category
     final expenseByCategory = catMap.entries
@@ -168,14 +170,16 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     // top items by profit
     final itemStats = <String, Map<String, dynamic>>{};
     for (final it in orderItems) {
-      final entry = itemStats.putIfAbsent(it.menuItemId, () => {
-        'menuItemId': it.menuItemId,
-        'name': it.nameSnapshot,
-        'qty': 0,
-        'revenue': 0,
-        'cost': 0,
-        'profit': 0,
-      });
+      final entry = itemStats.putIfAbsent(
+          it.menuItemId,
+          () => {
+                'menuItemId': it.menuItemId,
+                'name': it.nameSnapshot,
+                'qty': 0,
+                'revenue': 0,
+                'cost': 0,
+                'profit': 0,
+              });
       entry['qty'] = (entry['qty'] as int) + it.qty;
       entry['revenue'] = (entry['revenue'] as int) + it.priceSnapshot * it.qty;
       entry['cost'] = (entry['cost'] as int) + it.costSnapshot * it.qty;
@@ -189,7 +193,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final salesByTableMap = <String, int>{};
     for (final o in paidOrders) {
       if (o.tableId != null && o.tableId!.isNotEmpty) {
-        salesByTableMap[o.tableId!] = (salesByTableMap[o.tableId!] ?? 0) + o.total;
+        salesByTableMap[o.tableId!] =
+            (salesByTableMap[o.tableId!] ?? 0) + o.total;
       }
     }
     final tableRows = await (db.select(db.diningTables)).get();
@@ -206,23 +211,26 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
     // previous-period comparison (day before range vs range)
     final prevEnd = from.subtract(const Duration(days: 1));
-    final prevStart =
-        _rangeDays == 0 ? DateTime(2000) : from.subtract(Duration(days: _rangeDays));
+    final prevStart = _rangeDays == 0
+        ? DateTime(2000)
+        : from.subtract(Duration(days: _rangeDays));
     final prevPays = await (db.select(db.payments)
           ..where((t) => t.createdAt.isBiggerOrEqualValue(prevStart))
-          ..where((t) => t.createdAt.isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
+          ..where((t) => t.createdAt
+              .isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
         .get();
     final prevExps = await (db.select(db.expenses)
           ..where((t) => t.createdAt.isBiggerOrEqualValue(prevStart))
-          ..where((t) => t.createdAt.isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
+          ..where((t) => t.createdAt
+              .isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
         .get();
     final prevDrops = await (db.select(db.cashDrops)
           ..where((t) => t.createdAt.isBiggerOrEqualValue(prevStart))
-          ..where((t) => t.createdAt.isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
+          ..where((t) => t.createdAt
+              .isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
         .get();
-    final prevNetSales =
-        prevPays.fold<int>(0, (a, p) => a + p.amount) -
-            await prevRefsTotal(prevStart, prevEnd, db);
+    final prevNetSales = prevPays.fold<int>(0, (a, p) => a + p.amount) -
+        await prevRefsTotal(prevStart, prevEnd, db);
     final prevExpenses = prevExps.fold<int>(0, (a, e) => a + e.amount);
     final prevDropsTotal = prevDrops.fold<int>(0, (a, d) => a + d.amount);
 
@@ -233,7 +241,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       final shiftRows = await (db.select(db.shifts)
             ..where((t) => t.cashierId.equals(userId))
             ..orderBy([(t) => drift.OrderingTerm.desc(t.openedAt)]))
-        .get();
+          .get();
       if (shiftRows.isNotEmpty) {
         final sh = shiftRows.first;
         zOpening = sh.openingCash;
@@ -282,7 +290,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         }
         int zRef = refs.fold<int>(0, (a, r) => a + r.amount);
         int zExp = exps.fold<int>(0, (a, e) => a + e.amount);
-        int zDrop = drops.where((d) => d.type == 'drop').fold<int>(0, (a, d) => a + d.amount);
+        int zDrop = drops
+            .where((d) => d.type == 'drop')
+            .fold<int>(0, (a, d) => a + d.amount);
         int zTax = paidOrders.fold<int>(0, (a, o) => a + o.tax);
         int zNet = grossSales - zRef;
         int zOrderCount = orderIds.length;
@@ -309,7 +319,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   Future<int> prevRefsTotal(DateTime from, DateTime to, AppDatabase db) async {
     final refs = await (db.select(db.refunds)
           ..where((t) => t.createdAt.isBiggerOrEqualValue(from))
-          ..where((t) => t.createdAt.isSmallerThanValue(to.add(const Duration(days: 1)))))
+          ..where((t) =>
+              t.createdAt.isSmallerThanValue(to.add(const Duration(days: 1)))))
         .get();
     return refs.fold<int>(0, (a, r) => a + r.amount);
   }
@@ -354,7 +365,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               const SizedBox(height: 10),
               TextField(
                   controller: descCtrl,
-                  decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),
+                  decoration:
+                      const InputDecoration(labelText: 'ملاحظة (اختياري)')),
             ],
           ),
         ),
@@ -377,7 +389,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     await db.into(db.expenses).insert(ExpensesCompanion.insert(
           id: const Uuid().v4(),
           shiftId: shiftId,
-          category: catCtrl.text.trim().isEmpty ? 'finance.expense_category'.tr() : catCtrl.text.trim(),
+          category: catCtrl.text.trim().isEmpty
+              ? 'finance.expense_category'.tr()
+              : catCtrl.text.trim(),
           amount: amount,
           description: descCtrl.text.trim(),
           recordedBy: ref.read(currentUserIdProvider) ?? 'unknown',
@@ -419,7 +433,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               TextField(
                   controller: amountCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'المبلغ (بالقرش)')),
+                  decoration:
+                      const InputDecoration(labelText: 'المبلغ (بالقرش)')),
               const SizedBox(height: 10),
               TextField(
                   controller: reasonCtrl,
@@ -446,7 +461,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     await db.into(db.cashDrops).insert(CashDropsCompanion.insert(
           id: const Uuid().v4(),
           shiftId: shiftId,
-          type: typeCtrl.text.trim().isEmpty ? 'finance.movement_type'.tr() : typeCtrl.text.trim(),
+          type: typeCtrl.text.trim().isEmpty
+              ? 'finance.movement_type'.tr()
+              : typeCtrl.text.trim(),
           amount: amount,
           reason: reasonCtrl.text.trim(),
           userId: userId,
@@ -457,10 +474,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   }
 
   Future<String?> _currentShiftId(AppDatabase db, String userId) async {
-    final rows =
-        await (db.select(db.shifts)
-              ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull())
-              ..orderBy([(t) => drift.OrderingTerm.desc(t.openedAt)])).get();
+    final rows = await (db.select(db.shifts)
+          ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull())
+          ..orderBy([(t) => drift.OrderingTerm.desc(t.openedAt)]))
+        .get();
     return rows.isEmpty ? null : rows.first.id;
   }
 
@@ -553,7 +570,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+            Text(title,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
             const SizedBox(height: 4),
             Text(
               value,
@@ -577,62 +595,85 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         children: [
           Row(
             children: [
-              Expanded(child: _kpiCard('finance.kpi_gross_sales'.tr(), Money.format(_grossSales),
-                  color: const Color(0xFF1F4E5F))),
+              Expanded(
+                  child: _kpiCard(
+                      'finance.kpi_gross_sales'.tr(), Money.format(_grossSales),
+                      color: const Color(0xFF1F4E5F))),
               const SizedBox(width: 10),
-              Expanded(child: _kpiCard('finance.kpi_net_sales'.tr(), Money.format(_netSales),
-                  color: const Color(0xFF2E7D5B))),
+              Expanded(
+                  child: _kpiCard(
+                      'finance.kpi_net_sales'.tr(), Money.format(_netSales),
+                      color: const Color(0xFF2E7D5B))),
             ],
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _kpiCard('finance.kpi_cogs'.tr(), Money.format(_cogs),
-                  color: const Color(0xFFB26A00))),
+              Expanded(
+                  child: _kpiCard('finance.kpi_cogs'.tr(), Money.format(_cogs),
+                      color: const Color(0xFFB26A00))),
               const SizedBox(width: 10),
-              Expanded(child: _kpiCard('finance.kpi_gross_profit'.tr(), Money.format(_grossProfit),
-                  color: _grossProfit >= 0
-                      ? const Color(0xFF2E7D5B)
-                      : const Color(0xFFB3261E))),
+              Expanded(
+                  child: _kpiCard('finance.kpi_gross_profit'.tr(),
+                      Money.format(_grossProfit),
+                      color: _grossProfit >= 0
+                          ? const Color(0xFF2E7D5B)
+                          : const Color(0xFFB3261E))),
             ],
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _kpiCard('finance.kpi_expenses'.tr(), Money.format(_expensesTotal),
-                  color: const Color(0xFF7A5A2E))),
+              Expanded(
+                  child: _kpiCard(
+                      'finance.kpi_expenses'.tr(), Money.format(_expensesTotal),
+                      color: const Color(0xFF7A5A2E))),
               const SizedBox(width: 10),
-              Expanded(child: _kpiCard('finance.kpi_cash_drops'.tr(), Money.format(_dropsTotal),
-                  color: const Color(0xFF7A5A2E))),
+              Expanded(
+                  child: _kpiCard(
+                      'finance.kpi_cash_drops'.tr(), Money.format(_dropsTotal),
+                      color: const Color(0xFF7A5A2E))),
             ],
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _kpiCard('finance.kpi_net_profit'.tr(), Money.format(_netProfit),
-                  color: _netProfit >= 0
-                      ? const Color(0xFF2E7D5B)
-                      : const Color(0xFFB3261E))),
+              Expanded(
+                  child: _kpiCard(
+                      'finance.kpi_net_profit'.tr(), Money.format(_netProfit),
+                      color: _netProfit >= 0
+                          ? const Color(0xFF2E7D5B)
+                          : const Color(0xFFB3261E))),
               const SizedBox(width: 10),
-              Expanded(child: _kpiCard('finance.kpi_profit_margin'.tr(), '${profitMargin.toStringAsFixed(1)}%')),
+              Expanded(
+                  child: _kpiCard('finance.kpi_profit_margin'.tr(),
+                      '${profitMargin.toStringAsFixed(1)}%')),
             ],
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _kpiCard('finance.kpi_orders'.tr(), '$_orderCount')),
+              Expanded(
+                  child: _kpiCard('finance.kpi_orders'.tr(), '$_orderCount')),
               const SizedBox(width: 10),
-              Expanded(child: _kpiCard('finance.kpi_avg_ticket'.tr(), Money.format(_avgTicket))),
+              Expanded(
+                  child: _kpiCard(
+                      'finance.kpi_avg_ticket'.tr(), Money.format(_avgTicket))),
             ],
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _kpiCard('finance.kpi_tax'.tr(), Money.format(_taxCollected),
-                  color: const Color(0xFF5A4A8A))),
+              Expanded(
+                  child: _kpiCard(
+                      'finance.kpi_tax'.tr(), Money.format(_taxCollected),
+                      color: const Color(0xFF5A4A8A))),
               const SizedBox(width: 10),
-              Expanded(child: _kpiCard('finance.kpi_refunds'.tr(), Money.format(_refundsTotal),
-                  color: _refundsTotal > 0 ? const Color(0xFFB3261E) : null)),
+              Expanded(
+                  child: _kpiCard(
+                      'finance.kpi_refunds'.tr(), Money.format(_refundsTotal),
+                      color:
+                          _refundsTotal > 0 ? const Color(0xFFB3261E) : null)),
             ],
           ),
           const SizedBox(height: 16),
@@ -695,7 +736,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           const SizedBox(height: 8),
           Card(
             child: _topItems.isEmpty
-                ? Padding(padding: EdgeInsets.all(16), child: Text('common.no_data'.tr()))
+                ? Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('common.no_data'.tr()))
                 : Column(
                     children: [
                       for (final it in _topItems)
@@ -704,12 +747,20 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                             radius: 14,
                             backgroundColor: const Color(0xFFEAF2F5),
                             child: Text('${it['qty']}',
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1F4E5F))),
+                                style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF1F4E5F))),
                           ),
                           title: Text('${it['name']}'),
-                          subtitle: Text('finance.revenue_cost'.tr(namedArgs: {'revenue': Money.format(it['revenue'] as int), 'cost': Money.format(it['cost'] as int)})),
+                          subtitle: Text('finance.revenue_cost'.tr(namedArgs: {
+                            'revenue': Money.format(it['revenue'] as int),
+                            'cost': Money.format(it['cost'] as int)
+                          })),
                           trailing: Text(Money.format(it['profit'] as int),
-                              style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF2E7D5B))),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF2E7D5B))),
                         ),
                     ],
                   ),
@@ -736,18 +787,25 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               padding: const EdgeInsets.all(12),
               child: Column(
                 children: [
-                  _isRow('finance.gross_payments'.tr(), Money.format(_grossSales)),
-                  _isRow('finance.minus_refunds'.tr(), '-${Money.format(_refundsTotal)}'),
+                  _isRow(
+                      'finance.gross_payments'.tr(), Money.format(_grossSales)),
+                  _isRow('finance.minus_refunds'.tr(),
+                      '-${Money.format(_refundsTotal)}'),
                   _isRow('finance.net_sales_eq'.tr(), Money.format(_netSales),
                       bold: true, color: const Color(0xFF1F4E5F)),
                   _isRow('finance.minus_cogs'.tr(), '-${Money.format(_cogs)}'),
-                  _isRow('finance.gross_profit_eq'.tr(), Money.format(_grossProfit),
+                  _isRow('finance.gross_profit_eq'.tr(),
+                      Money.format(_grossProfit),
                       bold: true),
-                  _isRow('finance.minus_operating_expenses'.tr(), '-${Money.format(_expensesTotal)}'),
-                  _isRow('finance.minus_cash_drops_is'.tr(), '-${Money.format(_dropsTotal)}'),
+                  _isRow('finance.minus_operating_expenses'.tr(),
+                      '-${Money.format(_expensesTotal)}'),
+                  _isRow('finance.minus_cash_drops_is'.tr(),
+                      '-${Money.format(_dropsTotal)}'),
                   _isRow('finance.net_profit_eq'.tr(), Money.format(_netProfit),
                       bold: true,
-                      color: _netProfit >= 0 ? const Color(0xFF2E7D5B) : const Color(0xFFB3261E)),
+                      color: _netProfit >= 0
+                          ? const Color(0xFF2E7D5B)
+                          : const Color(0xFFB3261E)),
                 ],
               ),
             ),
@@ -762,11 +820,15 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           Card(
             child: Column(
               children: [
-                for (final e in _byMethod.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+                for (final e
+                    in _byMethod.entries.toList()
+                      ..sort((a, b) => b.value.compareTo(a.value)))
                   ListTile(
                     title: Text(e.key),
-                    subtitle: Text('finance.amount_piasters'.tr(namedArgs: {'amount': e.value.toString()})),
-                    trailing: Text('finance.amount_egp'.tr(namedArgs: {'amount': Money.format(e.value)})),
+                    subtitle: Text('finance.amount_piasters'
+                        .tr(namedArgs: {'amount': e.value.toString()})),
+                    trailing: Text('finance.amount_egp'
+                        .tr(namedArgs: {'amount': Money.format(e.value)})),
                   ),
               ],
             ),
@@ -780,15 +842,22 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           const SizedBox(height: 8),
           Card(
             child: _salesByTable.isEmpty
-                ? Padding(padding: EdgeInsets.all(16), child: Text('common.no_data'.tr()))
+                ? Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('common.no_data'.tr()))
                 : Column(
                     children: [
                       for (final t in _salesByTable.take(10))
                         ListTile(
-                          leading: const Icon(Icons.table_restaurant_outlined, color: Color(0xFF1F4E5F)),
+                          leading: const Icon(Icons.table_restaurant_outlined,
+                              color: Color(0xFF1F4E5F)),
                           title: Text('${t['tableName']}'),
-                          trailing: Text('finance.amount_egp'.tr(namedArgs: {'amount': Money.format(t['amount'] as int)}),
-                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                          trailing: Text(
+                              'finance.amount_egp'.tr(namedArgs: {
+                                'amount': Money.format(t['amount'] as int)
+                              }),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700)),
                         ),
                     ],
                   ),
@@ -832,15 +901,22 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           const SizedBox(height: 8),
           Card(
             child: _expenseByCategory.isEmpty
-                ? Padding(padding: EdgeInsets.all(16), child: Text('accountant.no_expenses'.tr()))
+                ? Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('accountant.no_expenses'.tr()))
                 : Column(
                     children: [
                       for (final e in _expenseByCategory)
                         ListTile(
-                          leading: const Icon(Icons.category_outlined, color: Color(0xFFB26A00)),
+                          leading: const Icon(Icons.category_outlined,
+                              color: Color(0xFFB26A00)),
                           title: Text('${e['category']}'),
-                          trailing: Text('finance.amount_egp'.tr(namedArgs: {'amount': Money.format(e['amount'] as int)}),
-                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                          trailing: Text(
+                              'finance.amount_egp'.tr(namedArgs: {
+                                'amount': Money.format(e['amount'] as int)
+                              }),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700)),
                         ),
                     ],
                   ),
@@ -854,7 +930,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           const SizedBox(height: 8),
           Card(
             child: _expenseRows.isEmpty
-                ? Padding(padding: EdgeInsets.all(16), child: Text('accountant.no_expenses'.tr()))
+                ? Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('accountant.no_expenses'.tr()))
                 : ListView.separated(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -864,9 +942,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       final e = _expenseRows[i];
                       return ListTile(
                         title: Text(e.category),
-                        subtitle: Text('${e.description} • ${_fmt(e.createdAt)}'),
+                        subtitle:
+                            Text('${e.description} • ${_fmt(e.createdAt)}'),
                         trailing: Text(Money.format(e.amount),
-                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w700)),
                       );
                     },
                   ),
@@ -894,12 +974,17 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               child: Column(
                 children: [
                   _isRow('finance.cash_in'.tr(), Money.format(_grossSales)),
-                  _isRow('finance.minus_refunds'.tr(), '-${Money.format(_refundsTotal)}'),
-                  _isRow('finance.net_cash_from_sales'.tr(), Money.format(_netSales),
+                  _isRow('finance.minus_refunds'.tr(),
+                      '-${Money.format(_refundsTotal)}'),
+                  _isRow('finance.net_cash_from_sales'.tr(),
+                      Money.format(_netSales),
                       bold: true, color: const Color(0xFF1F4E5F)),
-                  _isRow('finance.minus_cash_expenses'.tr(), '-${Money.format(_expensesTotal)}'),
-                  _isRow('finance.minus_cash_drops_is'.tr(), '-${Money.format(_dropsTotal)}'),
-                  _isRow('finance.net_cash_flow'.tr(), Money.format(_netSales - _expensesTotal - _dropsTotal),
+                  _isRow('finance.minus_cash_expenses'.tr(),
+                      '-${Money.format(_expensesTotal)}'),
+                  _isRow('finance.minus_cash_drops_is'.tr(),
+                      '-${Money.format(_dropsTotal)}'),
+                  _isRow('finance.net_cash_flow'.tr(),
+                      Money.format(_netSales - _expensesTotal - _dropsTotal),
                       bold: true,
                       color: (_netSales - _expensesTotal - _dropsTotal) >= 0
                           ? const Color(0xFF2E7D5B)
@@ -917,7 +1002,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           const SizedBox(height: 8),
           Card(
             child: _dropRows.isEmpty
-                ? Padding(padding: EdgeInsets.all(16), child: Text('finance.no_cash_movements'.tr()))
+                ? Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('finance.no_cash_movements'.tr()))
                 : ListView.separated(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -929,8 +1016,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                         leading: const Icon(Icons.money_off_csred_outlined),
                         title: Text(d.type),
                         subtitle: Text('${d.reason} • ${_fmt(d.createdAt)}'),
-                        trailing: Text('finance.negative_amount_egp'.tr(namedArgs: {'amount': Money.format(d.amount)}),
-                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFB3261E))),
+                        trailing: Text(
+                            'finance.negative_amount_egp'.tr(
+                                namedArgs: {'amount': Money.format(d.amount)}),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFB3261E))),
                       );
                     },
                   ),
@@ -944,7 +1035,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           const SizedBox(height: 8),
           Card(
             child: _refundRows.isEmpty
-                ? Padding(padding: EdgeInsets.all(16), child: Text('accountant.no_refunds'.tr()))
+                ? Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('accountant.no_refunds'.tr()))
                 : ListView.separated(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -953,11 +1046,14 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     itemBuilder: (context, i) {
                       final r = _refundRows[i];
                       return ListTile(
-                        leading: const Icon(Icons.undo, color: Color(0xFFB3261E)),
+                        leading:
+                            const Icon(Icons.undo, color: Color(0xFFB3261E)),
                         title: Text('${r.method} — ${r.reason}'),
                         subtitle: Text(_fmt(r.createdAt)),
                         trailing: Text('-${Money.format(r.amount)} ج.م',
-                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFB3261E))),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFB3261E))),
                       );
                     },
                   ),
@@ -993,27 +1089,37 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                   _isRow('finance.z_orders'.tr(), '$_zOrderCount'),
                   const Divider(height: 16),
                   Text('finance.z_sales_by_method'.tr(),
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 14)),
                   const SizedBox(height: 8),
                   _isRow('نقدي', Money.format(_zCashSales)),
                   _isRow('بطاقة', Money.format(_zCardSales)),
                   _isRow('finance.z_wallet'.tr(), Money.format(_zWalletSales)),
-                  _isRow('finance.z_total_sales'.tr(), Money.format(_zCashSales + _zCardSales + _zWalletSales),
+                  _isRow('finance.z_total_sales'.tr(),
+                      Money.format(_zCashSales + _zCardSales + _zWalletSales),
                       bold: true),
                   const SizedBox(height: 12),
-                  _isRow('finance.z_minus_refunds'.tr(), '-${Money.format(_zRefunds)}'),
-                  _isRow('finance.kpi_net_sales'.tr(), Money.format(_zNet), bold: true),
+                  _isRow('finance.z_minus_refunds'.tr(),
+                      '-${Money.format(_zRefunds)}'),
+                  _isRow('finance.kpi_net_sales'.tr(), Money.format(_zNet),
+                      bold: true),
                   _isRow('finance.kpi_tax'.tr(), Money.format(_zTax)),
                   const Divider(height: 16),
                   Text('finance.z_shift_cash'.tr(),
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 14)),
                   const SizedBox(height: 8),
-                  _isRow('finance.z_opening_cash'.tr(), Money.format(_zOpeningCash)),
-                  _isRow('finance.z_cash_drops'.tr(), '-${Money.format(_zCashDrops)}'),
-                  _isRow('finance.kpi_expenses'.tr(), '-${Money.format(_zExpenses)}'),
-                  _isRow('finance.z_expected_cash'.tr(), Money.format(_zExpectedCash),
+                  _isRow('finance.z_opening_cash'.tr(),
+                      Money.format(_zOpeningCash)),
+                  _isRow('finance.z_cash_drops'.tr(),
+                      '-${Money.format(_zCashDrops)}'),
+                  _isRow('finance.kpi_expenses'.tr(),
+                      '-${Money.format(_zExpenses)}'),
+                  _isRow('finance.z_expected_cash'.tr(),
+                      Money.format(_zExpectedCash),
                       bold: true),
-                  _isRow('finance.z_actual_cash'.tr(), Money.format(_zActualCash)),
+                  _isRow(
+                      'finance.z_actual_cash'.tr(), Money.format(_zActualCash)),
                   _isRow('finance.diff'.tr(), Money.format(_zDifference),
                       bold: true,
                       color: _zDifference >= 0
@@ -1080,7 +1186,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     buf.writeln('  نقدي: ${Money.format(_zCashSales)}');
     buf.writeln('  بطاقة: ${Money.format(_zCardSales)}');
     buf.writeln('  محفظة: ${Money.format(_zWalletSales)}');
-    buf.writeln('  إجمالي المبيعات: ${Money.format(_zCashSales + _zCardSales + _zWalletSales)}');
+    buf.writeln(
+        '  إجمالي المبيعات: ${Money.format(_zCashSales + _zCardSales + _zWalletSales)}');
     buf.writeln('');
     buf.writeln('(-) المردودات: -${Money.format(_zRefunds)}');
     buf.writeln('صافي المبيعات: ${Money.format(_zNet)}');
@@ -1109,11 +1216,14 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           width: 400,
           height: 400,
           child: SingleChildScrollView(
-            child: Text(report, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+            child: Text(report,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('common.close'.tr())),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('common.close'.tr())),
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text('common.done'.tr()),
@@ -1133,33 +1243,47 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Text('finance.z_report_date'.tr(args: [dateStr]),
-                style: pw.TextStyle(
-                    fontSize: 18, fontWeight: pw.FontWeight.bold)),
+                style:
+                    pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 8),
-            pw.Text('finance.z_orders_count'.tr(args: [_zOrderCount.toString()])),
+            pw.Text(
+                'finance.z_orders_count'.tr(args: [_zOrderCount.toString()])),
             pw.SizedBox(height: 16),
             pw.Text('finance.z_sales_by_method'.tr(),
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-            pw.Text('  finance.payment_cash'.tr() + ' ${Money.format(_zCashSales)}'),
-            pw.Text('  finance.payment_card'.tr() + ' ${Money.format(_zCardSales)}'),
-            pw.Text('  finance.payment_wallet'.tr() + ' ${Money.format(_zWalletSales)}'),
-            pw.Text('  ' + 'finance.z_total_sales'.tr() + ': ${Money.format(_zCashSales + _zCardSales + _zWalletSales)}',
+            pw.Text(
+                '${'  finance.payment_cash'.tr()} ${Money.format(_zCashSales)}'),
+            pw.Text(
+                '${'  finance.payment_card'.tr()} ${Money.format(_zCardSales)}'),
+            pw.Text(
+                '${'  finance.payment_wallet'.tr()} ${Money.format(_zWalletSales)}'),
+            pw.Text(
+                '  ${'finance.z_total_sales'.tr()}: ${Money.format(_zCashSales + _zCardSales + _zWalletSales)}',
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 8),
-            pw.Text('finance.z_minus_refunds'.tr() + ': -${Money.format(_zRefunds)}'),
-            pw.Text('finance.z_net_sales_label'.tr() + ' ${Money.format(_zNet)}',
+            pw.Text(
+                '${'finance.z_minus_refunds'.tr()}: -${Money.format(_zRefunds)}'),
+            pw.Text(
+                '${'finance.z_net_sales_label'.tr()} ${Money.format(_zNet)}',
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-            pw.Text('finance.z_tax_collected'.tr() + ': ${Money.format(_zTax)}'),
+            pw.Text(
+                '${'finance.z_tax_collected'.tr()}: ${Money.format(_zTax)}'),
             pw.SizedBox(height: 16),
             pw.Text('finance.z_shift_cash'.tr(),
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-            pw.Text('  finance.z_opening_cash'.tr() + ': ${Money.format(_zOpeningCash)}'),
-            pw.Text('finance.z_cash_drops'.tr() + ': -${Money.format(_zCashDrops)}'),
-            pw.Text('finance.z_expenses'.tr() + ': -${Money.format(_zExpenses)}'),
-            pw.Text('  finance.z_expected_cash'.tr() + ': ${Money.format(_zExpectedCash)}',
+            pw.Text(
+                '${'  finance.z_opening_cash'.tr()}: ${Money.format(_zOpeningCash)}'),
+            pw.Text(
+                '${'finance.z_cash_drops'.tr()}: -${Money.format(_zCashDrops)}'),
+            pw.Text(
+                '${'finance.z_expenses'.tr()}: -${Money.format(_zExpenses)}'),
+            pw.Text(
+                '${'  finance.z_expected_cash'.tr()}: ${Money.format(_zExpectedCash)}',
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-            pw.Text('  finance.z_actual_cash'.tr() + ': ${Money.format(_zActualCash)}'),
-            pw.Text('  finance.z_net_cash_daily'.tr() + ': ${Money.format(netCash)}',
+            pw.Text(
+                '${'  finance.z_actual_cash'.tr()}: ${Money.format(_zActualCash)}'),
+            pw.Text(
+                '${'  finance.z_net_cash_daily'.tr()}: ${Money.format(netCash)}',
                 style: pw.TextStyle(
                     fontWeight: pw.FontWeight.bold,
                     color: PdfColor.fromInt(
@@ -1183,7 +1307,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         title: Text('finance.report_exported'.tr()),
         content: Text('finance.report_saved'.tr(args: [file.path])),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('common.done'.tr())),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('common.done'.tr())),
         ],
       ),
     );
@@ -1214,12 +1340,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final prefix = diff >= 0 ? '+' : '-';
     return Text('$prefix${Money.format(diff.abs())}',
         style: TextStyle(
-            color: diff >= 0 ? const Color(0xFF2E7D5B) : const Color(0xFFB3261E),
+            color:
+                diff >= 0 ? const Color(0xFF2E7D5B) : const Color(0xFFB3261E),
             fontWeight: FontWeight.w700));
   }
 
-  Widget _isRow(String label, String value,
-      {bool bold = false, Color? color}) {
+  Widget _isRow(String label, String value, {bool bold = false, Color? color}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(

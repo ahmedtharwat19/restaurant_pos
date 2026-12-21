@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' hide Column;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,7 +26,7 @@ class _PrintQueueScreenState extends ConsumerState<PrintQueueScreen> {
   Future<void> _load() async {
     final db = ref.read(databaseProvider);
     final rows = await (db.select(db.printQueue)
-          ..orderBy([(t) => (t.createdAt)..]))
+          ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
         .get();
     if (!mounted) return;
     setState(() {
@@ -55,7 +56,7 @@ class _PrintQueueScreenState extends ConsumerState<PrintQueueScreen> {
   Future<void> _retry(String jobId) async {
     final db = ref.read(databaseProvider);
     await (db.update(db.printQueue)..where((t) => t.id.equals(jobId))).write(
-      const PrintQueueCompanion(status: Value('pending'), retries: Value(0)),
+      PrintQueueCompanion(status: Value('pending'), retries: Value(0)),
     );
     _showSnack('print_queue.retry_snack'.tr());
     await _load();
@@ -92,10 +93,15 @@ class _PrintQueueScreenState extends ConsumerState<PrintQueueScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                             Text('print_queue.status'.tr(args: [j['status'], j['retries']]')),
-                             if (j['orderId'] != null)
-                               Text('print_queue.order'.tr(args: [j['orderId']]'),
-                                  style: const TextStyle(fontSize: 11)),
+                             Text(
+                              'print_queue.status'
+                                  .tr(args: [j['status'], j['retries']]),
+                            ),
+                            if (j['orderId'] != null)
+                              Text(
+                                'print_queue.order'.tr(args: [j['orderId']]),
+                                style: const TextStyle(fontSize: 11),
+                              ),
                           ],
                         ),
                         trailing: Row(

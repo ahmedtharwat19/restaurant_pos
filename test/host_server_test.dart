@@ -184,7 +184,7 @@ void main() {
           id: 'waiter-1',
           name: 'ويتر',
           role: 'waiter',
-          pinHash: auth.hashPin('waiter-1', '1111'),
+          pinHash: await auth.hashPin('waiter-1', '1111'),
           pinSalt: const Value('waiter-1'),
           updatedAt: DateTime.now(),
         ));

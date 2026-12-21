@@ -92,14 +92,15 @@ class _State extends ConsumerState<ShiftScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('shift.opening_cash_short'.tr() + ': ${Money.format(shift.openingCash)} ج.م'),
+              Text(
+                  '${'shift.opening_cash_short'.tr()}: ${Money.format(shift.openingCash)} ج.م'),
               const SizedBox(height: 8),
               TextField(
                 controller: ctrl,
                 keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: 'shift.actual_cash'.tr(),
-                    helperText: 'shift.actual_cash_hint'.tr(),
+                decoration: InputDecoration(
+                  labelText: 'shift.actual_cash'.tr(),
+                  helperText: 'shift.actual_cash_hint'.tr(),
                 ),
               ),
             ],
@@ -204,10 +205,9 @@ class _State extends ConsumerState<ShiftScreen> {
                                       .titleLarge
                                       ?.copyWith(fontWeight: FontWeight.w700)),
                               const SizedBox(height: 8),
-                                  Text(
-                                      'shift.enter_opening'.tr(),
-                                      style:
-                                          TextStyle(color: Colors.grey.shade700)),
+                              Text('shift.enter_opening'.tr(),
+                                  style:
+                                      TextStyle(color: Colors.grey.shade700)),
                               const SizedBox(height: 14),
                               Row(
                                 children: [
@@ -215,9 +215,10 @@ class _State extends ConsumerState<ShiftScreen> {
                                     child: TextField(
                                       controller: _openingCash,
                                       keyboardType: TextInputType.number,
-                                       decoration: InputDecoration(
-                                         labelText: 'shift.opening_cash_label'.tr(),
-                                         helperText: 'shift.opening_hint'.tr(),
+                                      decoration: InputDecoration(
+                                        labelText:
+                                            'shift.opening_cash_label'.tr(),
+                                        helperText: 'shift.opening_hint'.tr(),
                                         prefixIcon:
                                             Icon(Icons.payments_outlined),
                                       ),
@@ -227,7 +228,9 @@ class _State extends ConsumerState<ShiftScreen> {
                                   FilledButton.icon(
                                     onPressed: _busy ? null : _openShift,
                                     icon: const Icon(Icons.play_arrow_rounded),
-                                    label: Text(_busy ? '...' : 'shift.open_button'.tr()),
+                                    label: Text(_busy
+                                        ? '...'
+                                        : 'shift.open_button'.tr()),
                                   ),
                                 ],
                               ),
