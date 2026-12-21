@@ -1,7 +1,13 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' as drift;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 
 import '../../bootstrap.dart';
 import '../../core/utils/money.dart';
@@ -1027,6 +1033,16 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
+                  icon: const Icon(Icons.picture_as_pdf),
+                  label: const Text('تصدير PDF'),
+                  onPressed: () async {
+                    await _exportZReportPdf(dateStr, netCash);
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
                   icon: const Icon(Icons.print),
                   label: const Text('طباعة التقرير'),
                   onPressed: () {
@@ -1101,6 +1117,78 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('تم'),
           ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _exportZReportPdf(String dateStr, int netCash) async {
+    final pdf = pw.Document();
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: pw.EdgeInsets.all(24),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text('تقرير Z اليومي — $dateStr',
+                style: pw.TextStyle(
+                    fontSize: 18, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 8),
+            pw.Text('عدد الطلبات: $_zOrderCount'),
+            pw.SizedBox(height: 16),
+            pw.Text('المبيعات حسب طريقة الدفع:',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text('  نقدي: ${Money.format(_zCashSales)}'),
+            pw.Text('  بطاقة: ${Money.format(_zCardSales)}'),
+            pw.Text('  محفظة: ${Money.format(_zWalletSales)}'),
+            pw.Text('  إجمالي المبيعات: ${Money.format(_zCashSales + _zCardSales + _zWalletSales)}',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 8),
+            pw.Text('(-) المردودات: -${Money.format(_zRefunds)}'),
+            pw.Text('صافي المبيعات: ${Money.format(_zNet)}',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text('الضريبة المحصلة: ${Money.format(_zTax)}'),
+            pw.SizedBox(height: 16),
+            pw.Text('الصندوق والورديات:',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text('  الرصيد الافتتاحي: ${Money.format(_zOpeningCash)}'),
+            pw.Text('  (-) السحب من الصندوق: -${Money.format(_zCashDrops)}'),
+            pw.Text('  (-) المصروفات: -${Money.format(_zExpenses)}'),
+            pw.Text('  الصندوق المتوقع: ${Money.format(_zExpectedCash)}',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text('  الصندوق الفعلي: ${Money.format(_zActualCash)}'),
+            pw.Text('  الفرق: ${Money.format(_zDifference)}',
+                style: pw.TextStyle(
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColor.fromInt(
+                        _zDifference >= 0 ? 0xFF2E7D5B : 0xFFB3261E))),
+            pw.SizedBox(height: 16),
+            pw.Text('= صافي النقد اليومي: ${Money.format(netCash)}',
+                style: pw.TextStyle(
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColor.fromInt(
+                        netCash >= 0 ? 0xFF2E7D5B : 0xFFB3261E))),
+            pw.SizedBox(height: 24),
+            pw.Text('PureSip POS - جميع الحقوق محفوظة',
+                style: pw.TextStyle(fontSize: 10, color: PdfColors.grey)),
+          ],
+        ),
+      ),
+    );
+
+    final dir = await getApplicationDocumentsDirectory();
+    final fileName = 'Z_Report_$dateStr.pdf';
+    final file = File(p.join(dir.path, fileName));
+    await file.writeAsBytes(await pdf.save());
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تم تصدير التقرير'),
+        content: Text('تم حفظ التقرير في:\n${file.path}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
         ],
       ),
     );

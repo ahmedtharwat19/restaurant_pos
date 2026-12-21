@@ -75,6 +75,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     final unitCtrl = TextEditingController(text: 'جرام');
     final costCtrl = TextEditingController();
     final stockCtrl = TextEditingController();
+    final minStockCtrl = TextEditingController(text: '0');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -105,6 +106,15 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'المخزون الحالي'),
             ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: minStockCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'حد التنبيه عند النفاذ (المخزون الأدنى)',
+                helperText: 'مثال: 100',
+              ),
+            ),
           ]),
         ),
         actions: [
@@ -120,6 +130,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     if (ok != true) return;
     final cost = int.tryParse(costCtrl.text.trim()) ?? 0;
     final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
+    final minStock = int.tryParse(minStockCtrl.text.trim()) ?? 0;
     if (nameCtrl.text.trim().isEmpty) {
       _snack('أدخل اسم المكون');
       return;
@@ -131,7 +142,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
       unit: Value(unitCtrl.text.trim().isEmpty ? 'جرام' : unitCtrl.text.trim()),
       costPerUnit: Value(cost),
       currentStock: Value(stock),
-      minStock: Value(0),
+      minStock: Value(minStock),
       isActive: Value(true),
       updatedAt: Value(DateTime.now()),
     ));
@@ -144,6 +155,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     final unitCtrl = TextEditingController(text: ing.unit);
     final costCtrl = TextEditingController(text: '${ing.costPerUnit}');
     final stockCtrl = TextEditingController(text: '${ing.currentStock}');
+    final minStockCtrl = TextEditingController(text: '${ing.minStock}');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -158,6 +170,8 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
             TextField(controller: costCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تكلفة الوحدة (بالقرش)')),
             const SizedBox(height: 10),
             TextField(controller: stockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المخزون الحالي')),
+            const SizedBox(height: 10),
+            TextField(controller: minStockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'حد التنبيه (المخزون الأدنى)')),
           ]),
         ),
         actions: [
@@ -169,6 +183,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     if (ok != true) return;
     final cost = int.tryParse(costCtrl.text.trim()) ?? 0;
     final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
+    final minStock = int.tryParse(minStockCtrl.text.trim()) ?? 0;
     final db = ref.read(databaseProvider);
     await (db.update(db.ingredients)..where((t) => t.id.equals(ing.id))).write(
       IngredientsCompanion(
@@ -176,6 +191,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
         unit: Value(unitCtrl.text.trim().isEmpty ? 'جرام' : unitCtrl.text.trim()),
         costPerUnit: Value(cost),
         currentStock: Value(stock),
+        minStock: Value(minStock),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -291,8 +307,28 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
   }
 
   Widget _buildIngredientsTab() {
+    final lowStockCount = _ingredients.where((i) => i.isActive && i.currentStock <= i.minStock && i.minStock > 0).length;
     return Column(
       children: [
+        if (lowStockCount > 0)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            color: const Color(0xFFFDECEA),
+            child: Row(
+              children: [
+                const Icon(Icons.warning, color: Color(0xFFB3261E), size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'تنبيه: $lowStockCount مكون(مكونات) دون الحد الأدنى للمخزون',
+                    style: const TextStyle(
+                        color: Color(0xFFB3261E), fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Expanded(
           child: _ingredients.isEmpty
               ? const Center(child: Text('لا توجد مكونات. أضف مكونًا أولًا.'))
@@ -308,11 +344,14 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                       ),
                       title: Text(ing.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                        'تكلفة الوحدة: ${Money.format(ing.costPerUnit)} ج.م • المخزون: ${ing.currentStock} ${ing.unit}',
+                        'تكلفة الوحدة: ${Money.format(ing.costPerUnit)} ج.م • المخزون: ${ing.currentStock} ${ing.unit}${ing.minStock > 0 && ing.currentStock <= ing.minStock ? ' • تحت الحد الأدنى!' : ''}',
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (ing.minStock > 0 && ing.currentStock <= ing.minStock)
+                            const Icon(Icons.warning,
+                                color: Color(0xFFB3261E), size: 18),
                           IconButton(
                             icon: const Icon(Icons.edit, color: Color(0xFF1F4E5F)),
                             onPressed: () => _editIngredient(ing),

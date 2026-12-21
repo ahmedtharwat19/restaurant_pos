@@ -27,6 +27,7 @@ class _CartLine {
     required this.price,
     required this.taxRateBp,
     required this.costSnapshot,
+    this.modifiers = const {},
   });
 
   final String menuItemId;
@@ -34,12 +35,15 @@ class _CartLine {
   final int price; // piasters
   final int taxRateBp;
   final int costSnapshot; // تكلفة المكونات لهذا العنصر وقت الإضافة (بالقرش)
+  final Map<String, int> modifiers; // modifierOptionId -> priceAdjustment
   int qty = 1;
   String? notes;
   int sentQty = 0; // qty already sent to host for current order
 
   int get unsentQty => qty - sentQty;
-  int get lineTotal => price * qty;
+  int get modifierAdjustment =>
+      modifiers.values.fold<int>(0, (s, a) => s + a);
+  int get lineTotal => (price + modifierAdjustment) * qty;
   int get lineCost => costSnapshot * qty;
 }
 
@@ -228,15 +232,29 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     });
   }
 
-  void _addItem(MenuItem item) {
+  void _addItem(MenuItem item) async {
+    // check for modifier groups attached to this menu item
+    final db = ref.read(databaseProvider);
+    final groups = await (db.select(db.menuItemModifierGroups)
+          ..where((t) => t.menuItemId.equals(item.id)))
+        .get();
+    Map<String, int> selectedMods = {};
+    if (groups.isNotEmpty) {
+      final result = await _showModifierDialog(item, groups, db);
+      if (result == null) return; // user cancelled
+      selectedMods = result;
+    }
     setState(() {
       _error = null;
       final existing = _cart.where((l) =>
-          l.menuItemId == item.id && (l.notes == null || l.notes!.isEmpty));
+          l.menuItemId == item.id &&
+          l.notes == null &&
+          l.modifiers.length == selectedMods.length &&
+          !l.modifiers.entries.any((e) =>
+              !selectedMods.entries.contains(MapEntry(e.key, e.value))));
       if (existing.isNotEmpty) {
         existing.first.qty++;
       } else {
-        // التكلفة تُحسب وتُثبت عند الإضافة الأولى فقط (snapshot)
         _ingredientCostForMenuItem(item.id).then((cost) {
           if (!mounted) return;
           setState(() {
@@ -250,12 +268,113 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 price: item.price,
                 taxRateBp: item.taxRate,
                 costSnapshot: cost,
+                modifiers: selectedMods,
               ));
             }
           });
-        });
+          });
       }
     });
+  }
+
+  Future<Map<String, int>?> _showModifierDialog(
+      MenuItem item, List<MenuItemModifierGroup> groups, AppDatabase db) async {
+    final selections = <String, int>{}; // modifierOptionId -> priceAdjustment
+    for (final g in groups) {
+      final mg = await (db.select(db.modifierGroups)
+            ..where((t) => t.id.equals(g.modifierGroupId)))
+        .getSingleOrNull();
+      if (!mounted) return null;
+      if (mg == null || !mg.isActive) continue;
+      final options = await (db.select(db.modifierOptions)
+            ..where((t) =>
+                t.groupId.equals(mg.id) & t.isActive.equals(true))
+            ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
+        .get();
+      if (!mounted) return null;
+      if (options.isEmpty) continue;
+      final selected = <String>{}; // selected option IDs for this group
+      for (final o in options) {
+        if (o.isDefault) selected.add(o.id);
+      }
+      final result = await showModalBottomSheet<Map<String, int>>(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setModalState) => Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${mg.name} ${mg.isRequired ? '(إجباري)' : '(اختياري)'}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
+                  const SizedBox(height: 12),
+                  ...options.map((o) {
+                    final isSel = selected.contains(o.id);
+                    return ListTile(
+                      leading: Checkbox(
+                        value: isSel,
+                        onChanged: mg.isRequired && selected.length <= 1
+                            ? null
+                            : (_) {
+                                setModalState(() {
+                                  if (isSel) {
+                                    selected.remove(o.id);
+                                  } else {
+                                    if (mg.maxSelection == 1) {
+                                      selected.clear();
+                                    }
+                                    selected.add(o.id);
+                                  }
+                                });
+                              }),
+                      title: Text(o.name),
+                      subtitle: o.priceAdjustment != 0
+                          ? Text(
+                              '${o.priceAdjustment > 0 ? '+' : ''}${Money.format(o.priceAdjustment)} ج.م',
+                              style: const TextStyle(fontSize: 12),
+                            )
+                          : null,
+                    );
+                  }).toList(),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('إلغاء')),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        onPressed: () {
+                          for (final oid in selected) {
+                            final opt = options.firstWhere((o) => o.id == oid);
+                            selections[oid] = opt.priceAdjustment;
+                          }
+                          Navigator.pop(ctx, selections);
+                        },
+                        child: const Text('تأكيد'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      if (!mounted) return null;
+      if (result == null) return null; // user cancelled at any group
+    }
+    return selections;
   }
 
   void _inc(_CartLine line) => setState(() => line.qty++);
@@ -373,6 +492,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   'qty': l.qty,
                   'notes': l.notes,
                   'costSnapshot': l.costSnapshot,
+                  'modifiers': l.modifiers.entries
+                      .map((e) => {
+                            'modifierOptionId': e.key,
+                            'priceAdjustment': e.value,
+                          })
+                      .toList(),
                 })
             .toList();
         final res = await _sendCommand(Cmd.createOrder, {
@@ -398,6 +523,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               'qty': l.unsentQty,
               'notes': l.notes,
               'costSnapshot': l.costSnapshot,
+              'modifiers': l.modifiers.entries
+                  .map((e) => {
+                        'modifierOptionId': e.key,
+                        'priceAdjustment': e.value,
+                      })
+                  .toList(),
             });
           }
         }
@@ -559,6 +690,243 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     }
   }
 
+  Future<void> _showTableOpsBottomSheet() async {
+    final db = ref.read(databaseProvider);
+    final ws = ref.read(wsClientProvider);
+    final userId = ref.read(currentUserIdProvider);
+    if (ws == null || userId == null) {
+      _showSnack('سجّل الدخول أولاً');
+      return;
+    }
+    final tables = await (db.select(db.diningTables)
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+        .get();
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('عمليات الطلب الحالي',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            const SizedBox(height: 12),
+            ListTile(
+              leading: const Icon(Icons.change_circle),
+              title: const Text('نقل الطلب لطاولة أخرى'),
+              onTap: () => Navigator.pop(ctx, 'move'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.merge),
+              title: const Text('دمج مع طاولة أخرى'),
+              onTap: () => Navigator.pop(ctx, 'merge'),
+            ),
+            ListTile(
+              leading: Icon(Icons.content_cut),
+              title: const Text('تقسيم الفاتورة (طلب جديد)'),
+              onTap: () => Navigator.pop(ctx, 'split'),
+            ),
+            const SizedBox(height: 12),
+            if (_selectedTableId != null)
+              ListTile(
+                leading: const Icon(Icons.check_circle),
+                title: Text('طاولة حالية: $_selectedTableName'),
+                onTap: () => Navigator.pop(ctx),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (result == null) return;
+    if (result == 'move') {
+      final picked = await showDialog<DiningTable>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('نقل الطلب إلى'),
+          content: SizedBox(
+            width: 420,
+            child: tables.isEmpty
+                ? const Text('لا توجد طاولات')
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in tables)
+                        if (t.id != _selectedTableId)
+                          ChoiceChip(
+                            label: Text('${t.name} (${_tableStatusAr(t.status)})'),
+                            selected: false,
+                            onSelected: (_) => Navigator.pop(ctx, t),
+                          ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          ],
+        ),
+      );
+      if (picked != null) {
+        final res = await _sendCommand(Cmd.moveTable, {
+          'orderId': _activeOrderId,
+          'fromTableId': _selectedTableId,
+          'toTableId': picked.id,
+        });
+        if (res != null) {
+          setState(() {
+            _selectedTableId = picked.id;
+            _selectedTableName = picked.name;
+          });
+          _showSnack('تم نقل الطلب إلى ${picked.name}');
+        }
+      }
+    } else if (result == 'merge') {
+      final picked = await showDialog<DiningTable>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('اختر الطاولة لدمجها مع الطاولة الحالية'),
+          content: SizedBox(
+            width: 420,
+            child: tables.isEmpty
+                ? const Text('لا توجد طاولات')
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in tables)
+                        if (t.id != _selectedTableId)
+                          ChoiceChip(
+                            label: Text('${t.name} (${_tableStatusAr(t.status)})'),
+                            selected: false,
+                            onSelected: (_) => Navigator.pop(ctx, t),
+                          ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          ],
+        ),
+      );
+      if (picked != null) {
+        final res = await _sendCommand(Cmd.mergeTables, {
+          'tableIds': [_selectedTableId!, picked.id],
+        });
+        if (res != null) {
+          setState(() {
+            _selectedTableName = tables
+                .firstWhere((t) => t.id == _selectedTableId)
+                .name;
+          });
+          _showSnack('تم دمج الطاولات');
+        }
+      }
+    } else if (result == 'split') {
+      final picked = await showDialog<DiningTable>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('اختر الطاولة للطلب الجديد'),
+          content: SizedBox(
+            width: 420,
+            child: tables.isEmpty
+                ? const Text('لا توجد طاولات')
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in tables)
+                        if (t.id != _selectedTableId)
+                          ChoiceChip(
+                            label: Text('${t.name} (${_tableStatusAr(t.status)})'),
+                            selected: false,
+                            onSelected: (_) => Navigator.pop(ctx, t),
+                          ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          ],
+        ),
+      );
+      if (picked != null) {
+        // show item selection dialog for split
+        final itemIds = await _showSplitItemDialog();
+        if (itemIds == null || itemIds.isEmpty) return;
+        final res = await _sendCommand(Cmd.splitOrder, {
+          'orderId': _activeOrderId,
+          'newTableId': picked.id,
+          'itemIds': itemIds,
+        });
+        if (res != null) {
+          _showSnack('تم تقسيم الفاتورة إلى طلب جديد');
+        }
+      }
+    }
+  }
+
+  Future<List<String>?> _showSplitItemDialog() async {
+    final selected = <String>{};
+    final result = await showModalBottomSheet<List<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('اختر الأصناف للنقل إلى الطلب الجديد',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 12),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: _cart.length,
+                  itemBuilder: (context, i) {
+                    final line = _cart[i];
+                    final isSel = selected.contains(line.menuItemId);
+                    return CheckboxListTile(
+                      title: Text(line.name),
+                      subtitle: Text('×${line.qty} • ${Money.format(line.lineTotal)} ج.م'),
+                      value: isSel,
+                      onChanged: (_) => setModalState(() {
+                        if (isSel) {
+                          selected.remove(line.menuItemId);
+                        } else {
+                          selected.add(line.menuItemId);
+                        }
+                      }),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('إلغاء')),
+                  const SizedBox(width: 12),
+                  FilledButton(
+                    onPressed: selected.isEmpty ? null : () => Navigator.pop(ctx, selected.toList()),
+                    child: const Text('تقسيم'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return result;
+  }
+
   String _tableStatusAr(String s) => switch (s) {
         'available' => 'متاحة',
         'occupied' => 'مشغولة',
@@ -606,6 +974,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             onPressed: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const TablesScreen())),
             icon: const Icon(Icons.table_restaurant_outlined),
+          ),
+          IconButton(
+            tooltip: 'عمليات الطاولات',
+            onPressed: _activeOrderId == null ? null : _showTableOpsBottomSheet,
+            icon: const Icon(Icons.swap_horiz),
           ),
           if (_shiftLoading)
             const Padding(
@@ -884,7 +1257,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           itemBuilder: (context, i) {
             final item = items[i];
             return _MenuItemCard(
-              name: item.name,
+              item: item,
               price: Money.format(item.price),
               onTap: () => _addItem(item),
             );
@@ -1002,6 +1375,30 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 Text('${Money.format(line.price)} ج.م',
                     style:
                         TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                if (line.modifiers.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: line.modifiers.entries.map((e) {
+                      final optName = e.value >= 0 ? '+' : '';
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                            color: const Color(0xFFF3E9F2),
+                            borderRadius: BorderRadius.circular(6)),
+                        child: Text(
+                          'تعديل: $optName${Money.format(e.value)}',
+                          style: const TextStyle(
+                              fontSize: 10,
+                              color: Color(0xFFAD1457),
+                              fontWeight: FontWeight.w600),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
                 if (line.notes != null && line.notes!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -1202,8 +1599,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
 class _MenuItemCard extends StatelessWidget {
   const _MenuItemCard(
-      {required this.name, required this.price, required this.onTap});
-  final String name;
+      {required this.item, required this.price, required this.onTap});
+  final MenuItem item;
   final String price;
   final VoidCallback onTap;
 
@@ -1234,7 +1631,7 @@ class _MenuItemCard extends StatelessWidget {
                     color: Color(0xFF1F4E5F), size: 20),
               ),
               const Spacer(),
-              Text(name,
+              Text(item.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

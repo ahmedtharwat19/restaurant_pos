@@ -34,13 +34,17 @@ part 'app_database.g.dart';
   ActivatedDeviceTable,
   AppMetaTable,
   AuditLogs,
+  ModifierGroups,
+  ModifierOptions,
+  MenuItemModifierGroups,
+  OrderItemModifiers,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_open());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   static LazyDatabase _open() => LazyDatabase(() async {
         final dir = await _getDatabaseDirectory();
@@ -195,6 +199,65 @@ class AppDatabase extends _$AppDatabase {
             ''');
             await customStatement('''
               CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action, created_at);
+            ''');
+          }
+          if (from < 6) {
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS modifier_groups (
+                id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                min_selection INTEGER NOT NULL DEFAULT 0,
+                max_selection INTEGER NOT NULL DEFAULT 1,
+                is_required INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (id)
+              );
+            ''');
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS modifier_options (
+                id TEXT NOT NULL,
+                group_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                price_adjustment INTEGER NOT NULL DEFAULT 0,
+                is_default INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (id),
+                FOREIGN KEY (group_id) REFERENCES modifier_groups(id)
+              );
+            ''');
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS menu_item_modifier_groups (
+                menu_item_id TEXT NOT NULL,
+                modifier_group_id TEXT NOT NULL,
+                PRIMARY KEY (menu_item_id, modifier_group_id),
+                FOREIGN KEY (menu_item_id) REFERENCES menu_items(id),
+                FOREIGN KEY (modifier_group_id) REFERENCES modifier_groups(id)
+              );
+            ''');
+            await customStatement('''
+              CREATE TABLE IF NOT EXISTS order_item_modifiers (
+                id TEXT NOT NULL,
+                order_item_id TEXT NOT NULL,
+                modifier_option_id TEXT NOT NULL,
+                price_adjustment INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (id),
+                FOREIGN KEY (order_item_id) REFERENCES order_items(id),
+                FOREIGN KEY (modifier_option_id) REFERENCES modifier_options(id)
+              );
+            ''');
+            await customStatement('''
+              CREATE INDEX IF NOT EXISTS idx_modifier_options_group ON modifier_options(group_id);
+            ''');
+            await customStatement('''
+              CREATE INDEX IF NOT EXISTS idx_menu_item_modifier_groups_menu ON menu_item_modifier_groups(menu_item_id);
+            ''');
+            await customStatement('''
+              CREATE INDEX IF NOT EXISTS idx_menu_item_modifier_groups_group ON menu_item_modifier_groups(modifier_group_id);
+            ''');
+            await customStatement('''
+              CREATE INDEX IF NOT EXISTS idx_order_item_modifiers_item ON order_item_modifiers(order_item_id);
             ''');
           }
         },

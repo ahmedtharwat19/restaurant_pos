@@ -346,6 +346,13 @@ class HostServer {
     var subtotal = 0;
     for (final i in items) {
       if (i.status != 'cancelled') subtotal += i.priceSnapshot * i.qty;
+      // modifier price adjustments (per qty)
+      final mods = await (db.select(db.orderItemModifiers)
+            ..where((t) => t.orderItemId.equals(i.id)))
+          .get();
+      for (final m in mods) {
+        subtotal += m.priceAdjustment * i.qty;
+      }
     }
     final o = await (db.select(db.orders)..where((t) => t.id.equals(orderId)))
         .getSingle();
@@ -367,6 +374,32 @@ class HostServer {
         updatedAt: Value(DateTime.now()),
       ),
     );
+  }
+
+  /// Deduct ingredients from inventory based on recipe items (BOM) for all
+  /// non-cancelled order items in the given order. Includes modifier qty impact
+  /// (modifiers apply per unit of the item).
+  Future<void> _deductIngredientsForOrder(String orderId) async {
+    final items = await (db.select(db.orderItems)
+          ..where((t) => t.orderId.equals(orderId) & t.status.equals('pending')))
+        .get();
+    if (items.isEmpty) return;
+    for (final item in items) {
+      final recipes = await (db.select(db.recipeItems)
+            ..where((t) => t.menuItemId.equals(item.menuItemId)))
+        .get();
+      for (final recipe in recipes) {
+        final totalQty = recipe.qty * item.qty;
+        final ing = await (db.select(db.ingredients)
+              ..where((t) => t.id.equals(recipe.ingredientId)))
+            .getSingleOrNull();
+        if (ing == null) continue;
+        final newStock = (ing.currentStock - totalQty) < 0 ? 0 : (ing.currentStock - totalQty);
+        await (db.update(db.ingredients)
+              ..where((t) => t.id.equals(recipe.ingredientId)))
+            .write(IngredientsCompanion(currentStock: Value(newStock)));
+      }
+    }
   }
 
   Future<Map<String, dynamic>> _applyCommand(
@@ -589,6 +622,8 @@ class HostServer {
               updatedAt: Value(DateTime.now()),
             ),
           );
+          // deduct ingredients from inventory based on recipes (BOM)
+          await _deductIngredientsForOrder(oid);
           final full = await _fullOrder(oid);
           full['change'] = paid - o.total;
           return full;
@@ -992,6 +1027,151 @@ class HostServer {
           );
           return {'id': 'settings', 'keys': written};
         }
+      case Cmd.moveTable:
+        {
+          final oid = pl['orderId'] as String?;
+          final fromTableId = pl['fromTableId'] as String?;
+          final toTableId = pl['toTableId'] as String?;
+          if (oid == null || toTableId == null || toTableId.isEmpty) {
+            throw StateError('orderId and toTableId required');
+          }
+          await _requireOpen(oid);
+          final toTable = await (db.select(db.diningTables)
+                ..where((t) => t.id.equals(toTableId)))
+              .getSingleOrNull();
+          if (toTable == null) throw StateError('target table not found');
+          if (fromTableId != null && fromTableId.isNotEmpty) {
+            await (db.update(db.diningTables)
+                  ..where((t) => t.id.equals(fromTableId)))
+                .write(DiningTablesCompanion(status: Value('available')));
+          }
+          await (db.update(db.diningTables)
+                ..where((t) => t.id.equals(toTableId)))
+            .write(DiningTablesCompanion(status: Value('occupied')));
+          await (db.update(db.orders)..where((t) => t.id.equals(oid))).write(
+            OrdersCompanion(
+              tableId: Value(toTableId),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
+          await _audit(
+            action: 'move_table',
+            entityType: 'order',
+            entityId: oid,
+            userId: userId,
+            userName: (await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull())?.name,
+            oldValues: {'tableId': fromTableId},
+            newValues: {'tableId': toTableId},
+          );
+          return await _fullOrder(oid);
+        }
+      case Cmd.mergeTables:
+        {
+          final tableIds = (pl['tableIds'] as List?)
+              ?.map((e) => e as String)
+              .toList() ??
+              const <String>[];
+          if (tableIds.length < 2) {
+            throw StateError('need at least 2 tables to merge');
+          }
+          final primaryTableId = tableIds.first;
+          final primaryTable = await (db.select(db.diningTables)
+                ..where((t) => t.id.equals(primaryTableId)))
+              .getSingleOrNull();
+          if (primaryTable == null) throw StateError('primary table not found');
+          // collect all open orders on the other tables
+          final mergedOrderIds = <String>[];
+          for (final tid in tableIds.skip(1)) {
+            final openOrders = await (db.select(db.orders)
+                  ..where((t) => t.tableId.equals(tid) & t.status.equals('open')))
+              .get();
+            for (final ord in openOrders) {
+              await (db.update(db.orders)..where((t) => t.id.equals(ord.id))).write(
+                OrdersCompanion(
+                  tableId: Value(primaryTableId),
+                  updatedAt: Value(DateTime.now()),
+                ),
+              );
+              mergedOrderIds.add(ord.id);
+            }
+            await (db.update(db.diningTables)
+                  ..where((t) => t.id.equals(tid)))
+              .write(DiningTablesCompanion(status: Value('available')));
+          }
+          await (db.update(db.diningTables)
+                ..where((t) => t.id.equals(primaryTableId)))
+            .write(DiningTablesCompanion(status: Value('occupied')));
+          await _audit(
+            action: 'merge_tables',
+            entityType: 'table',
+            entityId: primaryTableId,
+            userId: userId,
+            userName: (await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull())?.name,
+            oldValues: {'tableIds': tableIds},
+            newValues: {'primaryTableId': primaryTableId, 'mergedOrderIds': mergedOrderIds},
+          );
+          return {
+            'id': primaryTableId,
+            'mergedOrderIds': mergedOrderIds,
+          };
+        }
+      case Cmd.splitOrder:
+        {
+          final oid = pl['orderId'] as String?;
+          final newTableId = pl['newTableId'] as String?;
+          final itemIds = (pl['itemIds'] as List?)
+              ?.map((e) => e as String)
+              .toList() ??
+              const <String>[];
+          if (oid == null || itemIds.isEmpty) {
+            throw StateError('orderId and itemIds required');
+          }
+          await _requireOpen(oid);
+          final o = await (db.select(db.orders)..where((t) => t.id.equals(oid))).getSingle();
+          final newOrderId = const Uuid().v4();
+          final now = DateTime.now();
+          await db.into(db.orders).insert(OrdersCompanion.insert(
+                id: newOrderId,
+                orderNo: await _nextOrderNo(),
+                orderType: Value(o.orderType),
+                tableId: Value(newTableId ?? o.tableId),
+                customerLabel: Value(o.customerLabel),
+                waiterId: Value(o.waiterId),
+                cashierId: Value(o.cashierId),
+                status: 'open',
+                createdAt: now,
+                updatedAt: now,
+              ));
+          // move selected items to the new order
+          for (final iid in itemIds) {
+            final it = await _item(iid);
+            if (it.orderId != oid) continue;
+            await (db.update(db.orderItems)..where((t) => t.id.equals(iid))).write(
+              OrderItemsCompanion(orderId: Value(newOrderId)),
+            );
+          }
+          await _recalc(oid);
+          await _recalc(newOrderId);
+          if (newTableId != null && newTableId.isNotEmpty) {
+            await (db.update(db.diningTables)
+                  ..where((t) => t.id.equals(newTableId)))
+              .write(DiningTablesCompanion(status: Value('occupied')));
+          }
+          await _audit(
+            action: 'split_order',
+            entityType: 'order',
+            entityId: oid,
+            userId: userId,
+            userName: (await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull())?.name,
+            oldValues: {'orderId': oid, 'itemCount': (await (db.select(db.orderItems)..where((t) => t.orderId.equals(oid))).get()).length},
+            newValues: {'newOrderId': newOrderId, 'movedItemIds': itemIds, 'newTableId': newTableId},
+          );
+          return {
+            'id': newOrderId,
+            'orderNo': (await (db.select(db.orders)..where((t) => t.id.equals(newOrderId))).getSingle()).orderNo,
+            'movedItemIds': itemIds,
+          };
+        }
       case Cmd.createExpense:
         {
           final amount = pl['amount'];
@@ -1294,7 +1474,7 @@ class HostServer {
       if (qty is! int || qty <= 0) throw StateError('invalid qty');
       final mi = await (db.select(db.menuItems)
             ..where((t) => t.id.equals(it['menuItemId'] as String)))
-          .getSingle();
+        .getSingle();
       final itemId = (it['id'] as String?) ?? const Uuid().v4();
       final costSnapshot = Value((it['costSnapshot'] as int?) ?? 0);
       await db.into(db.orderItems).insert(OrderItemsCompanion.insert(
@@ -1308,6 +1488,20 @@ class HostServer {
             costSnapshot: costSnapshot,
             notes: Value(it['notes'] as String?),
           ));
+      // insert selected modifiers with their price adjustment at time of order
+      final mods = (it['modifiers'] as List?) ?? const [];
+      for (final m in mods) {
+        final mo = Map<String, dynamic>.from(m as Map);
+        final optId = mo['modifierOptionId'] as String?;
+        if (optId == null || optId.isEmpty) continue;
+        final adj = (mo['priceAdjustment'] as int?) ?? 0;
+        await db.into(db.orderItemModifiers).insert(OrderItemModifiersCompanion.insert(
+              id: const Uuid().v4(),
+              orderItemId: itemId,
+              modifierOptionId: optId,
+              priceAdjustment: Value(adj),
+            ));
+      }
       inserted.add({'id': itemId, 'menuItemId': mi.id});
     }
     return inserted;

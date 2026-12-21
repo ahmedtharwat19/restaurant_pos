@@ -320,3 +320,51 @@ class AuditLogs extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+// ---------------------------------------------------------------------------
+// Schema v6 - التعديلات على الأصناف (Modifiers) والمخزون
+// ---------------------------------------------------------------------------
+
+class ModifierGroups extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()(); // مثال: الحجم، الإضافات، إزالة مكونات
+  IntColumn get minSelection => integer().withDefault(const Constant(0))();
+  IntColumn get maxSelection => integer().withDefault(const Constant(1))();
+  BoolColumn get isRequired => boolean().withDefault(const Constant(false))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class ModifierOptions extends Table {
+  TextColumn get id => text()();
+  TextColumn get groupId => text().references(ModifierGroups, #id)();
+  TextColumn get name => text()(); // مثال: كبير، صغير، إضافة جبنة، بدون بصل
+  IntColumn get priceAdjustment => integer().withDefault(const Constant(0))(); // بالقرش، يمكن أن يكون سالبًا
+  BoolColumn get isDefault => boolean().withDefault(const Constant(false))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class MenuItemModifierGroups extends Table {
+  TextColumn get menuItemId => text().references(MenuItems, #id)();
+  TextColumn get modifierGroupId => text().references(ModifierGroups, #id)();
+
+  @override
+  Set<Column> get primaryKey => {menuItemId, modifierGroupId};
+}
+
+class OrderItemModifiers extends Table {
+  TextColumn get id => text()();
+  TextColumn get orderItemId => text().references(OrderItems, #id)();
+  TextColumn get modifierOptionId => text().references(ModifierOptions, #id)();
+  IntColumn get priceAdjustment => integer().withDefault(const Constant(0))(); // بالقرش وقت الإضافة
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

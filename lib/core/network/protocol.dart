@@ -52,7 +52,10 @@ abstract class Cmd {
       sync = 'SYNC',
       devicePairApprove = 'DEVICE_PAIR_APPROVE',
       deviceRevoke = 'DEVICE_REVOKE',
-      refund = 'REFUND'; // 👈 جديد
+      refund = 'REFUND', // 👈 جديد
+      moveTable = 'MOVE_TABLE', // نقل طلب لطاولة أخرى
+      mergeTables = 'MERGE_TABLES', // دمج طاولات
+      splitOrder = 'SPLIT_ORDER'; // تقسيم الفاتورة
 }
 
 abstract class Evt {
@@ -68,5 +71,8 @@ abstract class Evt {
       printerUpdated = 'PRINTER_UPDATED',
       printerAlert = 'PRINTER_ALERT',
       devicePaired = 'DEVICE_PAIRED',
-      deviceRevoked = 'DEVICE_REVOKED';
+      deviceRevoked = 'DEVICE_REVOKED',
+      orderMoved = 'ORDER_MOVED',
+      tablesMerged = 'TABLES_MERGED',
+      orderSplit = 'ORDER_SPLIT';
 }
