@@ -7,6 +7,7 @@ import '../../core/session.dart';
 import '../../core/network/protocol.dart';
 import '../../core/network/snapshot.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/amount_in_words.dart';
 import '../../core/widgets/app_brand.dart';
 import '../setup/recipe_screen.dart';
 
@@ -52,12 +53,15 @@ class _AccState extends ConsumerState<AccountantScreen>
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: Row(children: [
-            const AppLogo(size: 32), const SizedBox(width: 10),
+            const AppLogo(size: 32),
+            const SizedBox(width: 10),
             Text('accountant.title'.tr()),
           ]),
           actions: [
-            IconButton(icon: const Icon(Icons.refresh),
-                tooltip: 'common.refresh'.tr(), onPressed: _load),
+            IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'common.refresh'.tr(),
+                onPressed: _load),
           ],
           bottom: TabBar(controller: _tab, tabs: [
             Tab(text: 'accountant.tab_summary'.tr()),
@@ -67,47 +71,77 @@ class _AccState extends ConsumerState<AccountantScreen>
           ]),
         ),
         body: TabBarView(controller: _tab, children: [
-          _summaryTab(), _expensesTab(), _refundsTab(), _ordersTab(),
+          _summaryTab(),
+          _expensesTab(),
+          _refundsTab(),
+          _ordersTab(),
         ]),
       );
 
   Widget _ordersTab() {
-    final orders = <Map<String, dynamic>>[..._snap.openOrders, ..._snap.paidOrders];
+    final orders = <Map<String, dynamic>>[
+      ..._snap.openOrders,
+      ..._snap.paidOrders
+    ];
     if (orders.isEmpty) {
       return Center(child: Text('accountant.no_orders'.tr()));
     }
     return ListView(children: [
       for (final o in orders)
-        Card(child: ListTile(
+        Card(
+            child: ListTile(
           title: Text('${o['orderNo'] ?? o['id']} · ${o['status']}'),
           subtitle: Text(
-            '${o['tableId'] ?? '—'} · ${(o['items'] as List? ?? []).length} '
-            '${'waiter.items_count'.tr()} · ${Money.format(o['total'] as int)}'),
+              '${o['tableId'] ?? '—'} · ${(o['items'] as List? ?? []).length} '
+              '${'waiter.items_count'.tr()} · ${Money.format(o['total'] as int)}'),
           trailing: o['status'] == 'open'
-              ? Chip(label: Text('accountant.status_open'.tr()), visualDensity: VisualDensity.compact)
+              ? Chip(
+                  label: Text('accountant.status_open'.tr()),
+                  visualDensity: VisualDensity.compact)
               : null,
         )),
     ]);
   }
 
   Widget _summaryTab() {
-    final total = _snap.payments.fold<int>(0, (a, p) => a + (p['amount'] as int));
+    final total =
+        _snap.payments.fold<int>(0, (a, p) => a + (p['amount'] as int));
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(children: [
-        Card(child: ListTile(title: Text('accountant.total_payments'.tr()),
-            trailing: Text(Money.format(total)))),
-        Card(child: ListTile(title: Text('accountant.payments_count'.tr()),
-            trailing: Text('${_snap.payments.length}'))),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                title: Text('accountant.total_payments'.tr()),
+                trailing: Text(Money.format(total)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('بالحروف: ${AmountInWords.arabic(total)}'),
+                    Text('In words: ${AmountInWords.english(total)}'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Card(
+            child: ListTile(
+                title: Text('accountant.payments_count'.tr()),
+                trailing: Text('${_snap.payments.length}'))),
         const SizedBox(height: 16),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.restaurant_menu, color: Color(0xFF2E7D5B)),
+            leading:
+                const Icon(Icons.restaurant_menu, color: Color(0xFF2E7D5B)),
             title: Text('accountant.costs_title'.tr()),
             subtitle: Text('accountant.costs_subtitle'.tr()),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(
-                context,
+            onTap: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const RecipeScreen())),
           ),
         ),
@@ -121,7 +155,8 @@ class _AccState extends ConsumerState<AccountantScreen>
           for (final e in _snap.expenses)
             ListTile(
               title: Text('${e['category']}'),
-              subtitle: Text('${e['description']} • ${'accountant.status_label'.tr()}: ${e['status']}'),
+              subtitle: Text(
+                  '${e['description']} • ${'accountant.status_label'.tr()}: ${e['status']}'),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -145,11 +180,15 @@ class _AccState extends ConsumerState<AccountantScreen>
               : ListView(children: [
                   for (final r in _snap.refunds)
                     ListTile(
-                      title: Text('${'accountant.tab_refunds'.tr()} ${r['method']} — '
+                      title: Text(
+                          '${'accountant.tab_refunds'.tr()} ${r['method']} — '
                           '${Money.format(r['amount'] as int)}'),
-                      subtitle: Text('${r['reason'] ?? ''}'.isEmpty ? '—' : '${r['reason']}'),
+                      subtitle: Text('${r['reason'] ?? ''}'.isEmpty
+                          ? '—'
+                          : '${r['reason']}'),
                       trailing: Text('${r['createdAt'] ?? ''}'.length >= 16
-                          ? '${r['createdAt']}'.substring(0, 16) : ''),
+                          ? '${r['createdAt']}'.substring(0, 16)
+                          : ''),
                     ),
                 ]),
         ),
@@ -183,31 +222,41 @@ class _AccState extends ConsumerState<AccountantScreen>
             DropdownButton<String>(
               value: orderId,
               isExpanded: true,
-              items: [for (final o in paidOrders)
-                DropdownMenuItem(value: o['id'] as String,
-                    child: Text('#${o['orderNo']} — ${Money.format(o['total'] as int)}'))],
+              items: [
+                for (final o in paidOrders)
+                  DropdownMenuItem(
+                      value: o['id'] as String,
+                      child: Text(
+                          '#${o['orderNo']} — ${Money.format(o['total'] as int)}'))
+              ],
               onChanged: (v) => setDialogState(() => orderId = v),
             ),
             DropdownButton<String>(
               value: method,
               isExpanded: true,
               items: [
-                DropdownMenuItem(value: 'cash', child: Text('accountant.cash'.tr())),
-                DropdownMenuItem(value: 'card', child: Text('accountant.card'.tr())),
+                DropdownMenuItem(
+                    value: 'cash', child: Text('accountant.cash'.tr())),
+                DropdownMenuItem(
+                    value: 'card', child: Text('accountant.card'.tr())),
               ],
               onChanged: (v) => setDialogState(() => method = v ?? 'cash'),
             ),
             TextField(
-                controller: amountCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              controller: amountCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration:
+                  InputDecoration(labelText: 'accountant.refund_amount'.tr()),
+            ),
+            TextField(
+                controller: reasonCtrl,
                 decoration: InputDecoration(
-                    labelText: 'accountant.refund_amount'.tr()),
-              ),
-            TextField(controller: reasonCtrl,
-                decoration: InputDecoration(labelText: 'accountant.refund_reason'.tr())),
+                    labelText: 'accountant.refund_reason'.tr())),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
                 child: Text('common.cancel'.tr())),
             FilledButton(
               onPressed: () async {
@@ -218,10 +267,18 @@ class _AccState extends ConsumerState<AccountantScreen>
                 if (ws == null || userId == null) return;
                 final req = const Uuid().v4();
                 final res = await ws.sendCommand(
-                    jsonEncode({'kind': 'command', 'type': Cmd.refund, 'requestId': req,
+                    jsonEncode({
+                      'kind': 'command',
+                      'type': Cmd.refund,
+                      'requestId': req,
                       'userId': userId,
-                      'payload': {'orderId': orderId, 'amount': amount,
-                        'method': method, 'reason': reasonCtrl.text}}),
+                      'payload': {
+                        'orderId': orderId,
+                        'amount': amount,
+                        'method': method,
+                        'reason': reasonCtrl.text
+                      }
+                    }),
                     req);
                 final ok = res is Map && res['error'] == null;
                 if (ctx.mounted && ok) Navigator.pop(ctx);

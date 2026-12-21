@@ -18,11 +18,32 @@ class Money {
     var s = input.trim();
     if (s.isEmpty) return null;
     const arabicDigits = {
-      '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
-      '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+      '٠': '0',
+      '١': '1',
+      '٢': '2',
+      '٣': '3',
+      '٤': '4',
+      '٥': '5',
+      '٦': '6',
+      '٧': '7',
+      '٨': '8',
+      '٩': '9',
     };
     s = s.split('').map((c) => arabicDigits[c] ?? c).join();
-    s = s.replaceAll(RegExp(r'[\s٬,]'), '').replaceAll('٫', '.');
+    s = s.replaceAll('٫', '.').replaceAll('٬', '');
+    final hasComma = s.contains(',');
+    final hasDot = s.contains('.');
+    if (hasComma && hasDot) {
+      s = s.replaceAll(',', '');
+    } else if (hasComma) {
+      final parts = s.split(',');
+      if (parts.length == 2 && parts[1].length == 2) {
+        s = '${parts[0]}.${parts[1]}';
+      } else {
+        s = s.replaceAll(',', '');
+      }
+    }
+    s = s.replaceAll(RegExp(r'\s'), '');
     final v = double.tryParse(s);
     if (v == null) return null;
     if (v < 0) return null;

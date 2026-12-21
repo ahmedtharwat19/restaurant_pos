@@ -45,7 +45,7 @@
 - `lib/features/setup/recipe_screen.dart` — شاشة الوصفات والمكونات (مدير/محاسب)، حقل `minStock`، تنبيه نفاذ المخزون.
 - `lib/features/finance/finance_screen.dart` — الشاشة المالية بخمسة تبويبات (ملخص، قائمة الدخل، المصروفات، تدفق النقدي، تقرير Z) + مقارنة فترات + **تصدير PDF و CSV** + **تفقيط المبلغ بالحروف** في تقرير Z.
 - `lib/features/pos/pos_screen.dart` — نقطة البيع، سلة مع تعديلات، دفع مقسّم، إغلاق وردية، نقل/دمج/تقسيم طاولات.
-- `lib/core/utils/money.dart` — `netFromGross`، `extractTax`، `totals`، `format` (المبالغ بالقرش `int`)، و`Money.parseOrNull` لإدخال الجنيه من الواجهة.
+- `lib/core/utils/money.dart` — `netFromGross`، `extractTax`، `totals`، `format` (المبالغ بالقرش `int`)، و`Money.parseOrNull` لإدخال الجنيه من الواجهة مع دعم الفاصلة العشرية (`50,50`) ومفاتيح الآلة (`1,000`) والأرقام العربية.
 - `lib/core/utils/amount_in_words.dart` — `AmountInWords.arabic/English` لتفقيط المبلغ بالحروف في الإيصال وتقرير Z.
 
 ## 4. قيود تقنية مهمة (لا تُكسر)
@@ -67,7 +67,7 @@
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 flutter analyze lib          # يجب أن يظهر: No issues found
-flutter test                 # يجب أن يمر all tests (حالياً 75/75)
+flutter test                 # يجب أن يمر all tests (حالياً 92/92)
 flutter run -d windows       # Host/قashier
 flutter run -d <android>     # عميل (ويتر/KDS/مدير/محاسب)
 ```
@@ -77,8 +77,8 @@ flutter run -d <android>     # عميل (ويتر/KDS/مدير/محاسب)
 ## 6. حالة العمل الحالية (آخر تحديث)
 
 - `flutter analyze lib` → **No issues found** (تنبيهات معلوماتية فقط، لا أخطاء).
-- `flutter test` → **75/75 ناجح**.
-- آخر commit: `2404e44` "Fix Android build: SDK 37, minify/shrink, file_picker 11" (الدفعة الحالية: تفقيط المبلغ بالحروف + إدخال الجنيه + CSV).
+- `flutter test` → **92/92 ناجح**.
+- آخر commit: `4aca58c` سابقاً؛ الدفعة الحالية تضيف تفقيط المحاسب وإصلاح فاصل الجنيه واختبارات Money.
 - الميزات المنفذة والمُلتزمة:
   - نظام الترخيص، ش splash، شاشة أول مدير، الورديات، POS (دفع مقسّم).
   - المحاسبة المالية الشاملة (P&L، تدفق نقدي، مصروفات، مقارنة فترات، **تقرير Z مع تصدير PDF**).
@@ -89,11 +89,11 @@ flutter run -d <android>     # عميل (ويتر/KDS/مدير/محاسب)
   - **نسخ احتياطي تلقائي**: جدولة يومية (كل 24 ساعة) عبر `drift backupTo` إلى مجلد `backups/`.
   - **وضع الليلي (Dark Mode)**: تبديل via `themeModeProvider` + `shared_preferences`، محفوظ في شاشة المدير.
   - **KDS فعّال (`SET_ITEM_STATUS`)**، **ويتر فعّال (`CREATE_ORDER`)**، **واجهة مرتجع (`REFUND`) في شاشة المحاسب**، **إغلاق وردية داخل POS**.
-  - **تفقيط المبلغ بالحروف** (عربي/إنجليزي) في الإيصال وتقرير Z، و**إدخال المبالغ بالجنيه** مع تخزين بالقرش، وتصدير **CSV** لتقرير Z، و`MenuItems.barcode` (Schema v7).
+  - **تفقيط المبلغ بالحروف** (عربي/إنجليزي) في الإيصال وتقرير Z، و**إدخال المبالغ بالجنيه** مع تخزين بالقرش، وتصدير **CSV** لتقرير Z، و`MenuItems.barcode` (Schema v7). وشاشة المحاسب تعرض إجمالي المدفوعات بالحروف، و`Money.parseOrNull` يدعم الفاصلة العشرية ومفاتيح الآلة.
 - ما تبقى (عناصر بسيطة غير واجبة):
   - ⚠️ مفتاح تعريب `app.title` لا يُحل على ويندوز (`[WARNING] Localization key [app.title] not found`).
   - ⚠️ ملفات أيقونات PNG (`puresip_logo_48/72/144/192/512.png`) غير موجودة؛ يُستخدم SVG حالياً.
-- ملفات الاختبار الجديدة: `test/modifier_commands_test.dart` (6 اختبارات)، `test/table_merge_split_test.dart` (6 اختبارات)، `test/inventory_deduction_test.dart` (3 اختبارات)، `test/amount_in_words_test.dart` (18 اختبارًا).
+- ملفات الاختبار الجديدة: `test/modifier_commands_test.dart` (6 اختبارات)، `test/table_merge_split_test.dart` (6 اختبارات)، `test/inventory_deduction_test.dart` (3 اختبارات)، `test/amount_in_words_test.dart` (18 اختبارًا)، `test/money_test.dart` (17 اختبارًا).
 
 ## 7. توجيهات الالتزام (commit/push)
 

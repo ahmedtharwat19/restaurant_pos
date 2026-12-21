@@ -151,7 +151,7 @@ flutter run -d <android-device>
 | الأجهزة المعلقة | `features/manager/pending_devices_screen.dart` | كاملة |
 | شاشة المطبخ KDS | `features/kds/kds_screen.dart` | هيكل/Placeholder منظّم |
 | شاشة الويتر | `features/waiter/waiter_screen.dart` | هيكل/Placeholder منظّم |
-| لوحة المحاسب | `features/accountant/accountant_screen.dart` | هيكل/Placeholder منظّم |
+| لوحة المحاسب | `features/accountant/accountant_screen.dart` | كاملة (ملخص، مصروفات، مرتجعات، طلبات) |
 
 > ملاحظة: شاشات KDS/الويتر/المحاسب حالياً بواجهات منظّمة لكنها لا تنفّذ بعد أوامر التحديث/الإدخال الخاصة بها.
 
@@ -199,6 +199,7 @@ flutter run -d <android-device>
 - الدفع المقسّم مسموح: عدة بنود `payments` في أمر `PAY_ORDER`؛ الخادم يرفض الدفع الأقل من الإجمالي ويحسب الباقي.
 - الإدخال في الواجهات بالجنيه فقط (`Money.parseOrNull`: `50`, `50.5`, `50,50`، والأرقام العربية) ويُحوَّل إلى قرش للاستدلال؛ لا يُطلب من المستخدم إدخال القرش.
 - التفقيط بالحروف يُحسب من إجمالي الطلب أو صافي النقد في الإيصال وتقرير Z، بالعربي والإنجليزي.
+- `Money.parseOrNull` accepts `"50,50"` as 50.50 and `"1,000"` as 1000, plus Arabic digits/decimal separators; it always returns piasters for the server.
 
 ---
 
@@ -243,7 +244,8 @@ flutter run -d <android-device>
 - عند إغلاق الوردية يحسب الخادم المتوقع تقريبًا:
   `الافتتاحي + نقدي - الباقي المُعطى - مرتجعات نقدية - مصروفات - سحوبات + استلامات`.
 - الفرق = `الفعلي - المتوقع` ويُعرض في شاشة الورديات.
-- المرتجعات مُخزّنة في `Refunds` وتظهر للمحاسب/المدير؛ إنشاء مرتجع من الواجهة ما زال في خارطة الطريق.
+- المرتجعات مُخزّنة في `Refunds` وتظهر للمحاسب/المدير، ويمكن إنشاء مرتجع من واجهة المحاسب باختيار طلب مدفوع ومبلغ بالجنيه.
+- شاشة المحاسب تعرض إجمالي المدفوعات بالجنيه مع تفقيطه بالعربية/الإنجليزية، وتقبل مبلغ المرتجع بالجنيه عبر `Money.parseOrNull`.
 
 ---
 
@@ -274,7 +276,7 @@ dart run build_runner build --delete-conflicting-outputs
 flutter analyze lib
 ```
 
-الحالة الحالية: `flutter analyze lib` → **No issues found**. `flutter test` → **75 اختبار ناجح** (بما في ذلك اختبارات Modifiers، Table Merge/Split، Inventory BOM deduction، وAmount-in-words).
+الحالة الحالية: `flutter analyze lib` → **No issues found**. `flutter test` → **92 اختبار ناجح** (بما في ذلك اختبارات Modifiers، Table Merge/Split، Inventory BOM deduction، Amount-in-words، وMoney parse/format).
 
 بنية الكود:
 ```
@@ -295,7 +297,8 @@ lib/
     manager/               Dashboard والإعدادات والأجهزة
     pos/                   الطلب، الوردية، الطاولات
     staff/ finance/        الموظفون والمالية
-    kds/ waiter/ accountant/  واجهات جاهزة للتوسعة
+    kds/ waiter/             واجهات جاهزة للتوسعة
+    accountant/              مالية، مصروفات، مرتجعات، طلبات
 ```
 
 ---
