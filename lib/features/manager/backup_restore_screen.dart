@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:path_provider/path_provider.dart';
@@ -12,7 +12,8 @@ class BackupRestoreScreen extends ConsumerStatefulWidget {
   const BackupRestoreScreen({super.key});
 
   @override
-  ConsumerState<BackupRestoreScreen> createState() => _BackupRestoreScreenState();
+  ConsumerState<BackupRestoreScreen> createState() =>
+      _BackupRestoreScreenState();
 }
 
 class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
@@ -36,7 +37,8 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       });
       return;
     }
-    final files = backupDir.listSync()..sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
+    final files = backupDir.listSync()
+      ..sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
     if (!mounted) return;
     setState(() {
       _backups = files;
@@ -52,7 +54,8 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       await backupDir.create(recursive: true);
     }
     final now = DateTime.now();
-    final fileName = 'pos_backup_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.sqlite.bak';
+    final fileName =
+        'pos_backup_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.sqlite.bak';
     final target = File('${backupDir.path}/$fileName');
     await db.backupTo(target.path);
     if (!mounted) return;
@@ -69,8 +72,12 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         title: Text('backup.confirm_restore'.tr()),
         content: Text('backup.restore_warning'.tr()),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('common.cancel'.tr())),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text('common.ok'.tr())),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text('common.cancel'.tr())),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text('common.ok'.tr())),
         ],
       ),
     );
@@ -88,7 +95,9 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         title: Text('backup.restart_required'.tr()),
         content: Text('backup.restart_message'.tr()),
         actions: [
-          FilledButton(onPressed: () => Navigator.pop(context), child: Text('common.ok'.tr())),
+          FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('common.ok'.tr())),
         ],
       ),
     );
@@ -99,8 +108,8 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       type: FileType.custom,
       allowedExtensions: ['bak', 'sqlite', 'sqlite3'],
     );
-    if (result == null || result.files.single.path == null) return;
-    await _restoreBackup(File(result.files.single.path!));
+    if (result.single.path == null) return;
+    await _restoreBackup(File(result.single.path!));
   }
 
   @override
@@ -139,7 +148,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text('backup.existing_backups'.tr(),
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700)),
                   ),
                 ),
                 Expanded(
@@ -153,26 +165,37 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                             final size = (stat.size / 1024).toStringAsFixed(1);
                             final date = stat.modified.toString();
                             return ListTile(
-                              leading: const Icon(Icons.backup, color: Color(0xFF1F4E5F)),
+                              leading: const Icon(Icons.backup,
+                                  color: Color(0xFF1F4E5F)),
                               title: Text(file.path.split('/').last),
                               subtitle: Text('$size KB • $date'),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
-                                    icon: Icon(Icons.restore, color: Color(0xFF2E7D5B)),
+                                    icon: Icon(Icons.restore,
+                                        color: Color(0xFF2E7D5B)),
                                     onPressed: () => _restoreBackup(file),
                                   ),
                                   IconButton(
-                                    icon: Icon(Icons.delete_outline, color: Color(0xFFB3261E)),
+                                    icon: Icon(Icons.delete_outline,
+                                        color: Color(0xFFB3261E)),
                                     onPressed: () async {
                                       final ok = await showDialog<bool>(
                                         context: context,
                                         builder: (_) => AlertDialog(
-                                          title: Text('backup.delete_confirm'.tr()),
+                                          title: Text(
+                                              'backup.delete_confirm'.tr()),
                                           actions: [
-                                            TextButton(onPressed: () => Navigator.pop(context, false), child: Text('common.cancel'.tr())),
-                                            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text('common.ok'.tr())),
+                                            TextButton(
+                                                onPressed: () => Navigator.pop(
+                                                    context, false),
+                                                child:
+                                                    Text('common.cancel'.tr())),
+                                            FilledButton(
+                                                onPressed: () => Navigator.pop(
+                                                    context, true),
+                                                child: Text('common.ok'.tr())),
                                           ],
                                         ),
                                       );

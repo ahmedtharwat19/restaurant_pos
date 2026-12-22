@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:restaurant_pos/core/network/outbox.dart';
@@ -45,5 +47,25 @@ void main() {
     final sent = <String>[];
     await Outbox().flush((m) => sent.add(m));
     expect(sent, equals(['second']));
+  });
+
+  test('flush keeps retrying after 20 attempts', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('outbox_v1', jsonEncode({'id-1': 'msg-a'}));
+    await prefs.setInt('attempts_id-1', 25);
+    await prefs.setInt('last_attempt_id-1', 0);
+
+    final sent = <String>[];
+    await Outbox().flush((m) => sent.add(m));
+    expect(sent, equals(['msg-a']));
+  });
+
+  test('flush applies backoff between immediate retries', () async {
+    await Outbox().enqueue('id-1', 'msg-a');
+
+    final sent = <String>[];
+    await Outbox().flush((m) => sent.add(m));
+    await Outbox().flush((m) => sent.add(m));
+    expect(sent, equals(['msg-a']));
   });
 }

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' hide Column;
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -145,7 +145,7 @@ class _State extends ConsumerState<ShiftScreen> {
     final db = ref.watch(databaseProvider);
     final userId = ref.watch(currentUserIdProvider);
     return Scaffold(
-      appBar: AppBar(title: Text('shift.recent_shifts'.tr())),
+      appBar: AppBar(title: Row(children: [const AppLogo(size: 32), const SizedBox(width: 10), Text('shift.recent_shifts'.tr())])),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

@@ -1,29 +1,21 @@
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restaurant_pos/core/localization/l10n.dart';
 import 'package:restaurant_pos/core/network/outbox.dart';
 import 'package:restaurant_pos/core/network/ws_client.dart';
 import 'package:restaurant_pos/core/session.dart';
 import 'package:restaurant_pos/features/accountant/accountant_screen.dart';
+import 'package:restaurant_pos/features/auth/pin_screen.dart';
 import 'package:restaurant_pos/features/kds/kds_screen.dart';
 import 'package:restaurant_pos/features/waiter/waiter_screen.dart';
 
-String _defaultUser(String role) => switch (role) {
-      'kds' => 'kds-1',
-      'accountant' => 'accountant-1',
-      'cashier' => 'cashier-1',
-      _ => 'waiter-1',
-    };
-
 class _WebApp extends ConsumerWidget {
-  const _WebApp(
-      {required this.role, required this.userId, required this.client});
+  const _WebApp({required this.role, required this.client});
 
   final String role;
-  final String userId;
   final WsClient client;
 
   @override
@@ -37,16 +29,14 @@ class _WebApp extends ConsumerWidget {
           useMaterial3: true,
           colorSchemeSeed: const Color(0xFF1F4E5F),
         ),
-        home: _WebHome(role: role, userId: userId, client: client),
+        home: _WebHome(role: role, client: client),
       );
 }
 
 class _WebHome extends ConsumerStatefulWidget {
-  const _WebHome(
-      {required this.role, required this.userId, required this.client});
+  const _WebHome({required this.role, required this.client});
 
   final String role;
-  final String userId;
   final WsClient client;
 
   @override
@@ -66,7 +56,6 @@ class _WebHomeState extends ConsumerState<_WebHome> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(currentUserIdProvider.notifier).state = widget.userId;
       if (widget.client.authenticated.value) setState(() => _ready = true);
     });
   }
@@ -90,6 +79,7 @@ class _WebHomeState extends ConsumerState<_WebHome> {
         ),
       );
     }
+    if (ref.watch(currentUserIdProvider) == null) return const PinScreen();
     return switch (widget.role) {
       'kds' => const KdsScreen(),
       'accountant' => const AccountantScreen(),
@@ -107,7 +97,6 @@ Future<void> main() async {
   final deviceId =
       q['device'] ?? 'web-$role-${DateTime.now().millisecondsSinceEpoch}';
   final token = q['token'] ?? '';
-  final userId = q['user'] ?? _defaultUser(role);
   final name = q['name'] ?? role;
 
   final client = WsClient(Outbox());
@@ -118,10 +107,11 @@ Future<void> main() async {
     path: L10n.translationsPath,
     fallbackLocale: L10n.fallbackLocale,
     useOnlyLangCode: true,
+    useFallbackTranslations: true,
     saveLocale: true,
     child: ProviderScope(
       overrides: [wsClientProvider.overrideWithValue(client)],
-      child: _WebApp(role: role, userId: userId, client: client),
+      child: _WebApp(role: role, client: client),
     ),
   ));
 }

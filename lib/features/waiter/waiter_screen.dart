@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/session.dart';
@@ -50,7 +50,8 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
     if (mounted) {
       setState(() {
         _tables = snap.tables;
-        _items = snap.menuItems.where((i) => i['isAvailable'] != false).toList();
+        _items =
+            snap.menuItems.where((i) => i['isAvailable'] != false).toList();
       });
     }
   }
@@ -62,11 +63,20 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
     if (ws == null || userId == null) return;
     final req = const Uuid().v4();
     final res = await ws.sendCommand(
-        jsonEncode({'kind': 'command', 'type': Cmd.createOrder, 'requestId': req,
+        jsonEncode({
+          'kind': 'command',
+          'type': Cmd.createOrder,
+          'requestId': req,
           'userId': userId,
-          'payload': {'orderType': 'dine_in', 'tableId': _tableId,
-            'items': [for (final e in _cart.entries.where((e) => e.value > 0))
-              {'menuItemId': e.key, 'qty': e.value}]}}),
+          'payload': {
+            'orderType': 'dine_in',
+            'tableId': _tableId,
+            'items': [
+              for (final e in _cart.entries.where((e) => e.value > 0))
+                {'menuItemId': e.key, 'qty': e.value}
+            ]
+          }
+        }),
         req);
     if (mounted) {
       final ok = res is Map && res['error'] == null;
@@ -74,7 +84,12 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
           content: Text(ok
               ? 'waiter.order_sent'.tr()
               : '${'waiter.order_failed'.tr()}: ${res is Map ? res['error'] : ''}')));
-      if (ok) setState(() { _cart.clear(); _tableId = null; });
+      if (ok) {
+        setState(() {
+          _cart.clear();
+          _tableId = null;
+        });
+      }
     }
   }
 
@@ -82,12 +97,18 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
   Widget build(BuildContext context) {
     final totalItems = _cart.values.fold<int>(0, (a, b) => a + b);
     return Scaffold(
-      appBar: AppBar(title: Row(children: [
-        const AppLogo(size: 32), const SizedBox(width: 10), Text('waiter.title'.tr()),
-      ]), actions: [
-        IconButton(icon: const Icon(Icons.refresh),
-            tooltip: 'common.refresh'.tr(), onPressed: _load),
-      ]),
+      appBar: AppBar(
+          title: Row(children: [
+            const AppLogo(size: 32),
+            const SizedBox(width: 10),
+            Text('waiter.title'.tr()),
+          ]),
+          actions: [
+            IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'common.refresh'.tr(),
+                onPressed: _load),
+          ]),
       body: _tables.isEmpty || _items.isEmpty
           ? Center(child: Text('waiter.no_data'.tr()))
           : Column(children: [
@@ -95,10 +116,14 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
                 padding: const EdgeInsets.all(12),
                 child: DropdownButtonFormField<String>(
                   initialValue: _tableId,
-                  decoration: InputDecoration(labelText: 'waiter.choose_table'.tr()),
-                  items: [for (final t in _tables)
-                    DropdownMenuItem(value: t['id'] as String,
-                        child: Text('${t['name']} (${t['status']})'))],
+                  decoration:
+                      InputDecoration(labelText: 'waiter.choose_table'.tr()),
+                  items: [
+                    for (final t in _tables)
+                      DropdownMenuItem(
+                          value: t['id'] as String,
+                          child: Text('${t['name']} (${t['status']})'))
+                  ],
                   onChanged: (v) => setState(() => _tableId = v),
                 ),
               ),
@@ -113,13 +138,16 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
                       title: Text(it['name'] as String),
                       subtitle: Text(Money.format(it['price'] as int)),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        IconButton(icon: const Icon(Icons.remove),
+                        IconButton(
+                            icon: const Icon(Icons.remove),
                             onPressed: qty == 0
                                 ? null
                                 : () => setState(() => _cart[id] = qty - 1)),
                         Text('$qty'),
-                        IconButton(icon: const Icon(Icons.add),
-                            onPressed: () => setState(() => _cart[id] = qty + 1)),
+                        IconButton(
+                            icon: const Icon(Icons.add),
+                            onPressed: () =>
+                                setState(() => _cart[id] = qty + 1)),
                       ]),
                     );
                   },
@@ -128,7 +156,8 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: FilledButton(
-                  onPressed: totalItems == 0 || _tableId == null ? null : _sendOrder,
+                  onPressed:
+                      totalItems == 0 || _tableId == null ? null : _sendOrder,
                   child: Text('${'waiter.send_order'.tr()} '
                       '($totalItems ${'waiter.items_count'.tr()})'),
                 ),

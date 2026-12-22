@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
+import '../../core/network/protocol.dart';
+import '../../core/network/ws_client.dart';
 import '../../core/widgets/app_brand.dart';
 import '../accountant/accountant_screen.dart';
 import '../kds/kds_screen.dart';
@@ -37,28 +39,52 @@ class _State extends ConsumerState<PinScreen> {
       _err = null;
     });
     try {
-      final u = await ref
-          .read(authServiceProvider)
-          .loginByIdentifier(_id.text.trim(), _pin.text);
-      if (u == null) {
-        if (mounted) {
-          setState(() => _err = 'بيانات الدخول غير صحيحة أو الحساب مقفّل مؤقتًا');
+      final ws = ref.read(wsClientProvider);
+      String userId;
+      String role;
+      if (ws is WsClient) {
+        // Remote devices authenticate against the host database and receive a
+        // server-bound session; the claimed userId on later commands is ignored.
+        final reqId = const Uuid().v4();
+        final res = await ws.sendCommand(
+          Msg.command(Cmd.login, reqId, '', '', {
+            'identifier': _id.text.trim(),
+            'pin': _pin.text,
+          }),
+          reqId,
+        );
+        if (res['error'] != null) {
+          if (mounted) {
+            setState(
+                () => _err = 'بيانات الدخول غير صحيحة أو الحساب مقفّل مؤقتًا');
+          }
+          return;
         }
-        return;
+        userId = res['id'] as String;
+        role = (res['role'] as String?) ?? 'cashier';
+      } else {
+        final u = await ref
+            .read(authServiceProvider)
+            .loginByIdentifier(_id.text.trim(), _pin.text);
+        if (u == null) {
+          if (mounted) {
+            setState(
+                () => _err = 'بيانات الدخول غير صحيحة أو الحساب مقفّل مؤقتًا');
+          }
+          return;
+        }
+        userId = u.id;
+        role = u.role;
       }
       if (!mounted) return;
-      ref.read(currentUserIdProvider.notifier).state = u.id;
-      final role =
-          (await SharedPreferences.getInstance()).getString('device_role') ?? '';
-      final dest = role.contains('KDS')
-          ? const KdsScreen()
-          : role == 'ويتر'
-              ? const WaiterScreen()
-              : role == 'محاسب'
-                  ? const AccountantScreen()
-                  : role == 'مدير'
-                      ? const ManagerScreen()
-                      : const ShiftScreen();
+      ref.read(currentUserIdProvider.notifier).state = userId;
+      final dest = switch (role) {
+        'manager' => const ManagerScreen(),
+        'accountant' => const AccountantScreen(),
+        'kds' || 'chef' => const KdsScreen(),
+        'waiter' => const WaiterScreen(),
+        _ => const ShiftScreen(),
+      };
       if (mounted) {
         Navigator.pushReplacement(
           context,
@@ -124,7 +150,8 @@ class _State extends ConsumerState<PinScreen> {
                           ),
                           if (_err != null) ...[
                             const SizedBox(height: 10),
-                            Text(_err!, style: const TextStyle(color: Colors.red)),
+                            Text(_err!,
+                                style: const TextStyle(color: Colors.red)),
                           ],
                           const SizedBox(height: 20),
                           FilledButton.icon(
@@ -133,10 +160,13 @@ class _State extends ConsumerState<PinScreen> {
                                 ? const SizedBox(
                                     width: 18,
                                     height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white),
                                   )
                                 : const Icon(Icons.login),
-                            label: Text(_busy ? 'auth.verifying'.tr() : 'auth.login_button'.tr()),
+                            label: Text(_busy
+                                ? 'auth.verifying'.tr()
+                                : 'auth.login_button'.tr()),
                           ),
                         ],
                       ),

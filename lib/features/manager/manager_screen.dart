@@ -1,5 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap.dart';
@@ -11,6 +11,7 @@ import '../pos/tables_screen.dart';
 import '../setup/recipe_screen.dart';
 import '../staff/staff_screen.dart';
 import 'backup_restore_screen.dart';
+import 'central_sync_screen.dart';
 import 'pending_devices_screen.dart';
 import 'restaurant_settings_screen.dart';
 
@@ -241,6 +242,17 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           ),
                           const Divider(height: 1),
                           _ActionTile(
+                            icon: Icons.cloud_sync_outlined,
+                            title: 'central.title'.tr(),
+                            subtitle: 'central.tile_subtitle'.tr(),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const CentralSyncScreen()),
+                            ),
+                          ),
+                          const Divider(height: 1),
+                          _ActionTile(
                             icon: Icons.backup_outlined,
                             title: 'manager.backup_restore_title'.tr(),
                             subtitle: 'manager.backup_restore_subtitle'.tr(),
@@ -256,15 +268,16 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                                 ? Icons.light_mode
                                 : Icons.dark_mode,
                             title: 'manager.dark_mode'.tr(),
-                            subtitle:
-                                themeMode == ThemeMode.dark
-                                    ? 'manager.switch_to_light'.tr()
-                                    : 'manager.switch_to_dark'.tr(),
+                            subtitle: themeMode == ThemeMode.dark
+                                ? 'manager.switch_to_light'.tr()
+                                : 'manager.switch_to_dark'.tr(),
                             onTap: () async {
                               final next = themeMode == ThemeMode.dark
                                   ? ThemeMode.light
                                   : ThemeMode.dark;
-                              await ref.read(themeModeProvider.notifier).set(next);
+                              await ref
+                                  .read(themeModeProvider.notifier)
+                                  .set(next);
                               if (mounted) setState(() {});
                             },
                           ),

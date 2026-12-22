@@ -46,22 +46,32 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 7;
 
+  static const _dbFileName = 'resturant_databse.sqlite';
+
   static LazyDatabase _open() => LazyDatabase(() async {
         final dir = await _getDatabaseDirectory();
-        return NativeDatabase.createInBackground(
-          File(p.join(dir.path, 'resturant_databse.sqlite')),
-        );
+        final target = File(p.join(dir.path, _dbFileName));
+
+        // Tr upgrade من الإصدارات القديمة التي كانت تخزّن DB بجوار الـ exe.
+        if (Platform.isWindows && !await target.exists()) {
+          final legacy = File(p.join(p.dirname(Platform.executable), _dbFileName));
+          if (await legacy.exists()) {
+            try {
+              await legacy.copy(target.path);
+            } catch (_) {
+              // لا نفشل الإقلاع؛ س يُنشأ DB جديد إن تعذّر النسخ.
+            }
+          }
+        }
+        return NativeDatabase.createInBackground(target);
       });
 
-  /// Returns the directory where the database file is stored.
-  /// On Windows: next to the executable (.exe) so all data stays with the app.
-  /// On other platforms: app documents directory.
+  /// بيانات التطبيق في مجلد المستخدم لا بجوار exe (صلاحيات Program Files).
   static Future<Directory> _getDatabaseDirectory() async {
-    if (Platform.isWindows) {
-      final exe = Platform.executable;
-      return Directory(p.dirname(exe));
-    }
-    return await getApplicationDocumentsDirectory();
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docs.path, 'PureSIP Restaurant POS'));
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
   }
 
   /// Professional backup: never copy file while writing.
@@ -80,14 +90,33 @@ class AppDatabase extends _$AppDatabase {
     await customStatement('VACUUM INTO ?', [path]);
   }
 
-  /// Restores the database from a backup file.
-  /// Closes the current connection, replaces the live DB file, and requires
-  /// an app restart to take effect.
+  /// Restores from a `.sqlite.bak`. Keeps a safety backup of the live DB first,
+  /// replaces the file atomically where possible, and requires an app restart.
   Future<void> restoreFrom(String backupPath) async {
-    await close();
+    if (!backupPath.endsWith('.sqlite.bak')) {
+      throw ArgumentError('restore path must end .sqlite.bak');
+    }
+    final source = File(backupPath);
+    if (!await source.exists()) {
+      throw ArgumentError('backup file does not exist: $backupPath');
+    }
     final dbDir = await _getDatabaseDirectory();
-    final dbFile = File(p.join(dbDir.path, 'resturant_databse.sqlite'));
-    await File(backupPath).copy(dbFile.path);
+    final dbFile = File(p.join(dbDir.path, _dbFileName));
+
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final safety = p.join(dbDir.path, 'pre_restore_$stamp.sqlite.bak');
+    await backupTo(safety);
+    await close();
+
+    final tmp = File('${dbFile.path}.restore_tmp');
+    if (await tmp.exists()) await tmp.delete();
+    await source.copy(tmp.path);
+    if (await dbFile.exists()) await dbFile.delete();
+    for (final suffix in ['-wal', '-shm']) {
+      final sidecar = File('${dbFile.path}$suffix');
+      if (await sidecar.exists()) await sidecar.delete();
+    }
+    await tmp.rename(dbFile.path);
   }
 
   @override

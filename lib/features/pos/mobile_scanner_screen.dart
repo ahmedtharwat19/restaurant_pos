@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +15,8 @@ class MobileScannerScreen extends ConsumerStatefulWidget {
   const MobileScannerScreen({super.key});
 
   @override
-  ConsumerState<MobileScannerScreen> createState() => _MobileScannerScreenState();
+  ConsumerState<MobileScannerScreen> createState() =>
+      _MobileScannerScreenState();
 }
 
 class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen> {
@@ -152,8 +153,7 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen> {
                         ),
                       )
                     : _lookupResult == null
-                        ? Center(
-                            child: Text('mobile_scanner.scan_hint'.tr()))
+                        ? Center(child: Text('mobile_scanner.scan_hint'.tr()))
                         : Column(
                             children: [
                               Container(
@@ -170,15 +170,19 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen> {
                                           fontWeight: FontWeight.w700),
                                     ),
                                     const SizedBox(height: 4),
-                                     Text(
-                                       'mobile_scanner.price'.tr(args: [Money.format(_lookupResult!['price'] as int)]),
-                                       style: const TextStyle(fontSize: 14),
-                                     ),
-                                     if (_lookupResult!['barcode'] != null)
-                                       Text(
-                                         'mobile_scanner.barcode'.tr(args: [_lookupResult!['barcode']]),
-                                         style: const TextStyle(fontSize: 12),
-                                       ),
+                                    Text(
+                                      'mobile_scanner.price'.tr(args: [
+                                        Money.format(
+                                            _lookupResult!['price'] as int)
+                                      ]),
+                                      style: const TextStyle(fontSize: 14),
+                                    ),
+                                    if (_lookupResult!['barcode'] != null)
+                                      Text(
+                                        'mobile_scanner.barcode'.tr(
+                                            args: [_lookupResult!['barcode']]),
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -188,7 +192,8 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen> {
                                   Expanded(
                                     child: OutlinedButton.icon(
                                       icon: const Icon(Icons.search),
-                                      label: Text('mobile_scanner.scan_another'.tr()),
+                                      label: Text(
+                                          'mobile_scanner.scan_another'.tr()),
                                       onPressed: () {
                                         setState(() {
                                           _lastBarcode = null;
@@ -202,8 +207,10 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen> {
                                   if (_activeOrderId != null)
                                     Expanded(
                                       child: FilledButton.icon(
-                                        icon: const Icon(Icons.add_shopping_cart),
-                                        label: Text('mobile_scanner.add_to_order'.tr()),
+                                        icon:
+                                            const Icon(Icons.add_shopping_cart),
+                                        label: Text(
+                                            'mobile_scanner.add_to_order'.tr()),
                                         onPressed: () =>
                                             _addToOrder(_activeOrderId!),
                                       ),
@@ -212,9 +219,9 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen> {
                               ),
                             ],
                           ),
-                        ),
-                        ],
-                      ),
-                    );
+          ),
+        ],
+      ),
+    );
   }
 }

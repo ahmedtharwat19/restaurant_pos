@@ -28,6 +28,34 @@ class LicenseData {
 
   String get planLabelKey => 'plan_$plan';
 
+  /// الصلاحيات التي يمنحها نوع الترخيص. بيانات v2 لا تحمل قائمة صلاحيات،
+  /// لذلك تُشتق من الخطة ما لم يرسل الترخيص قائمة صريحة في الإصدارات القادمة.
+  static const Map<String, List<String>> planFeatures = {
+    'demo': ['pos'],
+    'monthly': ['pos', 'multi_user', 'multi_device'],
+    'quarterly': ['pos', 'multi_user', 'multi_device'],
+    'semiannual': ['pos', 'multi_user', 'multi_device'],
+    'yearly': ['pos', 'multi_user', 'multi_device'],
+    'lifetime': ['pos', 'multi_user', 'multi_device'],
+    'custom': ['pos', 'multi_user', 'multi_device'],
+  };
+
+  static List<String> featuresForPlan(String plan) =>
+      List.unmodifiable(planFeatures[plan] ?? planFeatures['custom']!);
+
+  List<String> get effectiveFeatures =>
+      features.isEmpty ? featuresForPlan(plan) : features;
+
+  bool hasFeature(String feature) => effectiveFeatures.contains(feature);
+
+  /// التجربة المحلية دائمًا جهاز واحد/mستخدم واحد حتى لو كُتبت قيم أعلى.
+  /// الصفر في الباقات المدفوعة يعني "غير محدود".
+  int get effectiveMaxUsers =>
+      plan == 'demo' ? (maxUsers > 1 ? 1 : maxUsers) : maxUsers;
+
+  int get effectiveMaxDevices =>
+      plan == 'demo' ? (maxDevices > 1 ? 1 : maxDevices) : maxDevices;
+
   /// الأيام المتبقية من الآن. null = دائم/غير محدد.
   int? get computedRemainingDays {
     if (expiresAt == null) return null;

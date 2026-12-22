@@ -13,9 +13,12 @@ import 'package:shelf_web_socket/shelf_web_socket.dart';
 import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../auth/auth_service.dart';
 import '../db/app_database.dart';
+import '../license/license_service.dart';
 import '../printing/print_service.dart';
 import 'protocol.dart';
+import 'snapshot_scope.dart';
 
 class HostServer {
   HostServer(this.db);
@@ -35,6 +38,9 @@ class HostServer {
   final Map<String, ({String code, DateTime expiry})> _pairingCodes = {};
   final Map<String, ({String token, String code, DateTime expiry})>
       _tokenHandoff = {};
+  final Map<String, int> _pairingFailures = {};
+  late final AuthService _auth = AuthService(db);
+  late final LicenseService _license = LicenseService(db);
   final _deviceChanges = StreamController<void>.broadcast();
 
   Stream<void> get deviceChanges => _deviceChanges.stream;
@@ -199,24 +205,26 @@ class HostServer {
     }
     final deviceId = authInfo.deviceId;
     final requestId = m['requestId'] as String?;
-    final userId = m['userId'] as String?;
     final type = m['type'] as String?;
-    if (requestId == null || userId == null || type == null) {
+    if (requestId == null || type == null) {
       ch.sink.add(jsonEncode({'kind': 'error', 'error': 'bad_request'}));
       return;
     }
-    // bind userId to deviceId on first authenticated command
-    _deviceUser[deviceId] = userId;
-    _authed[ch] = (deviceId: deviceId, userId: userId);
-    final prev = await (db.select(db.processedRequests)
-          ..where((t) => t.requestId.equals(requestId)))
-        .getSingleOrNull();
-    if (prev != null) {
+    final payload = m['payload'] is Map
+        ? Map<String, dynamic>.from(m['payload'] as Map)
+        : <String, dynamic>{};
+    // Identity comes only from a server-verified PIN login. The userId field
+    // on a command is deliberately ignored: it is client-controlled.
+    if (type == Cmd.login) {
+      await _login(ch, requestId, payload);
+      return;
+    }
+    final userId = authInfo.userId;
+    if (userId.isEmpty) {
       ch.sink.add(jsonEncode({
-        'kind': 'ack',
+        'kind': 'error',
         'requestId': requestId,
-        'duplicate': true,
-        'result': jsonDecode(prev.resultJson),
+        'error': 'login_required',
       }));
       return;
     }
@@ -228,7 +236,6 @@ class HostServer {
       }));
       return;
     }
-    // enforce device-user binding (managers exempt)
     if (!await _deviceBound(deviceId, userId)) {
       ch.sink.add(jsonEncode({
         'kind': 'error',
@@ -237,9 +244,6 @@ class HostServer {
       }));
       return;
     }
-    final payload = m['payload'] is Map
-        ? Map<String, dynamic>.from(m['payload'] as Map)
-        : <String, dynamic>{};
     if (type == Cmd.sync) {
       return _sync(
         ch,
@@ -309,6 +313,41 @@ class HostServer {
     unawaited(_enqueuePrints(type, result));
   }
 
+  Future<void> _login(
+    WebSocketChannel ch,
+    String requestId,
+    Map<String, dynamic> payload,
+  ) async {
+    final identifier = (payload['identifier'] as String?)?.trim() ?? '';
+    final pin = payload['pin'] as String? ?? '';
+    if (identifier.isEmpty || pin.isEmpty) {
+      ch.sink.add(jsonEncode({
+        'kind': 'error',
+        'requestId': requestId,
+        'error': 'invalid_credentials',
+      }));
+      return;
+    }
+    final user = await _auth.loginByIdentifier(identifier, pin);
+    if (user == null) {
+      ch.sink.add(jsonEncode({
+        'kind': 'error',
+        'requestId': requestId,
+        'error': 'invalid_credentials',
+      }));
+      return;
+    }
+    // No ProcessedRequests record: never persist a payload containing a PIN.
+    final deviceId = _authed[ch]!.deviceId;
+    _authed[ch] = (deviceId: deviceId, userId: user.id);
+    _deviceUser[deviceId] = user.id;
+    ch.sink.add(jsonEncode({
+      'kind': 'ack',
+      'requestId': requestId,
+      'result': {'id': user.id, 'name': user.name, 'role': user.role},
+    }));
+  }
+
   Map<String, dynamic> _orderJson(Order o, List<OrderItem> items) => {
         'id': o.id,
         'orderNo': o.orderNo,
@@ -362,6 +401,14 @@ class HostServer {
     return v is bool ? v : fallback;
   }
 
+  Future<String> _settingString(String key, String fallback) async {
+    final r = await (db.select(db.settings)..where((t) => t.key.equals(key)))
+        .getSingleOrNull();
+    if (r == null) return fallback;
+    final v = jsonDecode(r.valueJson);
+    return v is String ? v : fallback;
+  }
+
   Future<void> _recalc(String orderId) async {
     final items = await (db.select(db.orderItems)
           ..where((t) => t.orderId.equals(orderId)))
@@ -386,14 +433,19 @@ class HostServer {
     final service = (subtotal * servicePctBp) ~/ 10000;
     final gross = subtotal - effectiveDiscount + service;
     final taxableGross = serviceTaxable ? gross : subtotal - effectiveDiscount;
-    final tax = taxableGross - ((taxableGross * 10000) ~/ (10000 + taxRateBp));
+    final taxMode = await _settingString('taxMode', 'inclusive');
+    final exclusive = taxMode == 'exclusive';
+    final tax = exclusive
+        ? (taxableGross * taxRateBp) ~/ 10000
+        : taxableGross - ((taxableGross * 10000) ~/ (10000 + taxRateBp));
+    final total = exclusive ? gross + tax : gross;
     await (db.update(db.orders)..where((t) => t.id.equals(orderId))).write(
       OrdersCompanion(
         subtotal: Value(subtotal),
         discount: Value(effectiveDiscount),
         service: Value(service),
         tax: Value(tax),
-        total: Value(gross),
+        total: Value(total),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -567,8 +619,19 @@ class HostServer {
           final u = await (db.select(db.users)
                 ..where((t) => t.id.equals(userId)))
               .getSingle();
-          final disc = pl['discount'];
-          if (disc is! int || disc < 0 || disc > o.subtotal) {
+          final type = _discountType(pl['discountType']);
+          final raw = pl['discount'];
+          if (raw is! int || raw < 0) {
+            throw StateError('invalid discount');
+          }
+          // 'percent' is expressed in basis points and converted to an amount
+          // here so a client can never send a precomputed discount it chose.
+          final disc = type == 'percent'
+              ? (raw > 10000
+                  ? throw StateError('invalid discount')
+                  : (o.subtotal * raw) ~/ 10000)
+              : raw;
+          if (disc > o.subtotal) {
             throw StateError('invalid discount');
           }
           if (u.role != 'manager' && !u.canDiscount) {
@@ -583,7 +646,7 @@ class HostServer {
           await (db.update(db.orders)..where((t) => t.id.equals(oid))).write(
             OrdersCompanion(
               discount: Value(disc),
-              discountType: Value(_discountType(pl['discountType'])),
+              discountType: Value(type),
               discountReason: Value(pl['reason'] as String?),
               discountApprovedBy: Value(userId),
             ),
@@ -602,7 +665,7 @@ class HostServer {
             },
             newValues: {
               'discount': disc,
-              'discountType': pl['discountType'],
+              'discountType': type,
               'discountReason': pl['reason']
             },
           );
@@ -1582,9 +1645,10 @@ class HostServer {
       case Cmd.devicePairApprove:
         {
           final did = pl['deviceId'] as String;
+          // The token is always server-generated; clients cannot choose it.
           await approveDevice(
             did,
-            (pl['token'] as String?) ?? const Uuid().v4(),
+            const Uuid().v4(),
             pairingCode: pl['pairingCode'] as String?,
           );
           final d = await (db.select(db.devices)
@@ -1725,14 +1789,28 @@ class HostServer {
         final mo = Map<String, dynamic>.from(m as Map);
         final optId = mo['modifierOptionId'] as String?;
         if (optId == null || optId.isEmpty) continue;
-        final adj = (mo['priceAdjustment'] as int?) ?? 0;
+        final opt = await (db.select(db.modifierOptions)
+              ..where((t) => t.id.equals(optId)))
+            .getSingleOrNull();
+        if (opt == null || !opt.isActive) {
+          throw StateError('invalid modifier option');
+        }
+        final linked = await (db.select(db.menuItemModifierGroups)
+              ..where((t) => t.menuItemId.equals(mi.id) &
+                  t.modifierGroupId.equals(opt.groupId)))
+            .getSingleOrNull();
+        if (linked == null) {
+          throw StateError('modifier option not allowed for item');
+        }
+        // Price always comes from the database; the client-supplied value is
+        // ignored so it cannot reduce the order total.
         await db
             .into(db.orderItemModifiers)
             .insert(OrderItemModifiersCompanion.insert(
               id: const Uuid().v4(),
               orderItemId: itemId,
               modifierOptionId: optId,
-              priceAdjustment: Value(adj),
+              priceAdjustment: Value(opt.priceAdjustment),
             ));
       }
       inserted.add({'id': itemId, 'menuItemId': mi.id});
@@ -1915,6 +1993,7 @@ class HostServer {
       code: code,
       expiry: DateTime.now().add(const Duration(minutes: 5)),
     );
+    _pairingFailures.remove(deviceId);
     ch.sink.add(jsonEncode({
       'kind': 'pending',
       'pairingCode': code,
@@ -2116,6 +2195,12 @@ class HostServer {
     };
   }
 
+  Future<String?> _roleForUser(String userId) async {
+    if (userId.isEmpty) return null;
+    final u = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+    return u?.role;
+  }
+
   Future<void> _pushSnapshot() async {
     final Map<String, dynamic> snap;
     try {
@@ -2125,9 +2210,12 @@ class HostServer {
       return;
     }
     final dead = <WebSocketChannel>[];
-    for (final ch in _authed.keys.toList()) {
+    for (final entry in _authed.entries) {
+      final ch = entry.key;
+      final role = await _roleForUser(entry.value.userId);
+      final scoped = scopeSnapshot(snap, role);
       try {
-        ch.sink.add(jsonEncode({'kind': 'snapshot', ...snap}));
+        ch.sink.add(jsonEncode({'kind': 'snapshot', ...scoped}));
       } catch (_) {
         dead.add(ch);
       }
@@ -2160,24 +2248,38 @@ class HostServer {
     String? pairingCode,
   }) async {
     final pc = _pairingCodes[id];
-    if (pc != null && DateTime.now().isAfter(pc.expiry)) {
+    if (pc == null) throw StateError('no pending pairing');
+    if (DateTime.now().isAfter(pc.expiry)) {
+      _pairingCodes.remove(id);
       throw StateError('pairing code expired');
     }
-    if (pairingCode != null && pc?.code != pairingCode) {
+    if (pairingCode != pc.code) {
+      final fails = (_pairingFailures[id] ?? 0) + 1;
+      _pairingFailures[id] = fails;
+      if (fails >= 5) {
+        _pairingCodes.remove(id);
+        _pairingFailures.remove(id);
+        throw StateError('pairing code locked');
+      }
       throw StateError('invalid pairing code');
+    }
+    _pairingFailures.remove(id);
+    final existing =
+        await (db.select(db.devices)..where((t) => t.id.equals(id)))
+            .getSingleOrNull();
+    if (existing == null || existing.status != 'approved') {
+      await _license.ensureDeviceSlotAvailable();
     }
     await (db.update(db.devices)..where((t) => t.id.equals(id))).write(
       DevicesCompanion(status: const Value('approved'), token: Value(token)),
     );
     _pairingCodes.remove(id);
     if (!_deviceChanges.isClosed) _deviceChanges.add(null);
-    if (pc != null) {
-      _tokenHandoff[id] = (
-        token: token,
-        code: pc.code,
-        expiry: DateTime.now().add(const Duration(minutes: 5)),
-      );
-    }
+    _tokenHandoff[id] = (
+      token: token,
+      code: pc.code,
+      expiry: DateTime.now().add(const Duration(minutes: 5)),
+    );
     for (final e
         in _pendingChannels.entries.where((e) => e.value == id).toList()) {
       try {

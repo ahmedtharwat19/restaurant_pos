@@ -60,16 +60,21 @@ class LicenseService {
     return key;
   }
 
+  /// [licenseJson] يُضمَن في الختم حتى لا يمكن رفع الحدود أو تعديل الصلاحيات
+  /// بتعديل ملف قاعدة البيانات مباشرة. تمرير null يُنتج الختم القديم، ويُقبل
+  /// فقط أثناء الترقية ثم يُعاد كتابته بالصيغة الجديدة.
   Future<String> _computeSeal({
     required String rawCode,
     required String activationDate,
     required String lastCheckDate,
     required int? remainingDays,
     required String deviceFingerprint,
+    String? licenseJson,
   }) async {
     final key = await _integrityKey();
-    final payload =
+    final base =
         '$rawCode|$activationDate|$lastCheckDate|$remainingDays|$deviceFingerprint';
+    final payload = licenseJson == null ? base : '$base|$licenseJson';
     return Hmac(sha256, key).convert(utf8.encode(payload)).toString();
   }
 
@@ -119,12 +124,14 @@ class LicenseService {
       totalDays: _localDemoDays,
     );
 
+    final licenseJson = jsonEncode(license.toJson());
     final seal = await _computeSeal(
       rawCode: _localDemoMarker,
       activationDate: nowIso,
       lastCheckDate: nowIso,
       remainingDays: _localDemoDays,
       deviceFingerprint: fingerprint,
+      licenseJson: licenseJson,
     );
 
     await db.customStatement(
@@ -133,7 +140,7 @@ class LicenseService {
       'VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
         1,
-        jsonEncode(license.toJson()),
+        licenseJson,
         nowIso,
         nowIso,
         _localDemoDays,
@@ -180,11 +187,15 @@ class LicenseService {
       return 'license_error_expired';
     }
 
+    final features = (decoded['features'] as List?)
+        ?.map((e) => e.toString())
+        .toList();
     final license = LicenseData(
       customerName: decoded['customerName'] as String,
       maxUsers: decoded['maxUsers'] as int,
       maxDevices: decoded['maxDevices'] as int,
       plan: plan,
+      features: features ?? const <String>[],
       issuedAt: issuedAt,
       expiresAt: expiresAt,
       totalDays: (issuedAt != null && expiresAt != null)
@@ -194,6 +205,7 @@ class LicenseService {
 
     final nowIso = now.toIso8601String();
     final remaining = expiresAt?.difference(now).inDays;
+    final licenseJson = jsonEncode(license.toJson());
 
     final seal = await _computeSeal(
       rawCode: rawCodeText,
@@ -201,6 +213,7 @@ class LicenseService {
       lastCheckDate: nowIso,
       remainingDays: remaining,
       deviceFingerprint: currentFingerprint,
+      licenseJson: licenseJson,
     );
 
     await db.customStatement(
@@ -209,7 +222,7 @@ class LicenseService {
       'VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
         1,
-        jsonEncode(license.toJson()),
+        licenseJson,
         nowIso,
         nowIso,
         remaining,
@@ -253,14 +266,24 @@ class LicenseService {
     final rawCode = row.rawCode;
     final storedSeal = row.integritySeal;
 
-    final expectedSeal = await _computeSeal(
+    // الختم الجديد يغطي بيانات الترخيص أيضًا. الختم القديم يُقبل لمرة واحدة
+    // ثم يُعاد كتابته بالصيغة الجديدة حتى لا تُقفل التراخيص المُفعّلة قديمًا.
+    final currentSeal = await _computeSeal(
+      rawCode: rawCode,
+      activationDate: row.activatedAt,
+      lastCheckDate: row.lastCheckDate,
+      remainingDays: row.remainingDays,
+      deviceFingerprint: fingerprint,
+      licenseJson: row.licenseJson,
+    );
+    final legacySeal = await _computeSeal(
       rawCode: rawCode,
       activationDate: row.activatedAt,
       lastCheckDate: row.lastCheckDate,
       remainingDays: row.remainingDays,
       deviceFingerprint: fingerprint,
     );
-    if (expectedSeal != storedSeal) {
+    if (storedSeal != currentSeal && storedSeal != legacySeal) {
       return const LicenseCheckResult(false, 'license_error_data_tampered');
     }
 
@@ -269,48 +292,62 @@ class LicenseService {
       return const LicenseCheckResult(false, 'license_error_clock_changed');
     }
 
+    late final LicenseData license;
     if (rawCode == _localDemoMarker) {
-      final licenseData = LicenseData.fromJson(
-        jsonDecode(row.licenseJson) as Map<String, dynamic>,
-      );
-      final expiresAt = licenseData.expiresAt;
-      if (expiresAt == null) {
+      // الديمو بياناته ثابتة؛ تُستعاد من تاريخ التفعيل المُختوم بدل الثقة
+      // بـ license_json القابل للتعديل محليًا.
+      final issuedAt = DateTime.tryParse(row.activatedAt);
+      if (issuedAt == null) {
         return const LicenseCheckResult(false, 'license_error_data_tampered');
       }
-      if (now.isAfter(expiresAt)) {
-        return const LicenseCheckResult(false, 'license_error_expired');
+      license = LicenseData(
+        customerName: 'Trial',
+        maxUsers: 1,
+        maxDevices: 1,
+        plan: 'demo',
+        issuedAt: issuedAt,
+        expiresAt: issuedAt.add(const Duration(days: _localDemoDays)),
+        totalDays: _localDemoDays,
+      );
+    } else {
+      Map<String, dynamic>? decoded;
+      try {
+        decoded = await LicenseCrypto.verifyAndDecode(
+          licenseFileBytes: base64Url.decode(rawCode),
+          publicKeyBase64Url: _publicKeyBase64,
+        );
+      } catch (_) {
+        decoded = null;
       }
-      final remaining = expiresAt.difference(now).inDays;
-      await _updateLastCheck(
-        db: db,
-        rawCode: rawCode,
-        row: row,
-        fingerprint: fingerprint,
-        remaining: remaining,
-        now: now,
+      if (decoded == null) {
+        return const LicenseCheckResult(false, 'license_error_data_tampered');
+      }
+      final issuedAt = decoded['issuedAt'] as DateTime?;
+      if (issuedAt != null &&
+          now.isBefore(issuedAt.subtract(_clockSkewTolerance))) {
+        return const LicenseCheckResult(false, 'license_error_clock_changed');
+      }
+      license = LicenseData(
+        customerName: decoded['customerName'] as String,
+        maxUsers: decoded['maxUsers'] as int,
+        maxDevices: decoded['maxDevices'] as int,
+        plan: decoded['plan'] as String? ?? 'custom',
+        features: (decoded['features'] as List?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const <String>[],
+        issuedAt: issuedAt,
+        expiresAt: decoded['expiresAt'] as DateTime?,
       );
-      return LicenseCheckResult(true, 'ok', remainingDays: remaining);
     }
 
-    Map<String, dynamic>? decoded;
-    try {
-      decoded = await LicenseCrypto.verifyAndDecode(
-        licenseFileBytes: base64Url.decode(rawCode),
-        publicKeyBase64Url: _publicKeyBase64,
-      );
-    } catch (_) {
-      decoded = null;
-    }
-    if (decoded == null) {
-      return const LicenseCheckResult(false, 'license_error_data_tampered');
-    }
-
-    final expiresAt = decoded['expiresAt'] as DateTime?;
+    final expiresAt = license.expiresAt;
     if (expiresAt != null && now.isAfter(expiresAt)) {
       return const LicenseCheckResult(false, 'license_error_expired');
     }
 
     final remaining = expiresAt?.difference(now).inDays;
+    final canonicalJson = jsonEncode(license.toJson());
     await _updateLastCheck(
       db: db,
       rawCode: rawCode,
@@ -318,6 +355,7 @@ class LicenseService {
       fingerprint: fingerprint,
       remaining: remaining,
       now: now,
+      licenseJson: canonicalJson,
     );
     return LicenseCheckResult(true, 'ok', remainingDays: remaining);
   }
@@ -329,6 +367,7 @@ class LicenseService {
     required String fingerprint,
     required int? remaining,
     required DateTime now,
+    required String licenseJson,
   }) async {
     final nowIso = now.toIso8601String();
     final newSeal = await _computeSeal(
@@ -337,10 +376,11 @@ class LicenseService {
       lastCheckDate: nowIso,
       remainingDays: remaining,
       deviceFingerprint: fingerprint,
+      licenseJson: licenseJson,
     );
     await db.customStatement(
-      'UPDATE license_table SET last_check_date = ?, remaining_days = ?, integrity_seal = ? WHERE id = 1',
-      [nowIso, remaining, newSeal],
+      'UPDATE license_table SET license_json = ?, last_check_date = ?, remaining_days = ?, integrity_seal = ? WHERE id = 1',
+      [licenseJson, nowIso, remaining, newSeal],
     );
   }
 
@@ -350,6 +390,36 @@ class LicenseService {
     return LicenseData.fromJson(
       jsonDecode(rows.first.licenseJson) as Map<String, dynamic>,
     );
+  }
+
+  Future<bool> hasFeature(String feature) async =>
+      (await getActiveLicense())?.hasFeature(feature) ?? false;
+
+  /// تُستدعى قبل إضافة مستخدم. غياب الترخيص يعني عدم وجود قيد (حالة الاختبار
+  /// أو قبل التفعيل)، لكن التطبيق نفسه محجوز خلف LicenseGate.
+  Future<void> ensureUserSlotAvailable() async {
+    final license = await getActiveLicense();
+    if (license == null) return;
+    final limit = license.effectiveMaxUsers;
+    if (limit <= 0) return;
+    final rows = await db
+        .customSelect('SELECT COUNT(*) AS c FROM users WHERE is_active = 1')
+        .get();
+    final count = (rows.first.data['c'] as num?)?.toInt() ?? 0;
+    if (count >= limit) throw StateError('license_error_user_limit');
+  }
+
+  /// تُستدعى قبل اعتماد جهاز جديد. الأجهزة المعتمدة فقط تُحتسب.
+  Future<void> ensureDeviceSlotAvailable() async {
+    final license = await getActiveLicense();
+    if (license == null) return;
+    final limit = license.effectiveMaxDevices;
+    if (limit <= 0) return;
+    final rows = await db
+        .customSelect("SELECT COUNT(*) AS c FROM devices WHERE status = 'approved'")
+        .get();
+    final count = (rows.first.data['c'] as num?)?.toInt() ?? 0;
+    if (count >= limit) throw StateError('license_error_device_limit');
   }
 
   Future<int?> getRemainingDaysDisplay() async {

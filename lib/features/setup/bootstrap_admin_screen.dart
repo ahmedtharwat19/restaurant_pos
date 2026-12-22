@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:easy_localization/easy_localization.dart';
 
@@ -94,11 +94,11 @@ class _BootstrapAdminScreenState extends ConsumerState<BootstrapAdminScreen> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: _adminIdController,
-                      decoration: InputDecoration(
-                        labelText: 'manager.id'.tr(),
-                        hintText: 'manager.id_hint'.tr(),
-                        border: const OutlineInputBorder(),
-                      ),
+                    decoration: InputDecoration(
+                      labelText: 'manager.id'.tr(),
+                      hintText: 'manager.id_hint'.tr(),
+                      border: const OutlineInputBorder(),
+                    ),
                   ),
                   const SizedBox(height: 16),
                   TextField(

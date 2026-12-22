@@ -1,5 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/widgets/app_brand.dart';
@@ -71,14 +71,16 @@ class SetupScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                           onTap: () async {
                             final prefs = await SharedPreferences.getInstance();
-                            await prefs.setString('device_role', r['id'] as String);
+                            await prefs.setString(
+                                'device_role', r['id'] as String);
                             if (context.mounted) {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => (r['id'] as String) == 'cashier_host'
-                                      ? const PinScreen()
-                                      : const ConnectHostScreen(),
+                                  builder: (_) =>
+                                      (r['id'] as String) == 'cashier_host'
+                                          ? const PinScreen()
+                                          : const ConnectHostScreen(),
                                 ),
                               );
                             }
@@ -91,23 +93,33 @@ class SetupScreen extends StatelessWidget {
                                   width: 48,
                                   height: 48,
                                   decoration: BoxDecoration(
-                                    color: AppBrand.primary.withValues(alpha: 0.08),
+                                    color: AppBrand.primary
+                                        .withValues(alpha: 0.08),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: Icon(_iconFor(r['id'] as String), color: AppBrand.primary),
+                                  child: Icon(_iconFor(r['id'] as String),
+                                      color: AppBrand.primary),
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Text(r['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                                      Text(r['name'] as String,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 15)),
                                       const SizedBox(height: 4),
-                                      Text(_descFor(r['id'] as String), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                                      Text(_descFor(r['id'] as String),
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.grey.shade700)),
                                     ],
                                   ),
                                 ),
-                                const Icon(Icons.arrow_forward_ios, size: 16, color: Color(0xFF8A97A5)),
+                                const Icon(Icons.arrow_forward_ios,
+                                    size: 16, color: Color(0xFF8A97A5)),
                               ],
                             ),
                           ),
@@ -118,7 +130,9 @@ class SetupScreen extends StatelessWidget {
                     return Column(
                       children: [
                         for (final w in children)
-                          Padding(padding: const EdgeInsets.only(bottom: 10), child: w),
+                          Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: w),
                       ],
                     );
                   }
@@ -145,7 +159,8 @@ class SetupScreen extends StatelessWidget {
                       Expanded(
                         child: Text(
                           'setup.client_waiting'.tr(),
-                          style: TextStyle(color: Colors.grey.shade800, fontSize: 12),
+                          style: TextStyle(
+                              color: Colors.grey.shade800, fontSize: 12),
                         ),
                       ),
                     ],

@@ -216,7 +216,7 @@ class WsClient {
     sendRaw(msg);
     try {
       return await completer.future.timeout(
-        const Duration(seconds: 5),
+        const Duration(seconds: 15),
         onTimeout: () => {'error': 'timeout'},
       );
     } finally {

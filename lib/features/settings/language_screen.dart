@@ -1,12 +1,13 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/localization/l10n.dart';
+import '../../core/widgets/app_brand.dart';
 
 class LanguageScreen extends StatelessWidget {
   const LanguageScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('language.title'.tr())),
+        appBar: AppBar(title: Row(children: [const AppLogo(size: 32), const SizedBox(width: 10), Text('language.title'.tr())])),
         body: ListView(children: [
           _tile(context, L10n.arabic, 'language.arabic'.tr()),
           _tile(context, L10n.english, 'language.english'.tr()),

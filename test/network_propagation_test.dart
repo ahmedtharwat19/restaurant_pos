@@ -64,6 +64,11 @@ void main() {
         kds.authenticated.value &&
         accountant.authenticated.value);
 
+    // A device must authenticate with its PIN before any command is accepted.
+    await _login(cashier, 'cashier-1');
+    await _login(kds, 'kds-1');
+    await _login(accountant, 'accountant-1');
+
     final kdsOrder = kds.events
         .firstWhere((m) => m['type'] == Evt.orderCreated,
             orElse: () => fail('KDS did not receive ORDER_CREATED'))
@@ -152,6 +157,56 @@ void main() {
       containsAll(['mi_shawarma', 'mi_fries']),
     );
   });
+
+  test('forged userId cannot escalate a device session', () async {
+    await server.start(port: 0);
+    final port = server.port!;
+    final client = WsClient(Outbox());
+    addTearDown(() async {
+      await client.dispose();
+    });
+    await client.connect('127.0.0.1', port, 'dev-cashier', 'cashier-token',
+        name: 'Cashier', role: 'cashier');
+    await _waitUntil(() => client.authenticated.value);
+    await _login(client, 'cashier-1');
+
+    // Claiming an admin id in the payload must not grant admin rights.
+    final forged = await client.sendCommand(
+      Msg.command(Cmd.createCategory, 'req-forged', 'dev-cashier', 'admin-1',
+          {'id': 'cat-forged', 'name': 'محاولة'}),
+      'req-forged',
+    );
+    expect(forged['error'], 'forbidden');
+
+    // Switching identity requires proving the manager PIN to the server.
+    final loginId = 'login-admin';
+    final adminLogin = await client.sendCommand(
+      Msg.command(Cmd.login, loginId, '', '', {
+        'identifier': 'admin-1',
+        'pin': '1234',
+      }),
+      loginId,
+    );
+    expect(adminLogin['error'], isNull, reason: '${adminLogin['error']}');
+    final created = await client.sendCommand(
+      Msg.command(Cmd.createCategory, 'req-admin-cat', 'dev-cashier',
+          'cashier-1', {'id': 'cat-ok', 'name': 'مشروبات'}),
+      'req-admin-cat',
+    );
+    expect(created['error'], isNull, reason: '${created['error']}');
+  });
+}
+
+Future<void> _login(WsClient client, String identifier) async {
+  final reqId = 'login-$identifier';
+  final res = await client.sendCommand(
+    Msg.command(Cmd.login, reqId, '', '', {
+      'identifier': identifier,
+      'pin': '1234',
+    }),
+    reqId,
+  );
+  expect(res['error'], isNull, reason: 'login $identifier: ${res['error']}');
 }
 
 Future<void> _insertUser(

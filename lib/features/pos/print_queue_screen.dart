@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart' hide Column;
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap.dart';
@@ -86,14 +86,15 @@ class _PrintQueueScreenState extends ConsumerState<PrintQueueScreen> {
                     final j = _jobs[i];
                     final failed = j['status'] == 'failed';
                     return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      margin: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
                       child: ListTile(
                         title: Text('${j['kind']} • ${j['printerId']}'),
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                             Text(
+                            Text(
                               'print_queue.status'
                                   .tr(args: [j['status'], j['retries']]),
                             ),

@@ -34,17 +34,25 @@ class Outbox {
         m.remove(id);
         await p.setString(_k, jsonEncode(m));
         await p.remove('attempts_$id');
+        await p.remove('last_attempt_$id');
       });
 
+  /// يعيد الإرسال بلا سقف ثابت؛ الخادم يمنع التكرار عبر ProcessedRequests.
+  /// التأخير يتضاعف حتى دقيقة حتى لا نغرق الخادم أثناء الانقطاع.
   Future<void> flush(void Function(String) send) => _serialized(() async {
         final p = await SharedPreferences.getInstance();
         final m =
             Map<String, String>.from(jsonDecode(p.getString(_k) ?? '{}') as Map);
+        final now = DateTime.now().millisecondsSinceEpoch;
         for (final e in m.entries) {
-          final k = 'attempts_${e.key}';
-          final n = (p.getInt(k) ?? 0) + 1;
-          await p.setInt(k, n);
-          if (n <= 20) send(e.value);
+          final attempts = p.getInt('attempts_${e.key}') ?? 0;
+          final last = p.getInt('last_attempt_${e.key}') ?? 0;
+          final step = attempts > 6 ? 6 : attempts;
+          final backoffMs = 1000 << step;
+          if (now - last < backoffMs) continue;
+          await p.setInt('attempts_${e.key}', attempts + 1);
+          await p.setInt('last_attempt_${e.key}', now);
+          send(e.value);
         }
       });
 }

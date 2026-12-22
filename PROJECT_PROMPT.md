@@ -91,7 +91,7 @@ flutter run -d <android>     # عميل (ويتر/KDS/مدير/محاسب)
   - **KDS فعّال (`SET_ITEM_STATUS`)**، **ويتر فعّال (`CREATE_ORDER`)**، **واجهة مرتجع (`REFUND`) في شاشة المحاسب**، **إغلاق وردية داخل POS**.
   - **تفقيط المبلغ بالحروف** (عربي/إنجليزي) في الإيصال وتقرير Z، و**إدخال المبالغ بالجنيه** مع تخزين بالقرش، وتصدير **CSV** لتقرير Z، و`MenuItems.barcode` (Schema v7). وشاشة المحاسب تعرض إجمالي المدفوعات بالحروف، و`Money.parseOrNull` يدعم الفاصلة العشرية ومفاتيح الآلة.
 - ما تبقى (عناصر بسيطة غير واجبة):
-  - ⚠️ مفتاح تعريب `app.title` لا يُحل على ويندوز (`[WARNING] Localization key [app.title] not found`).
+  - ✅ تم إصلاح تحميل الترجمة: `MaterialApp` في جذر التطبيق و`assets/translations/{ar,en}.json` هما المصدر الوحيد (لا `CodegenLoader`).
   - ⚠️ ملفات أيقونات PNG (`puresip_logo_48/72/144/192/512.png`) غير موجودة؛ يُستخدم SVG حالياً.
 - ملفات الاختبار الجديدة: `test/modifier_commands_test.dart` (6 اختبارات)، `test/table_merge_split_test.dart` (6 اختبارات)، `test/inventory_deduction_test.dart` (3 اختبارات)، `test/amount_in_words_test.dart` (18 اختبارًا)، `test/money_test.dart` (17 اختبارًا).
 

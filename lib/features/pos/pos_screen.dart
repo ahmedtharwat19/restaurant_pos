@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' hide Column;
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -144,7 +144,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       builder: (ctx) => AlertDialog(
         title: Text('shift.close_title'.tr()),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('shift.opening_cash_pos'.tr(args: [Money.format(_shift!['openingCash'] as int)])),
+          Text('pos.opening_cash_pos'
+              .tr(args: [Money.format(_shift!['openingCash'] as int)])),
           const SizedBox(height: 12),
           TextField(
             controller: amountCtrl,
@@ -191,7 +192,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             ),
             actions: [
               FilledButton(
-                  onPressed: () => Navigator.pop(ctx), child: Text('common.done'.tr())),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text('common.done'.tr())),
             ],
           ),
         );
@@ -408,15 +410,16 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         content: TextField(
           controller: ctrl,
           autofocus: true,
-            decoration: InputDecoration(
-              hintText: 'pos.note_hint'.tr(),
-              border: OutlineInputBorder(),
-            ),
+          decoration: InputDecoration(
+            hintText: 'pos.note_hint'.tr(),
+            border: OutlineInputBorder(),
+          ),
           maxLines: 2,
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text('common.cancel'.tr())),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('common.cancel'.tr())),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
               child: Text('common.save'.tr())),
@@ -628,17 +631,18 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-             title: Text('pos.payment_success'.tr()),
-             content: Text(
-               'pos.payment_content'.tr(namedArgs: {
-                 'total': Money.format(_total),
-                 'paid': Money.format(paid),
-                 'change': Money.format(change),
-               }),
-             ),
+            title: Text('pos.payment_success'.tr()),
+            content: Text(
+              'pos.payment_content'.tr(namedArgs: {
+                'total': Money.format(_total),
+                'paid': Money.format(paid),
+                'change': Money.format(change),
+              }),
+            ),
             actions: [
               FilledButton(
-                  onPressed: () => Navigator.pop(ctx), child: Text('common.done'.tr()))
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text('common.done'.tr()))
             ],
           ),
         );
@@ -683,7 +687,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text('common.close'.tr())),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('common.close'.tr())),
         ],
       ),
     );
@@ -715,7 +720,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-             Text('pos.table_ops'.tr(),
+            Text('pos.table_ops'.tr(),
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
             const SizedBox(height: 12),
             ListTile(
@@ -737,7 +742,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             if (_selectedTableId != null)
               ListTile(
                 leading: const Icon(Icons.check_circle),
-                title: Text('pos.current_table'.tr(args: [_selectedTableName ?? ''])),
+                title: Text(
+                    'pos.current_table'.tr(args: [_selectedTableName ?? ''])),
                 onTap: () => Navigator.pop(ctx),
               ),
           ],
@@ -894,7 +900,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-               Text('pos.select_items_split'.tr(),
+              Text('pos.select_items_split'.tr(),
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               const SizedBox(height: 12),
               Expanded(
@@ -932,7 +938,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                     onPressed: selected.isEmpty
                         ? null
                         : () => Navigator.pop(ctx, selected.toList()),
-                     child: Text('common.ok'.tr()),
+                    child: Text('common.ok'.tr()),
                   ),
                 ],
               ),
@@ -948,7 +954,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         'available' => 'tables.available'.tr(),
         'occupied' => 'tables.occupied'.tr(),
         'reserved' => 'tables.reserved'.tr(),
-        'cleaning' => 'tables.clearing'.tr(),
+        'cleaning' => 'tables.cleaning'.tr(),
         _ => s,
       };
 
@@ -970,13 +976,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                 Text(
-                   'pos.goto_pos'.tr(),
-                   style: TextStyle(
-                       fontWeight: FontWeight.w700,
-                       fontSize: 18,
-                       color: Color(0xFF1A2B3C)),
-                 ),
+                Text(
+                  'pos.goto_pos'.tr(),
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 18,
+                      color: Color(0xFF1A2B3C)),
+                ),
                 Text(
                   _activeOrderNo != null
                       ? 'طلب $_activeOrderNo • ${_statusAr(_activeOrderStatus)}'
@@ -1080,7 +1086,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                         Text('shift.shift_open_status'.tr(),
+                        Text('shift.shift_open_status'.tr(),
                             style: TextStyle(
                                 fontWeight: FontWeight.w700, fontSize: 14)),
                         const SizedBox(height: 2),
@@ -1091,7 +1097,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       ],
                     ),
                   ),
-                   Text('shift.close_from_above'.tr(),
+                  Text('shift.close_from_above'.tr(),
                       style: TextStyle(
                           fontSize: 11,
                           color: Color(0xFFB26A00),
@@ -1319,14 +1325,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                     color: Color(0xFF1F4E5F)),
                 const SizedBox(width: 8),
                 Expanded(
-                     child: Text('pos.current_order'.tr(),
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  child: Text('pos.current_order'.tr(),
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 ),
                 if (_cart.isNotEmpty)
                   TextButton.icon(
                     onPressed: _busy ? null : _clearCart,
                     icon: const Icon(Icons.delete_outline, size: 18),
-                     label: Text('pos.clear_cart'.tr()),
+                    label: Text('pos.clear_cart'.tr()),
                     style: TextButton.styleFrom(
                         foregroundColor: Colors.red.shade700),
                   ),
@@ -1392,7 +1399,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                         decoration: BoxDecoration(
                             color: const Color(0xFFE8F1F4),
                             borderRadius: BorderRadius.circular(6)),
-                         child: Text('pos.line_sent'.tr(),
+                        child: Text('pos.line_sent'.tr(),
                             style: TextStyle(
                                 fontSize: 10, color: Color(0xFF1F4E5F))),
                       ),
@@ -1429,7 +1436,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 if (line.notes != null && line.notes!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text('pos.note_text'.tr(namedArgs: {'note': line.notes ?? ''}),
+                    child: Text(
+                        'pos.note_text'
+                            .tr(namedArgs: {'note': line.notes ?? ''}),
                         style: TextStyle(
                             fontSize: 11, color: Colors.orange.shade800)),
                   ),
@@ -1451,12 +1460,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       const SizedBox(width: 12),
                       InkWell(
                         onTap: () => _removeLine(line),
-                         child: Padding(
-                           padding: EdgeInsets.only(top: 4),
-                            child: Text('pos.delete_line'.tr(),
-                               style: TextStyle(
-                                   fontSize: 11,
-                                   color: Color(0xFFB3261E),
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 4),
+                          child: Text('pos.delete_line'.tr(),
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFFB3261E),
                                   fontWeight: FontWeight.w600)),
                         ),
                       ),
@@ -1517,15 +1526,16 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           Row(
             children: [
               Expanded(
-                  child: Text('${'pos.discount'.tr()} ج.م',
-                      style: TextStyle(color: Color(0xFF5A6A7A))),
+                child: Text('${'pos.discount'.tr()} ج.م',
+                    style: TextStyle(color: Color(0xFF5A6A7A))),
               ),
               SizedBox(
                 width: 110,
                 height: 36,
                 child: TextField(
                   controller: _discountCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
                   textAlign: TextAlign.center,
                   decoration: const InputDecoration(
                       isDense: true,
@@ -1553,7 +1563,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   child: Text('pos.grand_total'.tr(),
                       style: TextStyle(
                           fontSize: 18, fontWeight: FontWeight.w800))),
-              Text('finance.amount_egp'.tr(namedArgs: {'amount': Money.format(_total)}),
+              Text(
+                  'finance.amount_egp'
+                      .tr(namedArgs: {'amount': Money.format(_total)}),
                   style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -1771,12 +1783,18 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                       child: DropdownButtonFormField<String>(
                         initialValue: row.method,
                         decoration: InputDecoration(
-                            isDense: true, labelText: 'pos.payment_method'.tr()),
+                            isDense: true,
+                            labelText: 'pos.payment_method'.tr()),
                         items: [
-                          DropdownMenuItem(value: 'cash', child: Text('accountant.cash'.tr())),
-                          DropdownMenuItem(value: 'card', child: Text('accountant.card'.tr())),
                           DropdownMenuItem(
-                              value: 'wallet', child: Text('finance.z_wallet'.tr())),
+                              value: 'cash',
+                              child: Text('accountant.cash'.tr())),
+                          DropdownMenuItem(
+                              value: 'card',
+                              child: Text('accountant.card'.tr())),
+                          DropdownMenuItem(
+                              value: 'wallet',
+                              child: Text('finance.z_wallet'.tr())),
                         ],
                         onChanged: (v) =>
                             setState(() => row.method = v ?? 'cash'),
@@ -1786,7 +1804,8 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                     Expanded(
                       child: TextField(
                         controller: row.controller,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
                         decoration: InputDecoration(
                           isDense: true,
                           labelText: 'pos.payment_amount'.tr(),
@@ -1814,7 +1833,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
               child: TextButton.icon(
                 onPressed: _addRow,
                 icon: const Icon(Icons.add),
-                 label: Text('pos.add_payment_method'.tr()),
+                label: Text('pos.add_payment_method'.tr()),
               ),
             ),
             const SizedBox(height: 4),
@@ -1863,7 +1882,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                   if (result.isEmpty) return;
                   Navigator.pop(context, result);
                 },
-           child: Text('pos.confirm_payment'.tr()),
+          child: Text('pos.confirm_payment'.tr()),
         ),
       ],
     );
@@ -1873,7 +1892,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
 class _PayRow {
   _PayRow({required this.method, int amountPiasters = 0})
       : controller = TextEditingController(
-          text: amountPiasters == 0 ? '' : Money.format(amountPiasters));
+            text: amountPiasters == 0 ? '' : Money.format(amountPiasters));
 
   String method;
   final TextEditingController controller;

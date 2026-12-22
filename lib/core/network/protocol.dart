@@ -28,7 +28,8 @@ class Msg {
 }
 
 abstract class Cmd {
-  static const createOrder = 'CREATE_ORDER',
+  static const login = 'LOGIN',
+      createOrder = 'CREATE_ORDER',
       addItems = 'ADD_ITEMS',
       voidItem = 'VOID_ITEM',
       setItemStatus = 'SET_ITEM_STATUS',
