@@ -395,6 +395,7 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                             : () async {
                                 if (Platform.isWindows) {
                                   await LicenseService.instance.close();
+                                  exit(0);
                                 }
                                 SystemNavigator.pop();
                               },
