@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/network/ws_client.dart';
+import '../../core/widgets/app_brand.dart';
 import '../auth/pin_screen.dart';
 
 class PairingScreen extends StatefulWidget {
@@ -21,37 +22,55 @@ class _State extends State<PairingScreen> {
     if (widget.client.authenticated.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PinScreen()));
+          Navigator.pushReplacement(
+              context, MaterialPageRoute(builder: (_) => const PinScreen()));
         }
       });
       return;
     }
     _sub = widget.client.events.listen((m) {
       if (m['kind'] == 'welcome' && mounted) {
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PinScreen()));
+        Navigator.pushReplacement(
+            context, MaterialPageRoute(builder: (_) => const PinScreen()));
       }
     });
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       final exp = widget.client.pairingExpiry.value;
       if (mounted) {
-        setState(() => _left = exp == null ? Duration.zero : exp.difference(DateTime.now()));
+        setState(() => _left =
+            exp == null ? Duration.zero : exp.difference(DateTime.now()));
       }
     });
   }
+
   @override
-  void dispose() { _sub?.cancel(); _tick?.cancel(); super.dispose(); }
+  void dispose() {
+    _sub?.cancel();
+    _tick?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('pairing.title'.tr())),
+        appBar: AppBar(
+          title: Row(children: [
+            const AppLogo(size: 32),
+            const SizedBox(width: 10),
+            Text('pairing.title'.tr()),
+          ]),
+        ),
         body: Center(
           child: ValueListenableBuilder<String?>(
             valueListenable: widget.client.pairingCode,
-            builder: (_, code, __) => Column(mainAxisSize: MainAxisSize.min, children: [
+            builder: (_, code, __) =>
+                Column(mainAxisSize: MainAxisSize.min, children: [
               Text('pairing.hint'.tr()),
               const SizedBox(height: 16),
               Text(code ?? 'pairing.connecting'.tr(),
-                  style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, letterSpacing: 6)),
+                  style: const TextStyle(
+                      fontSize: 48,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 6)),
               const SizedBox(height: 8),
               Text(code == null
                   ? ''

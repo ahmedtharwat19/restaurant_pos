@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' as drift;
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:pdf/pdf.dart';
@@ -13,8 +13,8 @@ import 'package:path/path.dart' as p;
 
 import '../../bootstrap.dart';
 import '../../core/utils/amount_in_words.dart';
-import '../../core/utils/money.dart';
 import '../../core/widgets/app_brand.dart';
+import '../../core/utils/money.dart';
 
 /// Financial overview: sales, refunds, expenses, cash drops, shift totals,
 /// income statement, cash-flow breakdown, expense categories, and period
@@ -360,7 +360,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               const SizedBox(height: 10),
               TextField(
                   controller: amountCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
                       labelText: 'finance.expense_amount'.tr(),
                       helperText: 'finance.expense_amount_hint'.tr())),
@@ -434,7 +435,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               const SizedBox(height: 10),
               TextField(
                   controller: amountCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
                       labelText: 'finance.expense_amount'.tr(),
                       helperText: 'finance.expense_amount_hint'.tr())),
@@ -493,7 +495,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('finance.title'.tr()),
+        title: Row(children: [
+          const AppLogo(size: 32),
+          const SizedBox(width: 10),
+          Text('finance.title'.tr()),
+        ]),
         actions: [
           IconButton(
             tooltip: 'common.refresh'.tr(),
@@ -1239,7 +1245,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
   String _csvCell(String? value) {
     final v = value ?? '';
-    if (v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r')) {
+    if (v.contains(',') ||
+        v.contains('"') ||
+        v.contains('\n') ||
+        v.contains('\r')) {
       return '"${v.replaceAll('"', '""')}"';
     }
     return v;
@@ -1259,8 +1268,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     row(['Orders', _zOrderCount.toString()]);
     row([]);
     row(['Section', 'Label', 'Amount EGP']);
-    row(['Summary', 'Gross sales',
-        _egpCsv(_zCashSales + _zCardSales + _zWalletSales)]);
+    row([
+      'Summary',
+      'Gross sales',
+      _egpCsv(_zCashSales + _zCardSales + _zWalletSales)
+    ]);
     row(['Summary', 'Refunds', _egpCsv(-_zRefunds)]);
     row(['Summary', 'Net sales', _egpCsv(_zNet)]);
     row(['Summary', 'Tax collected', _egpCsv(_zTax)]);
@@ -1280,41 +1292,72 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     if (_salesByTable.isNotEmpty) {
       row(['Sales by table', 'Table', 'Amount EGP']);
       for (final t in _salesByTable) {
-        row(['Sales by table', '${t['tableName']}',
-            _egpCsv(t['amount'] as int)]);
+        row([
+          'Sales by table',
+          '${t['tableName']}',
+          _egpCsv(t['amount'] as int)
+        ]);
       }
       row([]);
     }
     if (_topItems.isNotEmpty) {
-      row(['Top items', 'Item', 'Qty', 'Revenue EGP', 'Cost EGP', 'Profit EGP']);
+      row([
+        'Top items',
+        'Item',
+        'Qty',
+        'Revenue EGP',
+        'Cost EGP',
+        'Profit EGP'
+      ]);
       for (final it in _topItems) {
-        row(['Top items', '${it['name']}', '${it['qty']}',
-            _egpCsv(it['revenue'] as int), _egpCsv(it['cost'] as int),
-            _egpCsv(it['profit'] as int)]);
+        row([
+          'Top items',
+          '${it['name']}',
+          '${it['qty']}',
+          _egpCsv(it['revenue'] as int),
+          _egpCsv(it['cost'] as int),
+          _egpCsv(it['profit'] as int)
+        ]);
       }
       row([]);
     }
     if (_expenseRows.isNotEmpty) {
       row(['Expenses', 'Date', 'Category', 'Description', 'Amount EGP']);
       for (final e in _expenseRows) {
-        row(['Expenses', e.createdAt.toLocal().toIso8601String(),
-            e.category, e.description, _egpCsv(e.amount)]);
+        row([
+          'Expenses',
+          e.createdAt.toLocal().toIso8601String(),
+          e.category,
+          e.description,
+          _egpCsv(e.amount)
+        ]);
       }
       row([]);
     }
     if (_dropRows.isNotEmpty) {
       row(['Cash drops', 'Date', 'Type', 'Reason', 'Amount EGP']);
       for (final d in _dropRows) {
-        row(['Cash drops', d.createdAt.toLocal().toIso8601String(),
-            d.type, d.reason, _egpCsv(d.amount)]);
+        row([
+          'Cash drops',
+          d.createdAt.toLocal().toIso8601String(),
+          d.type,
+          d.reason,
+          _egpCsv(d.amount)
+        ]);
       }
       row([]);
     }
     if (_refundRows.isNotEmpty) {
       row(['Refunds', 'Date', 'Order', 'Method', 'Reason', 'Amount EGP']);
       for (final r in _refundRows) {
-        row(['Refunds', r.createdAt.toLocal().toIso8601String(), r.orderId,
-            r.method, r.reason, _egpCsv(r.amount)]);
+        row([
+          'Refunds',
+          r.createdAt.toLocal().toIso8601String(),
+          r.orderId,
+          r.method,
+          r.reason,
+          _egpCsv(r.amount)
+        ]);
       }
     }
     return b.toString();

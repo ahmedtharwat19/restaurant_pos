@@ -1,10 +1,11 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../bootstrap.dart';
 import '../../core/network/ws_client.dart';
+import '../../core/widgets/app_brand.dart';
 import 'pairing_screen.dart';
 
 class ConnectHostScreen extends ConsumerStatefulWidget {
@@ -18,9 +19,17 @@ class _State extends ConsumerState<ConnectHostScreen> {
   String? _err;
   bool _busy = false;
   @override
-  void initState() { super.initState(); _restore(); }
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
   @override
-  void dispose() { _host.dispose(); _name.dispose(); super.dispose(); }
+  void dispose() {
+    _host.dispose();
+    _name.dispose();
+    super.dispose();
+  }
 
   Future<void> _restore() async {
     final p = await SharedPreferences.getInstance();
@@ -30,7 +39,9 @@ class _State extends ConsumerState<ConnectHostScreen> {
   }
 
   String _roleCode(String r) {
-    if (['kds', 'cashier', 'waiter', 'manager', 'accountant'].contains(r)) return r;
+    if (['kds', 'cashier', 'waiter', 'manager', 'accountant'].contains(r)) {
+      return r;
+    }
     if (r.contains('KDS')) return 'kds';
     if (r == 'ويتر') return 'waiter';
     if (r == 'مدير') return 'manager';
@@ -39,7 +50,10 @@ class _State extends ConsumerState<ConnectHostScreen> {
   }
 
   Future<void> _connect() async {
-    setState(() { _busy = true; _err = null; });
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
     try {
       final p = await SharedPreferences.getInstance();
       var deviceId = p.getString('device_id');
@@ -50,8 +64,8 @@ class _State extends ConsumerState<ConnectHostScreen> {
       await p.setString('host_address', _host.text.trim());
       await p.setString('device_name', _name.text.trim());
       final client = ref.read(wsClientProvider) as WsClient;
-      await client.connect(_host.text.trim(), 8080, deviceId,
-          p.getString('device_token') ?? '',
+      await client.connect(
+          _host.text.trim(), 8080, deviceId, p.getString('device_token') ?? '',
           name: _name.text.trim().isEmpty ? 'device' : _name.text.trim(),
           role: _roleCode(p.getString('device_role') ?? ''));
       if (mounted) {
@@ -67,21 +81,34 @@ class _State extends ConsumerState<ConnectHostScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('connect.title'.tr())),
+        appBar: AppBar(
+          title: Row(children: [
+            const AppLogo(size: 32),
+            const SizedBox(width: 10),
+            Text('connect.title'.tr()),
+          ]),
+        ),
         body: ListView(padding: const EdgeInsets.all(24), children: [
-          TextField(controller: _host, keyboardType: TextInputType.url,
+          TextField(
+              controller: _host,
+              keyboardType: TextInputType.url,
               decoration: InputDecoration(labelText: 'connect.host_ip'.tr())),
           const SizedBox(height: 12),
-          TextField(controller: _name,
-              decoration: InputDecoration(labelText: 'connect.device_name'.tr())),
+          TextField(
+              controller: _name,
+              decoration:
+                  InputDecoration(labelText: 'connect.device_name'.tr())),
           const SizedBox(height: 20),
           FilledButton(
               onPressed: _busy ? null : _connect,
-              child: Text(_busy ? 'connect.connecting'.tr() : 'connect.button'.tr())),
+              child: Text(
+                  _busy ? 'connect.connecting'.tr() : 'connect.button'.tr())),
           if (_err != null)
-            Padding(padding: const EdgeInsets.only(top: 12),
+            Padding(
+                padding: const EdgeInsets.only(top: 12),
                 child: Text(_err!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error))),
         ]),
       );
 }

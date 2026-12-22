@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' hide Column;
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -58,7 +58,11 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     final db = ref.watch(databaseProvider);
     return Scaffold(
       appBar: AppBar(
-        title: Text('tables.title'.tr()),
+        title: Row(children: [
+          const AppLogo(size: 32),
+          const SizedBox(width: 10),
+          Text('tables.title'.tr()),
+        ]),
         actions: [
           Padding(
             padding: const EdgeInsets.all(8),
@@ -124,7 +128,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                           spacing: 8,
                           children: [
                             ChoiceChip(
-                               label: Text('tables.all_areas'.tr()),
+                              label: Text('tables.all_areas'.tr()),
                               selected: _area == null,
                               onSelected: (_) => setState(() => _area = null),
                             ),
@@ -224,7 +228,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
         'available' => 'tables.available'.tr(),
         'occupied' => 'tables.occupied'.tr(),
         'reserved' => 'tables.reserved'.tr(),
-        'cleaning' => 'tables.clearing'.tr(),
+        'cleaning' => 'tables.cleaning'.tr(),
         _ => s,
       };
 }
@@ -247,7 +251,7 @@ class _TableCard extends StatelessWidget {
       'available' => 'tables.available'.tr(),
       'occupied' => 'tables.occupied'.tr(),
       'reserved' => 'tables.reserved'.tr(),
-      'cleaning' => 'tables.clearing'.tr(),
+      'cleaning' => 'tables.cleaning'.tr(),
       _ => table.status,
     };
     return InkWell(
@@ -282,7 +286,8 @@ class _TableCard extends StatelessWidget {
                   style: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 18)),
               const SizedBox(height: 4),
-              Text('${table.area ?? 'tables.without_area'.tr()} • ${table.capacity} ${'tables.seats'.tr()}',
+              Text(
+                  '${table.area ?? 'tables.without_area'.tr()} • ${table.capacity} ${'tables.seats'.tr()}',
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
             ],
           ),

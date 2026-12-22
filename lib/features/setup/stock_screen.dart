@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart' hide Column;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../bootstrap.dart';
 import '../../core/network/protocol.dart';
 import '../../core/utils/money.dart';
+import '../../core/widgets/app_brand.dart';
 
 /// شاشة إدارة المخزون: عرض المكونات، مستويات المخزون، إضافة/صرف مخزون.
 class StockScreen extends ConsumerStatefulWidget {
@@ -51,7 +52,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     });
   }
 
-  Future<void> _adjustStock(String ingredientId, int currentStock, int delta, String type) async {
+  Future<void> _adjustStock(
+      String ingredientId, int currentStock, int delta, String type) async {
     final ws = ref.read(wsClientProvider);
     final userId = ref.read(currentUserIdProvider);
     if (ws == null || userId == null) return;
@@ -76,7 +78,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       _showSnack(type == 'in' ? 'stock.added'.tr() : 'stock.deducted'.tr());
       await _load();
     } else {
-      _showSnack(res is Map ? '${res['error']}' : 'stock.operation_failed'.tr());
+      _showSnack(
+          res is Map ? '${res['error']}' : 'stock.operation_failed'.tr());
     }
   }
 
@@ -89,7 +92,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('stock.current_stock'.tr(args: [ing['currentStock'], ing['unit']])),
+            Text('stock.current_stock'
+                .tr(args: [ing['currentStock'], ing['unit']])),
             const SizedBox(height: 12),
             TextField(
               controller: ctrl,
@@ -102,13 +106,16 @@ class _StockScreenState extends ConsumerState<StockScreen> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('common.cancel'.tr())),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('common.cancel'.tr())),
           FilledButton.tonal(
             onPressed: () {
               final d = int.tryParse(ctrl.text.trim()) ?? 0;
               if (d <= 0) return;
               Navigator.pop(ctx);
-              _adjustStock(ing['id'] as String, ing['currentStock'] as int, d, 'in');
+              _adjustStock(
+                  ing['id'] as String, ing['currentStock'] as int, d, 'in');
             },
             child: Text('stock.add'.tr()),
           ),
@@ -117,7 +124,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
               final d = int.tryParse(ctrl.text.trim()) ?? 0;
               if (d <= 0) return;
               Navigator.pop(ctx);
-              _adjustStock(ing['id'] as String, ing['currentStock'] as int, d, 'out');
+              _adjustStock(
+                  ing['id'] as String, ing['currentStock'] as int, d, 'out');
             },
             child: Text('stock.deduct'.tr()),
           ),
@@ -138,13 +146,17 @@ class _StockScreenState extends ConsumerState<StockScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('stock.title'.tr()),
+        title: Row(children: [
+          const AppLogo(size: 32),
+          const SizedBox(width: 10),
+          Text('stock.title'.tr()),
+        ]),
         actions: [
           IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
         ],
       ),
       body: _loading
-              ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator())
           : _ingredients.isEmpty
               ? Center(child: Text('stock.no_ingredients'.tr()))
               : Column(
@@ -155,7 +167,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                       color: const Color(0xFFFFF3E0),
                       child: Text(
                         'stock.low_stock_warning'.tr(),
-                        style: const TextStyle(fontSize: 12, color: Color(0xFFB26A00)),
+                        style: const TextStyle(
+                            fontSize: 12, color: Color(0xFFB26A00)),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -166,7 +179,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                           final ing = _ingredients[i];
                           final low = _isLowStock(ing);
                           return Card(
-                            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                            margin: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 4),
                             child: ListTile(
                               leading: CircleAvatar(
                                 backgroundColor: low
@@ -194,8 +208,11 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                      'stock.unit_cost'.tr(namedArgs: {'unit': ing['unit'], 'cost': Money.format(ing['costPerUnit'] as int)})),
+                                  Text('stock.unit_cost'.tr(namedArgs: {
+                                    'unit': ing['unit'],
+                                    'cost':
+                                        Money.format(ing['costPerUnit'] as int)
+                                  })),
                                   if (low)
                                     Text(
                                       'stock.low_stock_alert'.tr(),
@@ -212,14 +229,13 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                                   IconButton(
                                     icon: const Icon(Icons.add_circle_outline,
                                         color: Color(0xFF2E7D5B)),
-                                    onPressed: () =>
-                                        _showAdjustDialog(ing),
+                                    onPressed: () => _showAdjustDialog(ing),
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.remove_circle_outline,
+                                    icon: const Icon(
+                                        Icons.remove_circle_outline,
                                         color: Color(0xFFB3261E)),
-                                    onPressed: () =>
-                                        _showAdjustDialog(ing),
+                                    onPressed: () => _showAdjustDialog(ing),
                                   ),
                                 ],
                               ),

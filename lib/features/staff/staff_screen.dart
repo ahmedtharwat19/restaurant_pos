@@ -1,10 +1,11 @@
 import 'package:drift/drift.dart' hide Column;
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
+import '../../core/license/license_service.dart';
 import '../../core/widgets/app_brand.dart';
 
 class StaffScreen extends ConsumerStatefulWidget {
@@ -30,7 +31,9 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text(existing == null ? 'staff.add_title'.tr() : 'staff.edit_title'.tr()),
+          title: Text(
+            existing == null ? 'staff.add_title'.tr() : 'staff.edit_title'.tr(),
+          ),
           content: SizedBox(
             width: 420,
             child: Form(
@@ -41,20 +44,35 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                   TextFormField(
                     controller: nameCtrl,
                     decoration: InputDecoration(labelText: 'staff.name'.tr()),
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'staff.name_required'.tr() : null,
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'staff.name_required'.tr()
+                        : null,
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     initialValue: role,
                     decoration: InputDecoration(labelText: 'staff.role'.tr()),
                     items: [
-                      DropdownMenuItem(value: 'manager', child: Text('staff.role_manager'.tr())),
-                      DropdownMenuItem(value: 'cashier', child: Text('staff.role_cashier'.tr())),
-                      DropdownMenuItem(value: 'waiter', child: Text('staff.role_waiter'.tr())),
-                      DropdownMenuItem(value: 'kds', child: Text('staff.role_kds'.tr())),
                       DropdownMenuItem(
-                          value: 'accountant', child: Text('staff.role_accountant'.tr())),
+                        value: 'manager',
+                        child: Text('staff.role_manager'.tr()),
+                      ),
+                      DropdownMenuItem(
+                        value: 'cashier',
+                        child: Text('staff.role_cashier'.tr()),
+                      ),
+                      DropdownMenuItem(
+                        value: 'waiter',
+                        child: Text('staff.role_waiter'.tr()),
+                      ),
+                      DropdownMenuItem(
+                        value: 'kds',
+                        child: Text('staff.role_kds'.tr()),
+                      ),
+                      DropdownMenuItem(
+                        value: 'accountant',
+                        child: Text('staff.role_accountant'.tr()),
+                      ),
                     ],
                     onChanged: (v) => setLocal(() => role = v ?? role),
                   ),
@@ -64,9 +82,10 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                     keyboardType: TextInputType.number,
                     obscureText: true,
                     decoration: InputDecoration(
-                        labelText: existing == null
-                            ? 'staff.pin'.tr()
-                            : 'staff.pin_new'.tr()),
+                      labelText: existing == null
+                          ? 'staff.pin'.tr()
+                          : 'staff.pin_new'.tr(),
+                    ),
                     validator: (v) {
                       if (existing == null) {
                         if (v == null || v.trim().length < 4) {
@@ -106,13 +125,17 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text('common.cancel'.tr())),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('common.cancel'.tr()),
+            ),
             FilledButton(
               onPressed: () {
-                if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(ctx, true);
+                }
               },
-              child: Text('common.save'.tr())),
+              child: Text('common.save'.tr()),
+            ),
           ],
         ),
       ),
@@ -126,18 +149,31 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
     final pin = pinCtrl.text.trim();
 
     if (existing == null) {
+      try {
+        await LicenseService(db).ensureUserSlotAvailable();
+      } on StateError catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.message.tr())));
+        }
+        return;
+      }
       final id = const Uuid().v4();
-      await db.into(db.users).insert(UsersCompanion.insert(
-            id: id,
-            name: name,
-            role: role,
-            pinHash: await auth.hashPin(id, pin),
-            canDiscount: Value(canDiscount),
-            canVoid: Value(canVoid),
-            pinSalt: Value(id),
-            isActive: const Value(true),
-            updatedAt: now,
-          ));
+      await db
+          .into(db.users)
+          .insert(
+            UsersCompanion.insert(
+              id: id,
+              name: name,
+              role: role,
+              pinHash: await auth.hashPin(id, pin),
+              canDiscount: Value(canDiscount),
+              canVoid: Value(canVoid),
+              pinSalt: Value(id),
+              isActive: const Value(true),
+              updatedAt: now,
+            ),
+          );
     } else {
       await (db.update(db.users)..where((t) => t.id.equals(existing.id))).write(
         UsersCompanion(
@@ -148,9 +184,12 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           isActive: Value(isActive),
           pinHash: pin.isEmpty
               ? const Value.absent()
-              : Value(await auth.hashPin(
-                  existing.pinSalt.isEmpty ? existing.id : existing.pinSalt,
-                  pin)),
+              : Value(
+                  await auth.hashPin(
+                    existing.pinSalt.isEmpty ? existing.id : existing.pinSalt,
+                    pin,
+                  ),
+                ),
           updatedAt: Value(now),
           failedAttempts: pin.isEmpty ? const Value.absent() : const Value(0),
           lockedUntil: pin.isEmpty ? const Value.absent() : const Value(null),
@@ -165,21 +204,25 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
   }
 
   String _roleAr(String role) => switch (role) {
-        'manager' => 'staff.role_manager'.tr(),
-        'cashier' => 'staff.role_cashier'.tr(),
-        'waiter' => 'staff.role_waiter'.tr(),
-        'kds' => 'staff.role_kds'.tr(),
-        'chef' => 'staff.role_chef'.tr(),
-        'accountant' => 'staff.role_accountant'.tr(),
-        _ => role,
-      };
+    'manager' => 'staff.role_manager'.tr(),
+    'cashier' => 'staff.role_cashier'.tr(),
+    'waiter' => 'staff.role_waiter'.tr(),
+    'kds' => 'staff.role_kds'.tr(),
+    'chef' => 'staff.role_chef'.tr(),
+    'accountant' => 'staff.role_accountant'.tr(),
+    _ => role,
+  };
 
   @override
   Widget build(BuildContext context) {
     final db = ref.watch(databaseProvider);
     return Scaffold(
       appBar: AppBar(
-        title: Text('staff.title'.tr()),
+        title: Row(children: [
+          const AppLogo(size: 32),
+          const SizedBox(width: 10),
+          Text('staff.title'.tr()),
+        ]),
         actions: [
           Padding(
             padding: const EdgeInsets.all(8),
@@ -205,17 +248,19 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           ),
           Expanded(
             child: StreamBuilder<List<User>>(
-              stream: (db.select(db.users)
-                    ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-                  .watch(),
+              stream: (db.select(
+                db.users,
+              )..orderBy([(t) => OrderingTerm.asc(t.name)])).watch(),
               builder: (context, snap) {
                 var users = snap.data ?? const <User>[];
                 if (_q.isNotEmpty) {
                   users = users
-                      .where((u) =>
-                          u.name.toLowerCase().contains(_q) ||
-                          _roleAr(u.role).contains(_q) ||
-                          u.role.toLowerCase().contains(_q))
+                      .where(
+                        (u) =>
+                            u.name.toLowerCase().contains(_q) ||
+                            _roleAr(u.role).contains(_q) ||
+                            u.role.toLowerCase().contains(_q),
+                      )
                       .toList();
                 }
                 if (users.isEmpty) {
@@ -230,19 +275,23 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                     return Card(
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor:
-                              AppBrand.primary.withValues(alpha: 0.1),
+                          backgroundColor: AppBrand.primary.withValues(
+                            alpha: 0.1,
+                          ),
                           child: Icon(
-                              u.role == 'manager'
-                                  ? Icons.admin_panel_settings
-                                  : Icons.person_outline,
-                              color: AppBrand.primary),
+                            u.role == 'manager'
+                                ? Icons.admin_panel_settings
+                                : Icons.person_outline,
+                            color: AppBrand.primary,
+                          ),
                         ),
-                        title: Text(u.name,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w600)),
+                        title: Text(
+                          u.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
                         subtitle: Text(
-                            '${_roleAr(u.role)} • ${u.isActive ? 'staff.active'.tr() : 'staff.inactive'.tr()}${u.canDiscount ? ' • ${'staff.can_discount'.tr()}' : ''}${u.canVoid ? ' • ${'staff.can_void'.tr()}' : ''}'),
+                          '${_roleAr(u.role)} • ${u.isActive ? 'staff.active'.tr() : 'staff.inactive'.tr()}${u.canDiscount ? ' • ${'staff.can_discount'.tr()}' : ''}${u.canVoid ? ' • ${'staff.can_void'.tr()}' : ''}',
+                        ),
                         trailing: IconButton(
                           icon: const Icon(Icons.edit_outlined),
                           onPressed: () => _upsertUser(existing: u),

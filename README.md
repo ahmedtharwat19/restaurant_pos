@@ -148,12 +148,26 @@ flutter run -d <android-device>
 | المالية | `features/finance/finance_screen.dart` | كاملة (قائمة الدخل، تدفق النقدي، المصروفات، مقارنة الفترات، تقرير Z مع تصدير PDF و CSV وتفقيط المبلغ بالحروف) |
 | وصفات وتكاليف الأصناف | `features/setup/recipe_screen.dart` | كاملة (المكونات، الوصفات/BOM، تنبيه نفاذ المخزون) |
 | إعدادات المطعم | `features/manager/restaurant_settings_screen.dart` | كاملة |
+| الربط بالفرع الرئيسي | `features/manager/central_sync_screen.dart` | كاملة (إعداد + مزامنة يدوية/تلقائية) |
 | الأجهزة المعلقة | `features/manager/pending_devices_screen.dart` | كاملة |
-| شاشة المطبخ KDS | `features/kds/kds_screen.dart` | هيكل/Placeholder منظّم |
-| شاشة الويتر | `features/waiter/waiter_screen.dart` | هيكل/Placeholder منظّم |
+| شاشة المطبخ KDS | `features/kds/kds_screen.dart` | كاملة (`Cmd.setItemStatus`) |
+| شاشة الويتر | `features/waiter/waiter_screen.dart` | كاملة (`Cmd.createOrder`) |
 | لوحة المحاسب | `features/accountant/accountant_screen.dart` | كاملة (ملخص، مصروفات، مرتجعات، طلبات) |
 
-> ملاحظة: شاشات KDS/الويتر/المحاسب حالياً بواجهات منظّمة لكنها لا تنفّذ بعد أوامر التحديث/الإدخال الخاصة بها.
+> ملاحظة: شاشات KDS والويتر والمحاسب تنفّذ أوامرها فعليًا عبر الخادم؛ الوثائق القديمة كانت تصفها كهيكل فقط.
+
+---
+
+## الربط بالفرع الرئيسي (Center)
+
+نظام مركزي منفصل في المجلد `../restaurant_center`: FastAPI + SQLite + لوحة عربية RTL. يجمع آخر لقطة من كل فرع ويعرض المبيعات والمرتجعات والمصروفات والربح والصافي، ويسمح باستعراض أي جدول وتنزيله كـ JSON.
+
+- من لوحة المدير: «الربط بالفرع الرئيسي» → إدخال عنوان السيرفر (بدون شرطة مائلة في النهاية)، كود الفرع، الاسم، ورمز الربط الذي يظهر مرة واحدة عند إنشاء الفرع من `/admin/branches`.
+- يُحفظ الرمز في `flutter_secure_storage`، وبقية الإعدادات في `SharedPreferences`. توجد مزامنة يدوية وتلقائية كل 5/10/15/30/60 دقيقة أثناء فتح الشاشة.
+- المزامنة ترسل لقطة كاملة من الجداول التشغيلية، وتستبعد `users.pin_hash/pin_salt` و`devices.token` وجداول الترخيص و`processed_requests/print_queue/events`.
+- السيرفر يحسب: المبيعات من الطلبات المدفوعة، تكلفة البضاعة من `costSnapshot`، المرتجعات والمصروفات، الطلبات المدفوعة، طرق الدفع، وأفضل الأصناف. الصافي = مبيعات − مرتجعات − مصروفات.
+- الاتصال يخرج من الفرع إلى السيرفر (HTTPS يُفضّل)، ولا يحتاج فتح بورت أو VPN على الفرع إذا كان السيرفر متاحاً. غيّر كلمة مرور المشرف افتراضياً واحتفظ بـ `center.db` و`.secret_key` بصلاحية عالية.
+- اختبارات التصدير: `flutter test test/central_sync_export_test.dart`؛ واختبارات السيرفر: `python -m pytest -q` داخل `restaurant_center`.
 
 ---
 
@@ -297,7 +311,7 @@ lib/
     manager/               Dashboard والإعدادات والأجهزة
     pos/                   الطلب، الوردية، الطاولات
     staff/ finance/        الموظفون والمالية
-    kds/ waiter/             واجهات جاهزة للتوسعة
+    kds/ waiter/             شاشات KDS والويتر (أوامر فعلية)
     accountant/              مالية، مصروفات، مرتجعات، طلبات
 ```
 
@@ -309,7 +323,15 @@ lib/
 
 عناصر بسيطة معلقة:
 - ⚠️ مفتاح تعريب `app.title` لا يُحل على ويندوز (`[WARNING] Localization key [app.title] not found`).
-- ⚠️ ملفات أيقونات PNG (`puresip_logo_48/72/144/192/512.png`) غير موجودة؛ يُستخدم SVG حالياً.
+- ⚠️ يوجد شعار `assets/logo/puresip_logo.svg` فقط؛ توليد أحجام PNG/أيقونة Windows ما زال مطلوبًا قبل النشر.
+
+### توقيع إصدار أندرويد
+
+- انسخ `android/key.properties.example` إلى `android/key.properties` وضع ملف keystore الخاص بك باسم `android/app/release.jks`.
+- الملفان `android/key.properties` و`*.jks` مستبعدان من Git؛ لا ترفع المفتاح الخاص إلى الريبو.
+- CI يبني `flutter build apk --release` عند `push` إلى `main` باستخدام الأسرار:
+  `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`.
+- بدون `key.properties` أو مفتاح النشر، يفشل `flutter build apk --release` بدلًا من إنتاج APK موقّع debug؛ لذلك لا يُنشأ إصدار للنشر إلا بعد إضافة المفتاح.
 
 ---
 
