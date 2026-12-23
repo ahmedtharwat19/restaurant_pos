@@ -55,8 +55,7 @@ class _State extends ConsumerState<PinScreen> {
         );
         if (res['error'] != null) {
           if (mounted) {
-            setState(
-                () => _err = 'بيانات الدخول غير صحيحة أو الحساب مقفّل مؤقتًا');
+            setState(() => _err = 'auth.invalid_credentials'.tr());
           }
           return;
         }
@@ -68,8 +67,7 @@ class _State extends ConsumerState<PinScreen> {
             .loginByIdentifier(_id.text.trim(), _pin.text);
         if (u == null) {
           if (mounted) {
-            setState(
-                () => _err = 'بيانات الدخول غير صحيحة أو الحساب مقفّل مؤقتًا');
+            setState(() => _err = 'auth.invalid_credentials'.tr());
           }
           return;
         }
