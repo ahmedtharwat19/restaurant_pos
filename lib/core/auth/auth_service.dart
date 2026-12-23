@@ -115,12 +115,13 @@ class AuthService {
             valueJson: jsonEncode(restaurant),
             updatedAt: now,
           ));
+      final salt = _newSalt();
       await db.into(db.users).insert(UsersCompanion.insert(
             id: adminId,
             name: name,
             role: 'manager',
-            pinHash: await hashPinAsync(_newSalt(), pin),
-            pinSalt: Value(_newSalt()),
+            pinHash: await hashPinAsync(salt, pin),
+            pinSalt: Value(salt),
             updatedAt: now,
           ));
       await db.into(db.settings).insert(SettingsCompanion.insert(
