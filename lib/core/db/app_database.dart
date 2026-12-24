@@ -51,23 +51,16 @@ class AppDatabase extends _$AppDatabase {
   static LazyDatabase _open() => LazyDatabase(() async {
         final dir = await _getDatabaseDirectory();
         final target = File(p.join(dir.path, _dbFileName));
-
-        // Tr upgrade من الإصدارات القديمة التي كانت تخزّن DB بجوار الـ exe.
-        if (Platform.isWindows && !await target.exists()) {
-          final legacy = File(p.join(p.dirname(Platform.executable), _dbFileName));
-          if (await legacy.exists()) {
-            try {
-              await legacy.copy(target.path);
-            } catch (_) {
-              // لا نفشل الإقلاع؛ س يُنشأ DB جديد إن تعذّر النسخ.
-            }
-          }
-        }
         return NativeDatabase.createInBackground(target);
       });
 
-  /// بيانات التطبيق في مجلد المستخدم لا بجوار exe (صلاحيات Program Files).
+  /// بيانات التطبيق في مجلد التنفيذ نفسه ( portable ) على ويندوز، وفي مجلد المستندات على الأنظمة الأخرى.
   static Future<Directory> _getDatabaseDirectory() async {
+    if (Platform.isWindows) {
+      final exeDir = Directory(p.dirname(Platform.executable));
+      if (!await exeDir.exists()) await exeDir.create(recursive: true);
+      return exeDir;
+    }
     final docs = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(docs.path, 'PureSIP Restaurant POS'));
     if (!await dir.exists()) await dir.create(recursive: true);
