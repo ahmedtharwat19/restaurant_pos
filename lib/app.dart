@@ -20,7 +20,7 @@ class _RestaurantAppState extends ConsumerState<RestaurantApp> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(seconds: 2), () {
+    Future.delayed(const Duration(seconds: 6), () {
       if (mounted) setState(() => _showSplash = false);
     });
   }

@@ -1,10 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:restaurant_pos/features/splash/splash_screen.dart';
@@ -39,10 +38,13 @@ void main() {
         }),
       ));
 
-      await tester.pumpAndSettle(const Duration(seconds: 3));
+      // الـ glow/loop في الـ Splash مستمر بالتصميم، فنضخّ إطارًا بعد انتهاء الـ intro
+      // بدل pumpAndSettle اللي بيستنى توقف كل الـ animations.
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 2100));
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(SvgPicture), findsOneWidget);
+      expect(find.byType(Image), findsNWidgets(4));
       expect(find.text('PureSip'), findsOneWidget);
       expect(find.text('Restaurant POS'), findsOneWidget);
     });

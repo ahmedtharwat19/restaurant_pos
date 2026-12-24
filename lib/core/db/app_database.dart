@@ -316,4 +316,5 @@ class AppDatabase extends _$AppDatabase {
   }
 }
 
-final databaseProvider = Provider<AppDatabase>((ref) => throw UnimplementedError());
+final databaseProvider =
+    Provider<AppDatabase>((ref) => throw UnimplementedError());

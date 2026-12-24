@@ -15,7 +15,10 @@ import 'license_model.dart';
 class LicenseService {
   final AppDatabase db;
 
-  LicenseService(this.db);
+  /// يسمح للاختبارات بعزل ملف مرآة الديمو عن مستندات المستخدم الحقيقية.
+  final Future<Directory> Function()? mirrorDirProvider;
+
+  LicenseService(this.db, {this.mirrorDirProvider});
 
   static LicenseService? _instance;
   static LicenseService get instance => _instance!;
@@ -26,6 +29,8 @@ class LicenseService {
 
   static const String _localDemoMarker = 'LOCAL_DEMO_V1';
   static const int _localDemoDays = 30;
+  static const String _demoAppNamespace = 'restaurant_pos';
+  static const String _demoMirrorV2Prefix = 'demo_v2|';
 
   static const Duration _clockSkewTolerance = Duration(minutes: 10);
 
@@ -157,7 +162,7 @@ class LicenseService {
       'INSERT OR REPLACE INTO app_meta_table (key, value) VALUES (?, ?)',
       ['demo_used', 'true'],
     );
-    await _writeDemoMirror();
+    await _writeDemoMirror(activatedAt: now);
     return 'ok';
   }
 
@@ -187,9 +192,8 @@ class LicenseService {
       return 'license_error_expired';
     }
 
-    final features = (decoded['features'] as List?)
-        ?.map((e) => e.toString())
-        .toList();
+    final features =
+        (decoded['features'] as List?)?.map((e) => e.toString()).toList();
     final license = LicenseData(
       customerName: decoded['customerName'] as String,
       maxUsers: decoded['maxUsers'] as int,
@@ -199,8 +203,8 @@ class LicenseService {
       issuedAt: issuedAt,
       expiresAt: expiresAt,
       totalDays: (issuedAt != null && expiresAt != null)
-        ? expiresAt.difference(issuedAt).inDays
-        : null,
+          ? expiresAt.difference(issuedAt).inDays
+          : null,
     );
 
     final nowIso = now.toIso8601String();
@@ -241,11 +245,12 @@ class LicenseService {
         ['demo_used', 'true'],
       );
     }
-    if (plan == 'demo') await _writeDemoMirror();
+    if (plan == 'demo') await _writeDemoMirror(activatedAt: issuedAt ?? now);
     return 'ok';
   }
 
   Future<LicenseCheckResult> validate() async {
+    await _restoreDemoFromMirrorIfNeeded();
     final now = DateTime.now();
     final fingerprint = await DeviceFingerprint.get();
 
@@ -257,7 +262,10 @@ class LicenseService {
       return const LicenseCheckResult(false, 'license_error_not_activated');
     }
 
-    final rows = await (db.select(db.licenseTable)..where((t) => t.id.equals(1))..limit(1)).get();
+    final rows = await (db.select(db.licenseTable)
+          ..where((t) => t.id.equals(1))
+          ..limit(1))
+        .get();
     if (rows.isEmpty) {
       return const LicenseCheckResult(false, 'license_error_not_activated');
     }
@@ -332,10 +340,9 @@ class LicenseService {
         maxUsers: decoded['maxUsers'] as int,
         maxDevices: decoded['maxDevices'] as int,
         plan: decoded['plan'] as String? ?? 'custom',
-        features: (decoded['features'] as List?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            const <String>[],
+        features:
+            (decoded['features'] as List?)?.map((e) => e.toString()).toList() ??
+                const <String>[],
         issuedAt: issuedAt,
         expiresAt: decoded['expiresAt'] as DateTime?,
       );
@@ -385,7 +392,10 @@ class LicenseService {
   }
 
   Future<LicenseData?> getActiveLicense() async {
-    final rows = await (db.select(db.licenseTable)..where((t) => t.id.equals(1))..limit(1)).get();
+    final rows = await (db.select(db.licenseTable)
+          ..where((t) => t.id.equals(1))
+          ..limit(1))
+        .get();
     if (rows.isEmpty) return null;
     return LicenseData.fromJson(
       jsonDecode(rows.first.licenseJson) as Map<String, dynamic>,
@@ -416,7 +426,8 @@ class LicenseService {
     final limit = license.effectiveMaxDevices;
     if (limit <= 0) return;
     final rows = await db
-        .customSelect("SELECT COUNT(*) AS c FROM devices WHERE status = 'approved'")
+        .customSelect(
+            "SELECT COUNT(*) AS c FROM devices WHERE status = 'approved'")
         .get();
     final count = (rows.first.data['c'] as num?)?.toInt() ?? 0;
     if (count >= limit) throw StateError('license_error_device_limit');
@@ -452,40 +463,141 @@ class LicenseService {
     if (kIsWeb) return null;
     try {
       final dir = await _getSupportDir();
-      return File('${dir.path}${Platform.pathSeparator}.lic_mirror');
+      // Namespaced per app so a demo used by another PureSip app (e.g. payroll)
+      // does not block POS demo on the same machine.
+      return File(
+          '${dir.path}${Platform.pathSeparator}.lic_mirror_$_demoAppNamespace');
     } catch (_) {
       return null;
     }
   }
 
-  Future<String> _demoMirrorSeal() async {
+  Future<String> _demoMirrorSeal({String? activatedAt}) async {
     final fp = await DeviceFingerprint.get();
-    final key = await _integrityKey();
-    return Hmac(sha256, key).convert(utf8.encode('demo_used|$fp')).toString();
+    const base = 'demo_used|$_demoAppNamespace';
+    final payload =
+        activatedAt == null ? '$base|$fp' : '$base|$fp|$activatedAt';
+    return Hmac(sha256, await _integrityKey())
+        .convert(utf8.encode(payload))
+        .toString();
   }
 
-  Future<bool> _demoMirrorExists() async {
+  /// يُقرأ ملف منع تكرار الديمو (خاص بكل تطبيق). يُرجع تاريخ التفعيل إذا كان
+  /// الختم صحيحًا: النسخة v2 تحمل التاريخ مختومًا، والنسخة القديمة v1 تعتمد
+  /// على تاريخ تعديل الملف ويتم ترقيتها لـ v2 عند أول استعادة.
+  Future<DateTime?> _demoMirrorActivation() async {
     try {
       final f = await _demoMirrorFile();
-      if (f == null || !await f.exists()) return false;
-      return (await f.readAsString()).trim() == await _demoMirrorSeal();
+      if (f == null || !await f.exists()) return null;
+      final content = (await f.readAsString()).trim();
+      if (content.startsWith(_demoMirrorV2Prefix)) {
+        final parts = content.split('|');
+        if (parts.length != 3) return null;
+        final activatedAt = DateTime.tryParse(parts[1]);
+        if (activatedAt == null) return null;
+        return parts[2] == await _demoMirrorSeal(activatedAt: parts[1])
+            ? activatedAt.toUtc()
+            : null;
+      }
+      if (content == await _demoMirrorSeal()) {
+        return (await f.stat()).modified.toUtc();
+      }
+      return null;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
-  Future<void> _writeDemoMirror() async {
+  Future<bool> _demoMirrorExists() async =>
+      await _demoMirrorActivation() != null;
+
+  Future<void> _writeDemoMirror({DateTime? activatedAt}) async {
     try {
       final f = await _demoMirrorFile();
       if (f == null) return;
-      await f.writeAsString(await _demoMirrorSeal(), flush: true);
+      final iso = activatedAt?.toIso8601String();
+      final value = iso == null
+          ? await _demoMirrorSeal()
+          : '$_demoMirrorV2Prefix$iso|'
+              '${await _demoMirrorSeal(activatedAt: iso)}';
+      await f.writeAsString(value, flush: true);
     } catch (_) {
       // best-effort mirror; DB remains source of truth
     }
   }
 
+  /// قاعدة البيانات على ويندوز portable (جنب الـ exe)، فإعادة البناء أو نقل
+  /// النسخة بتعمل قاعدة جديدة فاضية. المرآة المختومة بتستعيد نفس الديمو
+  /// بمدته الأصلية من غير ما تسمح بتفعيل ديمو تاني على نفس الجهاز.
+  Future<void> _restoreDemoFromMirrorIfNeeded() async {
+    final activatedAt = await _demoMirrorActivation();
+    if (activatedAt == null) return;
+    final now = DateTime.now();
+    final expiresAt = activatedAt.add(const Duration(days: _localDemoDays));
+    if (now.isBefore(activatedAt.subtract(_clockSkewTolerance)) ||
+        !now.isBefore(expiresAt)) {
+      return;
+    }
+
+    final activated =
+        await (db.select(db.activatedDeviceTable)..limit(1)).get();
+    final licenseRows = await (db.select(db.licenseTable)
+          ..where((t) => t.id.equals(1))
+          ..limit(1))
+        .get();
+    if (activated.isNotEmpty || licenseRows.isNotEmpty) return;
+
+    final fingerprint = await DeviceFingerprint.get();
+    final activatedIso = activatedAt.toIso8601String();
+    final nowIso = now.toIso8601String();
+    final license = LicenseData(
+      customerName: 'Trial',
+      maxUsers: 1,
+      maxDevices: 1,
+      plan: 'demo',
+      issuedAt: activatedAt,
+      expiresAt: expiresAt,
+      totalDays: _localDemoDays,
+    );
+    final licenseJson = jsonEncode(license.toJson());
+    final remaining = expiresAt.difference(now).inDays;
+    final seal = await _computeSeal(
+      rawCode: _localDemoMarker,
+      activationDate: activatedIso,
+      lastCheckDate: nowIso,
+      remainingDays: remaining,
+      deviceFingerprint: fingerprint,
+      licenseJson: licenseJson,
+    );
+    await db.customStatement(
+      'INSERT OR REPLACE INTO license_table '
+      '(id, license_json, activated_at, last_check_date, remaining_days, raw_code, integrity_seal) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [
+        1,
+        licenseJson,
+        activatedIso,
+        nowIso,
+        remaining,
+        _localDemoMarker,
+        seal,
+      ],
+    );
+    await db.customStatement(
+      'INSERT OR REPLACE INTO activated_device_table '
+      '(device_fingerprint, slot_number, activated_at) VALUES (?, ?, ?)',
+      [fingerprint, 0, activatedIso],
+    );
+    await db.customStatement(
+      'INSERT OR REPLACE INTO app_meta_table (key, value) VALUES (?, ?)',
+      ['demo_used', 'true'],
+    );
+    await _writeDemoMirror(activatedAt: activatedAt);
+  }
+
   Future<Directory> _getSupportDir() async {
-    return await getApplicationDocumentsDirectory();
+    final override = await mirrorDirProvider?.call();
+    return override ?? await getApplicationDocumentsDirectory();
   }
 
   /// أغلق قاعدة بيانات الترخيص عند إنهاء التطبيق لتجنب تضارب الملفات على Windows.

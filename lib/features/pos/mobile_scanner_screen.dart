@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -10,6 +11,58 @@ import '../../bootstrap.dart';
 import '../../core/network/protocol.dart';
 import '../../core/utils/money.dart';
 
+/// Circular reveal clipper: camera opens like an expanding iris.
+class _CircleRevealClipper extends CustomClipper<Path> {
+  const _CircleRevealClipper({required this.progress});
+
+  final double progress;
+
+  @override
+  Path getClip(Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final maxRadius =
+        math.sqrt(size.width * size.width + size.height * size.height) / 2;
+    final r = maxRadius * math.min(1.0, math.max(0.0, progress));
+    return Path()..addOval(Rect.fromCircle(center: center, radius: r));
+  }
+
+  @override
+  bool shouldReclip(covariant _CircleRevealClipper oldClipper) =>
+      oldClipper.progress != progress;
+}
+
+/// Corner brackets around the scan area.
+class _ScanFramePainter extends CustomPainter {
+  const _ScanFramePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF2E8B8B)
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round;
+    const len = 26.0;
+    final w = size.width;
+    final h = size.height;
+
+    // top-left
+    canvas.drawLine(Offset.zero, Offset(len, 0), paint);
+    canvas.drawLine(Offset.zero, Offset(0, len), paint);
+    // top-right
+    canvas.drawLine(Offset(w - len, 0), Offset(w, 0), paint);
+    canvas.drawLine(Offset(w, 0), Offset(w, len), paint);
+    // bottom-left
+    canvas.drawLine(Offset(0, h), Offset(len, h), paint);
+    canvas.drawLine(Offset(0, h - len), Offset(0, h), paint);
+    // bottom-right
+    canvas.drawLine(Offset(w - len, h), Offset(w, h), paint);
+    canvas.drawLine(Offset(w, h - len), Offset(w, h), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScanFramePainter oldDelegate) => false;
+}
+
 /// شاشة مسح الباركود: تُستخدم للبحث عن صنف أو إضافته لطلب مفتوح عبر الماسح الضوئي.
 class MobileScannerScreen extends ConsumerStatefulWidget {
   const MobileScannerScreen({super.key});
@@ -19,12 +72,36 @@ class MobileScannerScreen extends ConsumerStatefulWidget {
       _MobileScannerScreenState();
 }
 
-class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen> {
+class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen>
+    with TickerProviderStateMixin {
+  late final AnimationController _reveal;
+  late final AnimationController _laser;
+
   bool _busy = false;
   String? _lastBarcode;
   Map<String, dynamic>? _lookupResult;
   String? _error;
   String? _activeOrderId;
+
+  @override
+  void initState() {
+    super.initState();
+    _reveal = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    )..forward();
+    _laser = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1900),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _reveal.dispose();
+    _laser.dispose();
+    super.dispose();
+  }
 
   void _onBarcode(BarcodeCapture capture) async {
     if (_busy) return;
@@ -131,8 +208,59 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen> {
         children: [
           Expanded(
             flex: 7,
-            child: MobileScanner(
-              onDetect: _onBarcode,
+            child: AnimatedBuilder(
+              animation: _reveal,
+              builder: (context, _) => ClipPath(
+                clipper: _CircleRevealClipper(progress: _reveal.value),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    MobileScanner(
+                      onDetect: _onBarcode,
+                    ),
+                    Center(
+                      child: SizedBox(
+                        width: 230,
+                        height: 230,
+                        child: CustomPaint(
+                          painter: const _ScanFramePainter(),
+                          child: AnimatedBuilder(
+                            animation: _laser,
+                            builder: (context, _) => Align(
+                              alignment:
+                                  Alignment(0, -0.85 + (_laser.value * 1.7)),
+                              child: Container(
+                                width: 206,
+                                height: 2.5,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      const Color(0xFF2E8B8B)
+                                          .withValues(alpha: 0.15),
+                                      const Color(0xFF2E8B8B),
+                                      const Color(0xFF7BE0B0),
+                                      const Color(0xFF2E8B8B)
+                                          .withValues(alpha: 0.15),
+                                    ],
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF2E8B8B)
+                                          .withValues(alpha: 0.75),
+                                      blurRadius: 10,
+                                      spreadRadius: 1,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
           Expanded(

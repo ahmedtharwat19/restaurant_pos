@@ -1,7 +1,11 @@
 // lib/features/splash/splash_screen.dart
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
 
+/// Curtain + layered-logo splash:
+/// two brand-colored curtains part to reveal the gradient, while the logo
+/// (background / cup / wave / steam layers) expands into its hero position,
+/// the cup pulses gently, the wave sways, steam rises, and the wordmark
+/// rises into place. A soft ambient glow keeps it alive.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -10,34 +14,56 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _scale;
-  late final Animation<double> _fade;
-  late final Animation<double> _progress;
+    with TickerProviderStateMixin {
+  late final AnimationController _intro;
+  late final AnimationController _loop;
+
+  late final Animation<double> _curtain;
+  late final Animation<double> _hero;
+  late final Animation<double> _wordmark;
+  late final Animation<double> _glow;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _intro = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 3),
+      duration: const Duration(milliseconds: 1900),
     );
-    _scale = Tween<double>(begin: 0.5, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
+    _loop = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat(reverse: true);
+
+    _curtain = CurvedAnimation(
+      parent: _intro,
+      curve: const Interval(0.0, 0.48, curve: Curves.easeInOutCubic),
     );
-    _fade = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeIn),
+    _hero = CurvedAnimation(
+      parent: _intro,
+      curve: const Interval(0.20, 0.82, curve: Curves.easeOutCubic),
     );
-    _progress = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.linear),
+    _wordmark = CurvedAnimation(
+      parent: _intro,
+      curve: const Interval(0.52, 1.0, curve: Curves.easeOutCubic),
     );
-    _controller.forward();
+    _glow = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.28, end: 0.55), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 0.55, end: 0.38), weight: 1),
+    ]).animate(
+      CurvedAnimation(
+        parent: _intro,
+        curve: const Interval(0.55, 1.0, curve: Curves.easeInOut),
+      ),
+    );
+
+    _intro.forward();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _intro.dispose();
+    _loop.dispose();
     super.dispose();
   }
 
@@ -45,116 +71,180 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF163247), Color(0xFF1F4E5F), Color(0xFF2E8B8B)],
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Spacer(flex: 2),
-              FadeTransition(
-                opacity: _fade,
-                child: ScaleTransition(
-                  scale: _scale,
-                  child: Container(
-                    width: 128,
-                    height: 128,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(32),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF2E8B8B).withValues(alpha: 0.45),
-                          blurRadius: 32,
-                          spreadRadius: 4,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
+      child: Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Background revealed as the curtains open.
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFF163247),
+                    Color(0xFF1F4E5F),
+                    Color(0xFF2E8B8B),
+                  ],
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Layered logo hero: expands from a small tile into place.
+                    FadeTransition(
+                      opacity: _hero,
+                      child: AnimatedBuilder(
+                        animation: Listenable.merge([_hero, _glow, _loop]),
+                        builder: (context, child) {
+                          final s = 0.62 + (_hero.value * 0.38);
+                          final lift = (1 - _hero.value) * 36;
+                          final glow = 0.28 + (_glow.value * 0.22);
+                          final t = Curves.easeInOut.transform(_loop.value);
+                          return Transform.translate(
+                            offset: Offset(0, lift),
+                            child: Transform.scale(
+                              scale: s,
+                              child: Container(
+                                width: 140,
+                                height: 140,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(32),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF2E8B8B)
+                                          .withValues(alpha: glow),
+                                      blurRadius: 34 + (_glow.value * 16),
+                                      spreadRadius: 2 + (_glow.value * 4),
+                                      offset: const Offset(0, 10),
+                                    ),
+                                  ],
+                                ),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    // 1) Teal background (static)
+                                    Image.asset(
+                                      'assets/logo/logo_layer_bg.png',
+                                    ),
+                                    // 2) Cup + PS letters (gentle pulse)
+                                    Transform.scale(
+                                      scale: 1 + (t * 0.02),
+                                      child: Image.asset(
+                                        'assets/logo/logo_layer_cup.png',
+                                      ),
+                                    ),
+                                    // 3) Wave (sways side to side)
+                                    Transform.translate(
+                                      offset: Offset((t - 0.5) * 6, 0),
+                                      child: Image.asset(
+                                        'assets/logo/logo_layer_wave.png',
+                                      ),
+                                    ),
+                                    // 4) Steam (rises and fades)
+                                    Transform.translate(
+                                      offset: Offset(0, -t * 8),
+                                      child: Opacity(
+                                        opacity: 0.55 + (t * 0.45),
+                                        child: Image.asset(
+                                          'assets/logo/logo_layer_steam.png',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: SvgPicture.asset(
-                        'assets/logo/puresip_logo.svg',
-                        colorFilter: const ColorFilter.mode(
-                          Color(0xFF1F4E5F),
-                          BlendMode.srcIn,
+                    const SizedBox(height: 28),
+                    // Wordmark rises smoothly after the hero lands.
+                    FadeTransition(
+                      opacity: _wordmark,
+                      child: AnimatedBuilder(
+                        animation: _wordmark,
+                        builder: (context, child) => Transform.translate(
+                          offset: Offset(0, (1 - _wordmark.value) * 18),
+                          child: child,
+                        ),
+                        child: const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'PureSip',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 40,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 2.5,
+                              ),
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              'Restaurant POS',
+                              style: TextStyle(
+                                color: Color(0xFFD7ECEC),
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: 1.5,
+                              ),
+                            ),
+                            SizedBox(height: 28),
+                            Text(
+                              'PureSip POS Solutions',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 26),
-              FadeTransition(
-                opacity: _fade,
-                child: ScaleTransition(
-                  scale: _scale,
-                  child: const Text(
-                    'PureSip',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 40,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2.5,
-                    ),
+            ),
+            // Curtain panels part vertically to reveal the hero.
+            AnimatedBuilder(
+              animation: _curtain,
+              builder: (context, _) {
+                final shift = _curtain.value;
+                return IgnorePointer(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: FractionalTranslation(
+                          translation: Offset(0, -shift),
+                          child: const SizedBox.expand(
+                            child: ColoredBox(color: Color(0xFF0F2638)),
+                          ),
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: FractionalTranslation(
+                          translation: Offset(0, shift),
+                          child: const SizedBox.expand(
+                            child: ColoredBox(color: Color(0xFF0F2638)),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              FadeTransition(
-                opacity: _fade,
-                child: ScaleTransition(
-                  scale: _scale,
-                  child: const Text(
-                    'Restaurant POS',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-              const Spacer(flex: 3),
-              FadeTransition(
-                opacity: _fade,
-                child: ScaleTransition(
-                  scale: _scale,
-                  child: SizedBox(
-                    width: 220,
-                    height: 5,
-                    child: LinearProgressIndicator(
-                      value: _progress.value,
-                      backgroundColor: Colors.white.withValues(alpha: 0.18),
-                      valueColor: AlwaysStoppedAnimation(Colors.white),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-              ),
-              const Spacer(flex: 1),
-              FadeTransition(
-                opacity: _fade,
-                child: const Text(
-                  'PureSip POS Solutions',
-                  style: TextStyle(
-                    color: Colors.white54,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );

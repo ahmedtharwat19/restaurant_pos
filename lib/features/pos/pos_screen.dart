@@ -11,6 +11,7 @@ import '../../core/network/protocol.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_brand.dart';
 import '../manager/pending_devices_screen.dart';
+import 'receipt_slide_dialog.dart';
 import 'shift_screen.dart';
 import 'tables_screen.dart';
 
@@ -628,23 +629,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       final paid = payments.fold<int>(0, (a, p) => a + (p['amount'] as int));
       final change = (res['change'] as int?) ?? 0;
       if (mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text('pos.payment_success'.tr()),
-            content: Text(
-              'pos.payment_content'.tr(namedArgs: {
-                'total': Money.format(_total),
-                'paid': Money.format(paid),
-                'change': Money.format(change),
-              }),
-            ),
-            actions: [
-              FilledButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text('common.done'.tr()))
-            ],
-          ),
+        await ReceiptSlideDialog.show(
+          context,
+          total: Money.format(_total),
+          paid: Money.format(paid),
+          change: Money.format(change),
+          orderId: _activeOrderId,
         );
       }
       _clearCart();

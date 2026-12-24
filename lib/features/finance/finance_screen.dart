@@ -1457,23 +1457,19 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   }
 
   Widget _th(String text) {
-    return Expanded(
-      child: Text(text,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-    );
+    return Text(text,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12));
   }
 
   Widget _td(String text) {
-    return Expanded(
-      child: Text(text,
-          style: const TextStyle(fontSize: 12),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis),
-    );
+    return Text(text,
+        style: const TextStyle(fontSize: 12),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis);
   }
 
   Widget _dw(Widget child) {
-    return Expanded(child: child);
+    return child;
   }
 
   Widget _diffText(int diff) {
