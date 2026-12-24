@@ -484,7 +484,9 @@ class HostServer {
     String type,
     Map<String, dynamic> pl,
     String userId,
-  ) async {
+   ) async {
+    // ignore: avoid_print
+    print('[HOST_CMD] type=$type userId=$userId payload=$pl');
     switch (type) {
       case Cmd.createOrder:
         {
