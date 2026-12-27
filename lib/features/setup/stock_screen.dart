@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../bootstrap.dart';
 import '../../core/network/protocol.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 
 /// شاشة إدارة المخزون: عرض المكونات، مستويات المخزون، إضافة/صرف مخزون.
@@ -136,7 +137,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppToast.show(context, message: msg);
   }
 
   bool _isLowStock(Map<String, dynamic> ing) =>

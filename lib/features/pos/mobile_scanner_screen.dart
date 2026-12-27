@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../../bootstrap.dart';
 import '../../core/network/protocol.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/toast.dart';
 
 /// Circular reveal clipper: camera opens like an expanding iris.
 class _CircleRevealClipper extends CustomClipper<Path> {
@@ -191,7 +192,7 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen>
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppToast.show(context, message: msg);
   }
 
   @override

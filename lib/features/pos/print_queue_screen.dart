@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap.dart';
+import '../../core/utils/toast.dart';
 
 /// شاشة قائمة الطباعة: عرض مهام الطباعة المعلقة والفاشلة ومُعاد المحاولة.
 class PrintQueueScreen extends ConsumerStatefulWidget {
@@ -64,7 +65,7 @@ class _PrintQueueScreenState extends ConsumerState<PrintQueueScreen> {
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppToast.show(context, message: msg);
   }
 
   @override

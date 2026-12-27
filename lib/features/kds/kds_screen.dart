@@ -9,6 +9,7 @@ import '../../core/network/protocol.dart';
 import '../../core/network/snapshot.dart';
 import '../../core/network/ws_client.dart';
 import '../../core/widgets/app_brand.dart';
+import '../../core/utils/toast.dart';
 
 class KdsScreen extends ConsumerStatefulWidget {
   const KdsScreen({super.key});
@@ -77,8 +78,7 @@ class _KdsState extends ConsumerState<KdsScreen> {
         }),
         req);
     if (res is Map && res['error'] != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${'common.failed'.tr()}: ${res['error']}')));
+      AppToast.error(context, '${'common.failed'.tr()}: ${res['error']}');
     }
     if (ref.read(wsClientProvider) is! WsClient) {
       await _seed(); // host: refresh locally

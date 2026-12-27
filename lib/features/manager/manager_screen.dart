@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bootstrap.dart';
 import '../../core/license/license_service.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 import '../finance/finance_screen.dart';
 import '../pos/order_history_screen.dart';
@@ -81,9 +82,7 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
       bytes = await file.readAsBytes();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('license_error_invalid_code'.tr())),
-        );
+        AppToast.error(context, 'license_error_invalid_code'.tr());
       }
       return;
     }
@@ -92,14 +91,10 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
     final activation = await LicenseService(db).activateFromBytes(bytes);
     if (!mounted) return;
     if (activation == 'ok') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('manager.license_activate_success'.tr())),
-      );
+      AppToast.success(context, 'manager.license_activate_success'.tr());
       setState(() {});
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(activation.tr())),
-      );
+      AppToast.error(context, activation.tr());
     }
   }
 

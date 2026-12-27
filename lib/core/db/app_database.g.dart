@@ -1815,6 +1815,12 @@ class $MenuItemsTable extends MenuItems
   late final GeneratedColumn<String> barcode = GeneratedColumn<String>(
       'barcode', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _imageUrlMeta =
+      const VerificationMeta('imageUrl');
+  @override
+  late final GeneratedColumn<String> imageUrl = GeneratedColumn<String>(
+      'image_url', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _priceMeta = const VerificationMeta('price');
   @override
   late final GeneratedColumn<int> price = GeneratedColumn<int>(
@@ -1846,8 +1852,17 @@ class $MenuItemsTable extends MenuItems
           'CHECK ("is_available" IN (0, 1))'),
       defaultValue: const Constant(true));
   @override
-  List<GeneratedColumn> get $columns =>
-      [id, categoryId, name, barcode, price, cost, taxRate, isAvailable];
+  List<GeneratedColumn> get $columns => [
+        id,
+        categoryId,
+        name,
+        barcode,
+        imageUrl,
+        price,
+        cost,
+        taxRate,
+        isAvailable
+      ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1880,6 +1895,10 @@ class $MenuItemsTable extends MenuItems
     if (data.containsKey('barcode')) {
       context.handle(_barcodeMeta,
           barcode.isAcceptableOrUnknown(data['barcode']!, _barcodeMeta));
+    }
+    if (data.containsKey('image_url')) {
+      context.handle(_imageUrlMeta,
+          imageUrl.isAcceptableOrUnknown(data['image_url']!, _imageUrlMeta));
     }
     if (data.containsKey('price')) {
       context.handle(
@@ -1918,6 +1937,8 @@ class $MenuItemsTable extends MenuItems
           .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
       barcode: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}barcode']),
+      imageUrl: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}image_url']),
       price: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}price'])!,
       cost: attachedDatabase.typeMapping
@@ -1940,6 +1961,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
   final String categoryId;
   final String name;
   final String? barcode;
+  final String? imageUrl;
   final int price;
   final int cost;
   final int taxRate;
@@ -1949,6 +1971,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
       required this.categoryId,
       required this.name,
       this.barcode,
+      this.imageUrl,
       required this.price,
       required this.cost,
       required this.taxRate,
@@ -1961,6 +1984,9 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
     map['name'] = Variable<String>(name);
     if (!nullToAbsent || barcode != null) {
       map['barcode'] = Variable<String>(barcode);
+    }
+    if (!nullToAbsent || imageUrl != null) {
+      map['image_url'] = Variable<String>(imageUrl);
     }
     map['price'] = Variable<int>(price);
     map['cost'] = Variable<int>(cost);
@@ -1977,6 +2003,9 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
       barcode: barcode == null && nullToAbsent
           ? const Value.absent()
           : Value(barcode),
+      imageUrl: imageUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageUrl),
       price: Value(price),
       cost: Value(cost),
       taxRate: Value(taxRate),
@@ -1992,6 +2021,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
       categoryId: serializer.fromJson<String>(json['categoryId']),
       name: serializer.fromJson<String>(json['name']),
       barcode: serializer.fromJson<String?>(json['barcode']),
+      imageUrl: serializer.fromJson<String?>(json['imageUrl']),
       price: serializer.fromJson<int>(json['price']),
       cost: serializer.fromJson<int>(json['cost']),
       taxRate: serializer.fromJson<int>(json['taxRate']),
@@ -2006,6 +2036,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
       'categoryId': serializer.toJson<String>(categoryId),
       'name': serializer.toJson<String>(name),
       'barcode': serializer.toJson<String?>(barcode),
+      'imageUrl': serializer.toJson<String?>(imageUrl),
       'price': serializer.toJson<int>(price),
       'cost': serializer.toJson<int>(cost),
       'taxRate': serializer.toJson<int>(taxRate),
@@ -2018,6 +2049,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
           String? categoryId,
           String? name,
           Value<String?> barcode = const Value.absent(),
+          Value<String?> imageUrl = const Value.absent(),
           int? price,
           int? cost,
           int? taxRate,
@@ -2027,6 +2059,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
         categoryId: categoryId ?? this.categoryId,
         name: name ?? this.name,
         barcode: barcode.present ? barcode.value : this.barcode,
+        imageUrl: imageUrl.present ? imageUrl.value : this.imageUrl,
         price: price ?? this.price,
         cost: cost ?? this.cost,
         taxRate: taxRate ?? this.taxRate,
@@ -2039,6 +2072,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
           data.categoryId.present ? data.categoryId.value : this.categoryId,
       name: data.name.present ? data.name.value : this.name,
       barcode: data.barcode.present ? data.barcode.value : this.barcode,
+      imageUrl: data.imageUrl.present ? data.imageUrl.value : this.imageUrl,
       price: data.price.present ? data.price.value : this.price,
       cost: data.cost.present ? data.cost.value : this.cost,
       taxRate: data.taxRate.present ? data.taxRate.value : this.taxRate,
@@ -2054,6 +2088,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
           ..write('categoryId: $categoryId, ')
           ..write('name: $name, ')
           ..write('barcode: $barcode, ')
+          ..write('imageUrl: $imageUrl, ')
           ..write('price: $price, ')
           ..write('cost: $cost, ')
           ..write('taxRate: $taxRate, ')
@@ -2063,8 +2098,8 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
   }
 
   @override
-  int get hashCode => Object.hash(
-      id, categoryId, name, barcode, price, cost, taxRate, isAvailable);
+  int get hashCode => Object.hash(id, categoryId, name, barcode, imageUrl,
+      price, cost, taxRate, isAvailable);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2073,6 +2108,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
           other.categoryId == this.categoryId &&
           other.name == this.name &&
           other.barcode == this.barcode &&
+          other.imageUrl == this.imageUrl &&
           other.price == this.price &&
           other.cost == this.cost &&
           other.taxRate == this.taxRate &&
@@ -2084,6 +2120,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
   final Value<String> categoryId;
   final Value<String> name;
   final Value<String?> barcode;
+  final Value<String?> imageUrl;
   final Value<int> price;
   final Value<int> cost;
   final Value<int> taxRate;
@@ -2094,6 +2131,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
     this.categoryId = const Value.absent(),
     this.name = const Value.absent(),
     this.barcode = const Value.absent(),
+    this.imageUrl = const Value.absent(),
     this.price = const Value.absent(),
     this.cost = const Value.absent(),
     this.taxRate = const Value.absent(),
@@ -2105,6 +2143,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
     required String categoryId,
     required String name,
     this.barcode = const Value.absent(),
+    this.imageUrl = const Value.absent(),
     required int price,
     this.cost = const Value.absent(),
     this.taxRate = const Value.absent(),
@@ -2119,6 +2158,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
     Expression<String>? categoryId,
     Expression<String>? name,
     Expression<String>? barcode,
+    Expression<String>? imageUrl,
     Expression<int>? price,
     Expression<int>? cost,
     Expression<int>? taxRate,
@@ -2130,6 +2170,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
       if (categoryId != null) 'category_id': categoryId,
       if (name != null) 'name': name,
       if (barcode != null) 'barcode': barcode,
+      if (imageUrl != null) 'image_url': imageUrl,
       if (price != null) 'price': price,
       if (cost != null) 'cost': cost,
       if (taxRate != null) 'tax_rate': taxRate,
@@ -2143,6 +2184,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
       Value<String>? categoryId,
       Value<String>? name,
       Value<String?>? barcode,
+      Value<String?>? imageUrl,
       Value<int>? price,
       Value<int>? cost,
       Value<int>? taxRate,
@@ -2153,6 +2195,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
       categoryId: categoryId ?? this.categoryId,
       name: name ?? this.name,
       barcode: barcode ?? this.barcode,
+      imageUrl: imageUrl ?? this.imageUrl,
       price: price ?? this.price,
       cost: cost ?? this.cost,
       taxRate: taxRate ?? this.taxRate,
@@ -2175,6 +2218,9 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
     }
     if (barcode.present) {
       map['barcode'] = Variable<String>(barcode.value);
+    }
+    if (imageUrl.present) {
+      map['image_url'] = Variable<String>(imageUrl.value);
     }
     if (price.present) {
       map['price'] = Variable<int>(price.value);
@@ -2201,6 +2247,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
           ..write('categoryId: $categoryId, ')
           ..write('name: $name, ')
           ..write('barcode: $barcode, ')
+          ..write('imageUrl: $imageUrl, ')
           ..write('price: $price, ')
           ..write('cost: $cost, ')
           ..write('taxRate: $taxRate, ')
@@ -11690,6 +11737,7 @@ typedef $$MenuItemsTableCreateCompanionBuilder = MenuItemsCompanion Function({
   required String categoryId,
   required String name,
   Value<String?> barcode,
+  Value<String?> imageUrl,
   required int price,
   Value<int> cost,
   Value<int> taxRate,
@@ -11701,6 +11749,7 @@ typedef $$MenuItemsTableUpdateCompanionBuilder = MenuItemsCompanion Function({
   Value<String> categoryId,
   Value<String> name,
   Value<String?> barcode,
+  Value<String?> imageUrl,
   Value<int> price,
   Value<int> cost,
   Value<int> taxRate,
@@ -11779,6 +11828,9 @@ class $$MenuItemsTableFilterComposer
 
   ColumnFilters<String> get barcode => $composableBuilder(
       column: $table.barcode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get imageUrl => $composableBuilder(
+      column: $table.imageUrl, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<int> get price => $composableBuilder(
       column: $table.price, builder: (column) => ColumnFilters(column));
@@ -11879,6 +11931,9 @@ class $$MenuItemsTableOrderingComposer
   ColumnOrderings<String> get barcode => $composableBuilder(
       column: $table.barcode, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get imageUrl => $composableBuilder(
+      column: $table.imageUrl, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get price => $composableBuilder(
       column: $table.price, builder: (column) => ColumnOrderings(column));
 
@@ -11912,6 +11967,9 @@ class $$MenuItemsTableAnnotationComposer
 
   GeneratedColumn<String> get barcode =>
       $composableBuilder(column: $table.barcode, builder: (column) => column);
+
+  GeneratedColumn<String> get imageUrl =>
+      $composableBuilder(column: $table.imageUrl, builder: (column) => column);
 
   GeneratedColumn<int> get price =>
       $composableBuilder(column: $table.price, builder: (column) => column);
@@ -12021,6 +12079,7 @@ class $$MenuItemsTableTableManager extends RootTableManager<
             Value<String> categoryId = const Value.absent(),
             Value<String> name = const Value.absent(),
             Value<String?> barcode = const Value.absent(),
+            Value<String?> imageUrl = const Value.absent(),
             Value<int> price = const Value.absent(),
             Value<int> cost = const Value.absent(),
             Value<int> taxRate = const Value.absent(),
@@ -12032,6 +12091,7 @@ class $$MenuItemsTableTableManager extends RootTableManager<
             categoryId: categoryId,
             name: name,
             barcode: barcode,
+            imageUrl: imageUrl,
             price: price,
             cost: cost,
             taxRate: taxRate,
@@ -12043,6 +12103,7 @@ class $$MenuItemsTableTableManager extends RootTableManager<
             required String categoryId,
             required String name,
             Value<String?> barcode = const Value.absent(),
+            Value<String?> imageUrl = const Value.absent(),
             required int price,
             Value<int> cost = const Value.absent(),
             Value<int> taxRate = const Value.absent(),
@@ -12054,6 +12115,7 @@ class $$MenuItemsTableTableManager extends RootTableManager<
             categoryId: categoryId,
             name: name,
             barcode: barcode,
+            imageUrl: imageUrl,
             price: price,
             cost: cost,
             taxRate: taxRate,

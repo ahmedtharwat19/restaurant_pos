@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 
 /// إدارة المكونات الخام ووصفات الأصناف (Recipe / BOM).
@@ -316,7 +317,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
 
   void _snack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppToast.show(context, message: msg);
   }
 
   @override

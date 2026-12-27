@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 
 import '../../bootstrap.dart';
 import '../../core/db/app_database.dart';
+import '../../core/utils/toast.dart';
 
 class BackupRestoreScreen extends ConsumerStatefulWidget {
   const BackupRestoreScreen({super.key});
@@ -59,9 +60,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     final target = File('${backupDir.path}/$fileName');
     await db.backupTo(target.path);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('backup.created'.tr())),
-    );
+    AppToast.success(context, 'backup.created'.tr());
     _loadBackups();
   }
 
@@ -86,9 +85,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     final db = ref.read(databaseProvider);
     await db.restoreFrom(file.path);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('backup.restored'.tr())),
-    );
+    AppToast.success(context, 'backup.restored'.tr());
     await showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(

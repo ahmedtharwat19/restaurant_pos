@@ -183,16 +183,16 @@ class AuthService {
             printerId: const Value('pr_kitchen'),
           ));
       for (final mi in [
-        ('mi_shawarma', 'cat_food', 'شاورما', 4500, 1800),
-        ('mi_fries', 'cat_food', 'بطاطس', 1200, 500),
-        ('mi_cola', 'cat_drinks', 'كولا', 800, 300),
+        ('mi_shawarma', 'cat_food', 'شاورما', 4500, 1800, 'assets/images/shawarma.png'),
+        ('mi_fries', 'cat_food', 'بطاطس', 1200, 500, 'assets/images/fries.png'),
+        ('mi_cola', 'cat_drinks', 'كولا', 800, 300, 'assets/images/cola.png'),
         // وجبات ساخنة
-        ('mi_grilled_chicken', 'cat_hot_meals', 'دجاج مشوي', 6500, 3200),
-        ('mi_kabsa', 'cat_hot_meals', 'كزة', 5500, 2800),
-        ('mi_falafel_plate', 'cat_hot_meals', 'طبق فلافل', 2500, 900),
+        ('mi_grilled_chicken', 'cat_hot_meals', 'دجاج مشوي', 6500, 3200, 'assets/images/grilled_chicken.png'),
+        ('mi_kabsa', 'cat_hot_meals', 'كزة', 5500, 2800, 'assets/images/kabsa.png'),
+        ('mi_falafel_plate', 'cat_hot_meals', 'طبق فلافل', 2500, 900, 'assets/images/falafel_plate.png'),
         // سلط
-        ('mi_fattoush', 'cat_salads', 'فتوش', 1800, 700),
-        ('mi_caesar', 'cat_salads', 'سيزر دجاج', 3200, 1500),
+        ('mi_fattoush', 'cat_salads', 'فتوش', 1800, 700, 'assets/images/fattoush.png'),
+        ('mi_caesar', 'cat_salads', 'سيزر دجاج', 3200, 1500, 'assets/images/caesar.png'),
       ]) {
         await db.into(db.menuItems).insert(MenuItemsCompanion.insert(
               id: mi.$1,
@@ -200,6 +200,7 @@ class AuthService {
               name: mi.$3,
               price: mi.$4,
               cost: Value(mi.$5),
+              imageUrl: Value(mi.$6),
               taxRate: const Value(1400),
             ));
       }

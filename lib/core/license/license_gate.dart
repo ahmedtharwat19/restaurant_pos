@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'license_service.dart';
+import '../../core/utils/toast.dart';
 
 /// غلّف أي شاشة بيه (عادةً الشاشة الرئيسية أو شاشة الإعداد) - هيتأكد إن
 /// الترخيص شغال والجهاز مُفعّل قبل ما يسمح بالدخول للتطبيق.
@@ -251,11 +252,7 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                               onPressed: () {
                                 Clipboard.setData(
                                     ClipboardData(text: _fingerprint!));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                      content:
-                                          Text('copied_to_clipboard'.tr())),
-                                );
+                                AppToast.success(context, 'copied_to_clipboard'.tr());
                               },
                             ),
                           ],

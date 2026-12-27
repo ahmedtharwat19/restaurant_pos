@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/central/central_sync_config.dart';
 import '../../core/central/central_sync_service.dart';
 import '../../core/db/app_database.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 
 class CentralSyncScreen extends ConsumerStatefulWidget {
@@ -186,9 +187,7 @@ class _CentralSyncScreenState extends ConsumerState<CentralSyncScreen> {
 
   void _show(String key, [String? detail]) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(detail ?? key.tr())),
-    );
+    AppToast.show(context, message: detail ?? key.tr());
   }
 
   @override

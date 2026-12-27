@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bootstrap.dart';
 import '../../core/license/license_service.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 
 class StaffScreen extends ConsumerStatefulWidget {
@@ -231,10 +232,9 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
     if (existing == null) {
       try {
         await LicenseService(db).ensureUserSlotAvailable();
-      } on StateError catch (e) {
+      }       on StateError catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(e.message.tr())));
+          AppToast.error(context, e.message.tr());
         }
         return;
       }
@@ -259,8 +259,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           .get();
       if (dup.isNotEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('staff.name_exists'.tr())));
+          AppToast.error(context, 'staff.name_exists'.tr());
         }
         return;
       }
@@ -286,8 +285,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
       );
     }
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('staff.saved'.tr())));
+      AppToast.success(context, 'staff.saved'.tr());
       setState(() {});
     }
   }

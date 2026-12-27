@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../bootstrap.dart';
 import '../../core/settings/restaurant_info.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 
 class RestaurantSettingsScreen extends ConsumerStatefulWidget {
@@ -51,13 +52,11 @@ class _State extends ConsumerState<RestaurantSettingsScreen> {
           .save(ref.read(databaseProvider),
               ref.read(currentUserIdProvider) ?? 'unknown');
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('settings.saved'.tr())));
+        AppToast.success(context, 'settings.saved'.tr());
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${'settings.save_error'.tr()}: $e')));
+        AppToast.error(context, '${'settings.save_error'.tr()}: $e');
       }
     }
   }

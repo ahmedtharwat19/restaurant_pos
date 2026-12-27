@@ -7,6 +7,7 @@ import '../../core/session.dart';
 import '../../core/network/protocol.dart';
 import '../../core/network/snapshot.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 
 class WaiterScreen extends ConsumerStatefulWidget {
@@ -78,13 +79,16 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
           }
         }),
         req);
-    if (mounted) {
-      final ok = res is Map && res['error'] == null;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(ok
-              ? 'waiter.order_sent'.tr()
-              : '${'waiter.order_failed'.tr()}: ${res is Map ? res['error'] : ''}')));
-      if (ok) {
+                final ok = res is Map && res['error'] == null;
+                if (mounted) {
+                  if (ok) {
+                    AppToast.success(context, 'waiter.order_sent'.tr());
+                  } else {
+                    AppToast.error(
+                        context,
+                        '${'waiter.order_failed'.tr()}: ${res is Map ? res['error'] : ''}');
+                  }
+                  if (ok) {
         setState(() {
           _cart.clear();
           _tableId = null;

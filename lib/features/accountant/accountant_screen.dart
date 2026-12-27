@@ -8,6 +8,7 @@ import '../../core/network/protocol.dart';
 import '../../core/network/snapshot.dart';
 import '../../core/utils/money.dart';
 import '../../core/utils/amount_in_words.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 import '../setup/recipe_screen.dart';
 
@@ -209,8 +210,7 @@ class _AccState extends ConsumerState<AccountantScreen>
   Future<void> _showRefundDialog() async {
     final paidOrders = _snap.paidOrders;
     if (paidOrders.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('accountant.no_paid_orders'.tr())));
+      AppToast.warning(context, 'accountant.no_paid_orders'.tr());
       return;
     }
     String? orderId = paidOrders.first['id'] as String;
@@ -287,11 +287,13 @@ class _AccState extends ConsumerState<AccountantScreen>
                 final ok = res is Map && res['error'] == null;
                 if (ctx.mounted && ok) Navigator.pop(ctx);
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text(ok
-                          ? 'accountant.refund_success'.tr()
-                          : '${'accountant.refund_failed'.tr()}: '
-                              '${res is Map ? res['error'] : ''}')));
+                  if (ok) {
+                    AppToast.success(context, 'accountant.refund_success'.tr());
+                  } else {
+                    AppToast.error(
+                        context,
+                        '${'accountant.refund_failed'.tr()}: ${res is Map ? res['error'] : ''}');
+                  }
                   if (ok) await _load();
                 }
               },
@@ -319,13 +321,15 @@ class _AccState extends ConsumerState<AccountantScreen>
       req,
     );
     final ok = res is Map && res['error'] == null;
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(ok
-            ? 'accountant.expense_approved'.tr()
-            : '${'accountant.expense_approve_failed'.tr()}: ${res is Map ? res['error'] : ''}'),
-      ));
-      if (ok) await _load();
-    }
+                if (mounted) {
+                  if (ok) {
+                    AppToast.success(context, 'accountant.expense_approved'.tr());
+                  } else {
+                    AppToast.error(
+                        context,
+                        '${'accountant.expense_approve_failed'.tr()}: ${res is Map ? res['error'] : ''}');
+                  }
+                  if (ok) await _load();
+                }
   }
 }

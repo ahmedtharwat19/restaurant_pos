@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../bootstrap.dart';
 import '../../core/network/protocol.dart';
 import '../../core/widgets/app_brand.dart';
+import '../../core/utils/toast.dart';
 import 'pos_screen.dart';
 
 /// Live table board backed by Drift streams and host SET_TABLE_STATUS command.
@@ -50,7 +51,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
 
   void _snack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppToast.show(context, message: msg);
   }
 
   @override

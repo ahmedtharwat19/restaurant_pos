@@ -44,7 +44,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   static const _dbFileName = 'resturant_databse.sqlite';
 
@@ -298,6 +298,11 @@ class AppDatabase extends _$AppDatabase {
             ''');
             await customStatement('''
               CREATE UNIQUE INDEX IF NOT EXISTS idx_menu_items_barcode ON menu_items(barcode) WHERE barcode IS NOT NULL;
+            ''');
+          }
+          if (from < 8) {
+            await customStatement('''
+              ALTER TABLE menu_items ADD COLUMN image_url TEXT;
             ''');
           }
         },

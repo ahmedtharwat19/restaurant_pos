@@ -1,0 +1,33 @@
+import 'package:flutter/material.dart';
+import 'package:toastification/toastification.dart';
+
+class AppToast {
+  static void show(BuildContext context,
+      {required String message,
+      ToastificationType type = ToastificationType.info,
+      Duration duration = const Duration(seconds: 3)}) {
+    toastification.show(
+      context: context,
+      title: Text(message),
+      autoCloseDuration: duration,
+      type: type,
+      alignment: Alignment.bottomCenter,
+      showProgressBar: false,
+    );
+  }
+
+  static void success(BuildContext context, String message,
+      {Duration duration = const Duration(seconds: 3)}) {
+    show(context, message: message, type: ToastificationType.success, duration: duration);
+  }
+
+  static void error(BuildContext context, String message,
+      {Duration duration = const Duration(seconds: 4)}) {
+    show(context, message: message, type: ToastificationType.error, duration: duration);
+  }
+
+  static void warning(BuildContext context, String message,
+      {Duration duration = const Duration(seconds: 3)}) {
+    show(context, message: message, type: ToastificationType.warning, duration: duration);
+  }
+}

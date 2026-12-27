@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../bootstrap.dart';
 import '../../core/network/protocol.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 import '../manager/pending_devices_screen.dart';
 import 'receipt_slide_dialog.dart';
@@ -667,7 +668,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppToast.show(context, message: msg);
   }
 
   Future<void> _pickTable() async {
@@ -1302,7 +1303,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         return GridView.builder(
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 220,
-            mainAxisExtent: 140,
+            mainAxisExtent: 170,
             crossAxisSpacing: 10,
             mainAxisSpacing: 10,
           ),
@@ -1677,37 +1678,49 @@ class _MenuItemCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: const Color(0xFFE3E8EE)),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF2F5),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.restaurant,
-                    color: Color(0xFF1F4E5F), size: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+              child: SizedBox(
+                height: 80,
+                width: double.infinity,
+                child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                    ? Image.asset(
+                        item.imageUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Icon(Icons.restaurant,
+                                color: Color(0xFF1F4E5F), size: 32),
+                      )
+                    : const Icon(Icons.restaurant,
+                        color: Color(0xFF1F4E5F), size: 32),
               ),
-              const Spacer(),
-              Text(item.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                      color: Color(0xFF1E2D3D))),
-              const SizedBox(height: 6),
-              Text(price,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1F4E5F),
-                      fontSize: 15)),
-            ],
-          ),
+            ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: Color(0xFF1E2D3D))),
+                  const SizedBox(height: 6),
+                  Text(price,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1F4E5F),
+                          fontSize: 15)),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1920,8 +1933,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                     if (text.isEmpty) continue;
                     final amount = Money.parseOrNull(text);
                     if (amount == null || amount <= 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('pos.invalid_amount'.tr())));
+                      AppToast.error(context, 'pos.invalid_amount'.tr());
                       return;
                     }
                     result.add({'method': r.method, 'amount': amount});

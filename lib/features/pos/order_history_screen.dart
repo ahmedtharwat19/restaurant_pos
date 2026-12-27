@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/toast.dart';
 
 class OrderHistoryScreen extends ConsumerStatefulWidget {
   const OrderHistoryScreen({super.key});
@@ -55,30 +56,22 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
 
   Future<void> _reprint(String orderId) async {
     if (_printers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('order_history.no_printer'.tr())),
-      );
+      AppToast.warning(context, 'order_history.no_printer'.tr());
       return;
     }
     final printerId = _printers.first['id'] as String;
     final printSvc = ref.read(printServiceProvider);
     if (printSvc == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('order_history.print_service_unavailable'.tr())),
-      );
+      AppToast.error(context, 'order_history.print_service_unavailable'.tr());
       return;
     }
     try {
       await printSvc.enqueueReceipt(orderId, printerId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('order_history.reprint_queued'.tr())),
-      );
+      AppToast.success(context, 'order_history.reprint_queued'.tr());
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${'order_history.reprint_failed'.tr()}: $e')),
-      );
+      AppToast.error(context, '${'order_history.reprint_failed'.tr()}: $e');
     }
   }
 

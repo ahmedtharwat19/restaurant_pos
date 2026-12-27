@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../bootstrap.dart';
 import '../../core/network/protocol.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 import 'pos_screen.dart';
 
@@ -57,7 +58,7 @@ class _State extends ConsumerState<ShiftScreen> {
 
   void _snack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    AppToast.show(context, message: msg);
   }
 
   Future<void> _openShift() async {
