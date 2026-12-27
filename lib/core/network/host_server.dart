@@ -454,30 +454,37 @@ class HostServer {
   /// Deduct ingredients from inventory based on recipe items (BOM) for all
   /// non-cancelled order items in the given order. Includes modifier qty impact
   /// (modifiers apply per unit of the item).
+  /// Runs inside a transaction so concurrent cashiers cannot over-sell stock.
+  /// Throws [StateError] if any ingredient has insufficient stock.
   Future<void> _deductIngredientsForOrder(String orderId) async {
-    final items = await (db.select(db.orderItems)
-          ..where(
-              (t) => t.orderId.equals(orderId) & t.status.equals('pending')))
+    await db.transaction(() async {
+      final items = await (db.select(db.orderItems)
+            ..where(
+                (t) => t.orderId.equals(orderId) & t.status.equals('pending')))
         .get();
-    if (items.isEmpty) return;
-    for (final item in items) {
-      final recipes = await (db.select(db.recipeItems)
-            ..where((t) => t.menuItemId.equals(item.menuItemId)))
-          .get();
-      for (final recipe in recipes) {
-        final totalQty = recipe.qty * item.qty;
-        final ing = await (db.select(db.ingredients)
-              ..where((t) => t.id.equals(recipe.ingredientId)))
+      if (items.isEmpty) return;
+      for (final item in items) {
+        final recipes = await (db.select(db.recipeItems)
+              ..where((t) => t.menuItemId.equals(item.menuItemId)))
+            .get();
+        for (final recipe in recipes) {
+          final totalQty = recipe.qty * item.qty;
+          final ing = await (db.select(db.ingredients)
+                ..where((t) => t.id.equals(recipe.ingredientId)))
             .getSingleOrNull();
-        if (ing == null) continue;
-        final newStock = (ing.currentStock - totalQty) < 0
-            ? 0
-            : (ing.currentStock - totalQty);
-        await (db.update(db.ingredients)
-              ..where((t) => t.id.equals(recipe.ingredientId)))
-            .write(IngredientsCompanion(currentStock: Value(newStock)));
+          if (ing == null) continue;
+          if (ing.currentStock < totalQty) {
+            throw StateError(
+                'insufficient_stock:${ing.name}:need_$totalQty:have_${ing.currentStock}');
+          }
+          await (db.update(db.ingredients)
+                ..where((t) => t.id.equals(recipe.ingredientId)))
+            .write(IngredientsCompanion(
+              currentStock: Value(ing.currentStock - totalQty),
+            ));
+        }
       }
-    }
+    });
   }
 
   Future<Map<String, dynamic>> _applyCommand(
@@ -734,6 +741,9 @@ class HostServer {
             throw StateError('underpayment paid=$paid total=${o.total}');
           }
           final shiftId = await _resolveShift(pl['shiftId'], userId);
+          // deduct ingredients from inventory based on recipes (BOM) BEFORE
+          // recording payments — throws if insufficient stock, so nothing is committed
+          await _deductIngredientsForOrder(oid);
           for (final pay in pays) {
             await db.into(db.payments).insert(PaymentsCompanion.insert(
                   id: (pay['id'] as String?) ?? const Uuid().v4(),
@@ -752,8 +762,6 @@ class HostServer {
               updatedAt: Value(DateTime.now()),
             ),
           );
-          // deduct ingredients from inventory based on recipes (BOM)
-          await _deductIngredientsForOrder(oid);
           final full = await _fullOrder(oid);
           full['change'] = paid - o.total;
           // dining table becomes available again after payment
