@@ -539,6 +539,19 @@
     "order": "الطلب: {orderId}",
     "retry_snack": "تم إعادة المهمة إلى الطابور"
   },
+  "order_history": {
+    "title": "سجل الطلبات",
+    "no_orders": "لا توجد طلبات حتى الآن",
+    "no_printer": "لا توجد طابعة شبكة متاحة",
+    "print_service_unavailable": "خدمة الطباعة غير متاحة",
+    "reprint_queued": "تمت إضافة إعادة الطباعة إلى الطابور",
+    "reprint_failed": "فشلت إعادة الطباعة",
+    "order_no": "رقم الطلب",
+    "table": "الطاولة",
+    "total": "المجموع",
+    "reprint": "إعادة طباعة",
+    "subtitle": "عرض الطلبات السابقة وإعادة طباعة الفواتير"
+  },
   "mobile_scanner": {
     "title": "مسح الباركود",
     "scan_hint": "وجه الماسح toward الباركود للبحث عن الصنف",
@@ -569,7 +582,7 @@
   "license_error_expired": "انتهت صلاحية الترخيص",
   "license_error_not_activated": "الجهاز غير مفعّل",
   "license_error_data_tampered": "بيانات الترخيص معدّلة",
-  "license_error_user_limit": "لا يسمح الترخيص بإضافة مستخدمين أكثر",
+  "license_error_user_limit": "لا تسمح الرخصة بإضافة مستخدمين أكثر",
   "license_error_device_limit": "لا يسمح الترخيص باعتماد أجهزة أكثر",
   "license_exit_app": "إنهاء التطبيق",
   "exit_app": "إنهاء التطبيق",
@@ -616,5 +629,15 @@
     "privacy_internal": "طوابير المعالجة والطباعة والجداول الداخلية",
     "privacy_https": "يُفضّل استخدام https:// في الإنتاج لحماية البيانات أثناء النقل."
   },
-  "device_fingerprint_label": "بصمة الجهاز"
+  "device_fingerprint_label": "بصمة الجهاز",
+  "manager.activate_license_title": "تفعيل / تحديث الترخيص",
+  "manager.activate_license_subtitle": "استيراد ملف ترخيص (.lic) لرفع عدد المستخدمين أو الأجهزة أو تجديد المدة",
+  "manager.license_status": "حالة الترخيص",
+  "manager.license_active": "الترخيص مُفعّل",
+  "manager.license_plan": "الخطة",
+  "manager.license_users": "المستخدمون",
+  "manager.license_devices": "الأجهزة",
+  "manager.license_remaining": "الأيام المتبقية",
+  "manager.license_unlimited": "غير محدود",
+  "manager.license_activate_success": "تم تفعيل الترخيص بنجاح"
 }

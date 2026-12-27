@@ -542,6 +542,17 @@ class HostServer {
           );
           final f = await _fullOrder(id);
           f['insertedItems'] = ins;
+          // dining table becomes occupied when a dine_in order is opened
+          if (oType == 'dine_in') {
+            final tid = pl['tableId'] as String?;
+            if (tid != null && tid.isNotEmpty) {
+              await (db.update(db.diningTables)
+                    ..where((t) => t.id.equals(tid)))
+                  .write(DiningTablesCompanion(
+                    status: const Value('occupied'),
+                  ));
+            }
+          }
           return f;
         }
       case Cmd.addItems:
@@ -745,6 +756,15 @@ class HostServer {
           await _deductIngredientsForOrder(oid);
           final full = await _fullOrder(oid);
           full['change'] = paid - o.total;
+          // dining table becomes available again after payment
+          final tableId = o.tableId;
+          if (tableId != null && tableId.isNotEmpty) {
+            await (db.update(db.diningTables)
+                  ..where((t) => t.id.equals(tableId)))
+              .write(DiningTablesCompanion(
+                status: const Value('available'),
+              ));
+          }
           return full;
         }
       case Cmd.setTableStatus:

@@ -1,10 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:easy_localization/easy_localization.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../bootstrap.dart';
+import '../../core/license/license_service.dart';
 import '../../core/widgets/app_brand.dart';
 import '../finance/finance_screen.dart';
+import '../pos/order_history_screen.dart';
 import '../pos/pos_screen.dart';
 import '../pos/shift_screen.dart';
 import '../pos/tables_screen.dart';
@@ -23,6 +28,81 @@ class ManagerScreen extends ConsumerStatefulWidget {
 }
 
 class _ManagerScreenState extends ConsumerState<ManagerScreen> {
+  Future<void> _showLicenseDialog() async {
+    final db = ref.read(databaseProvider);
+    final license = await LicenseService(db).getActiveLicense();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('manager.license_status'.tr()),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(license == null
+                ? 'license_error_not_activated'.tr()
+                : 'manager.license_active'.tr()),
+            if (license != null) ...[
+              const SizedBox(height: 12),
+              Text('${'manager.license_plan'.tr()}: ${license.plan}'),
+              Text(
+                '${'manager.license_users'.tr()}: ${license.effectiveMaxUsers <= 0 ? 'manager.license_unlimited'.tr() : license.effectiveMaxUsers}',
+              ),
+              Text(
+                '${'manager.license_devices'.tr()}: ${license.effectiveMaxDevices <= 0 ? 'manager.license_unlimited'.tr() : license.effectiveMaxDevices}',
+              ),
+              if (license.computedRemainingDays != null)
+                Text(
+                  '${'manager.license_remaining'.tr()}: ${license.computedRemainingDays}',
+                ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('common.ok'.tr()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _activateLicense() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['lic'],
+    );
+    if (result.isEmpty) return;
+    final file = result.first;
+    Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('license_error_invalid_code'.tr())),
+        );
+      }
+      return;
+    }
+
+    final db = ref.read(databaseProvider);
+    final activation = await LicenseService(db).activateFromBytes(bytes);
+    if (!mounted) return;
+    if (activation == 'ok') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('manager.license_activate_success'.tr())),
+      );
+      setState(() {});
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(activation.tr())),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // ignore: avoid_print
@@ -244,6 +324,17 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                           ),
                           const Divider(height: 1),
                           _ActionTile(
+                            icon: Icons.history,
+                            title: 'order_history.title'.tr(),
+                            subtitle: 'order_history.subtitle'.tr(),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const OrderHistoryScreen())),
+                          ),
+                          const Divider(height: 1),
+                          _ActionTile(
                             icon: Icons.cloud_sync_outlined,
                             title: 'central.title'.tr(),
                             subtitle: 'central.tile_subtitle'.tr(),
@@ -263,6 +354,20 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
                                 MaterialPageRoute(
                                     builder: (_) =>
                                         const BackupRestoreScreen())),
+                          ),
+                          const Divider(height: 1),
+                          _ActionTile(
+                            icon: Icons.verified_outlined,
+                            title: 'manager.activate_license_title'.tr(),
+                            subtitle: 'manager.activate_license_subtitle'.tr(),
+                            onTap: _activateLicense,
+                          ),
+                          const Divider(height: 1),
+                          _ActionTile(
+                            icon: Icons.info_outline,
+                            title: 'manager.license_status'.tr(),
+                            subtitle: 'manager.license_active'.tr(),
+                            onTap: _showLicenseDialog,
                           ),
                           const Divider(height: 1),
                           _ActionTile(

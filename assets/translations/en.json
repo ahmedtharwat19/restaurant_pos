@@ -539,6 +539,19 @@
     "order": "Order: {orderId}",
     "retry_snack": "Job returned to queue"
   },
+  "order_history": {
+    "title": "Order History",
+    "no_orders": "No orders yet",
+    "no_printer": "No network printer available",
+    "print_service_unavailable": "Print service unavailable",
+    "reprint_queued": "Reprint queued",
+    "reprint_failed": "Reprint failed",
+    "order_no": "Order No.",
+    "table": "Table",
+    "total": "Total",
+    "reprint": "Reprint",
+    "subtitle": "View past orders and reprint receipts"
+  },
   "mobile_scanner": {
     "title": "Barcode Scanner",
     "scan_hint": "Point scanner toward barcode to look up item",
@@ -616,5 +629,15 @@
     "privacy_license": "License tables and activation codes",
     "privacy_internal": "Processing/print queues and internal tables",
     "privacy_https": "Use https:// in production to protect data in transit."
-  }
+  },
+  "manager.activate_license_title": "Activate / Update License",
+  "manager.activate_license_subtitle": "Import a license file (.lic) to increase users/devices or renew",
+  "manager.license_status": "License Status",
+  "manager.license_active": "License is active",
+  "manager.license_plan": "Plan",
+  "manager.license_users": "Users",
+  "manager.license_devices": "Devices",
+  "manager.license_remaining": "Days remaining",
+  "manager.license_unlimited": "Unlimited",
+  "manager.license_activate_success": "License activated successfully"
 }

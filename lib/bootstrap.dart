@@ -13,11 +13,14 @@ import 'core/license/license_service.dart';
 import 'core/network/host_server.dart';
 import 'core/network/outbox.dart';
 import 'core/network/ws_client.dart';
+import 'core/printing/print_service.dart';
 import 'core/session.dart';
 
 export 'core/session.dart';
 
 final hostServerProvider = Provider<HostServer?>((ref) => null);
+
+final printServiceProvider = Provider<PrintService?>((ref) => null);
 
 class LocalClient {
   LocalClient(this.server);
@@ -105,6 +108,7 @@ Future<Widget> buildApp({required bool isHost}) async {
     overrides: [
       databaseProvider.overrideWithValue(db),
       hostServerProvider.overrideWithValue(server),
+      printServiceProvider.overrideWithValue(PrintService(db)),
       wsClientProvider
           .overrideWithValue(server != null ? LocalClient(server) : client),
     ],

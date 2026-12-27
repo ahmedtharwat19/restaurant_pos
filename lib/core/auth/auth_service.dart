@@ -171,15 +171,16 @@ class AuthService {
             printerId: const Value('pr_kitchen'),
           ));
       for (final mi in [
-        ('mi_shawarma', 'cat_food', 'شاورما', 4500),
-        ('mi_fries', 'cat_food', 'بطاطس', 1200),
-        ('mi_cola', 'cat_drinks', 'كولا', 800),
+        ('mi_shawarma', 'cat_food', 'شاورما', 4500, 1800),
+        ('mi_fries', 'cat_food', 'بطاطس', 1200, 500),
+        ('mi_cola', 'cat_drinks', 'كولا', 800, 300),
       ]) {
         await db.into(db.menuItems).insert(MenuItemsCompanion.insert(
               id: mi.$1,
               categoryId: mi.$2,
               name: mi.$3,
               price: mi.$4,
+              cost: Value(mi.$5),
               taxRate: const Value(1400),
             ));
       }

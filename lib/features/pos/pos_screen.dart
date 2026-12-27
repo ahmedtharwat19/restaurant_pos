@@ -590,6 +590,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     }
   }
 
+  Future<void> _testPrint() async {
+    final printSvc = ref.read(printServiceProvider);
+    if (printSvc == null) {
+      _showSnack('خدمة الطباعة غير متوفرة');
+      return;
+    }
+    // Use a demo order for test print
+    final db = ref.read(databaseProvider);
+    final orders = await (db.select(db.orders)..limit(1)).get();
+    if (orders.isEmpty) {
+      _showSnack('لا توجد طلبات للطباعة التجريبية');
+      return;
+    }
+    await printSvc.enqueueReceipt(orders.first.id, 'receipt_printer');
+    _showSnack('تم إرسال اختبار الطباعة');
+  }
+
   Future<void> _payOrder() async {
     if (_activeOrderId == null) {
       setState(() => _error = 'أرسل الطلب أولاً ثم قم بالدفع');
@@ -636,6 +653,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           change: Money.format(change),
           orderId: _activeOrderId,
         );
+        // enqueue itemized thermal receipt print
+        final printSvc = ref.read(printServiceProvider);
+        if (printSvc != null && _activeOrderId != null) {
+          await printSvc.enqueueReceipt(_activeOrderId!, 'receipt_printer');
+        }
       }
       _clearCart();
     } finally {
@@ -991,6 +1013,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             onPressed: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const TablesScreen())),
             icon: const Icon(Icons.table_restaurant_outlined),
+          ),
+          IconButton(
+            tooltip: 'اختبار الطابعة',
+            onPressed: _testPrint,
+            icon: const Icon(Icons.print),
           ),
           IconButton(
             tooltip: 'عمليات الطاولات',
