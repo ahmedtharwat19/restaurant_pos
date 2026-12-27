@@ -562,17 +562,56 @@ class HostServer {
           }
           return f;
         }
-      case Cmd.addItems:
-        {
-          final oid = pl['orderId'] as String;
-          await _requireOpen(oid);
-          final ins =
-              await _insertItems(oid, (pl['items'] as List?) ?? const []);
-          await _recalc(oid);
-          final f = await _fullOrder(oid);
-          f['insertedItems'] = ins;
-          return f;
-        }
+       case Cmd.addItems:
+         {
+           final oid = pl['orderId'] as String;
+           await _requireOpen(oid);
+           final ins =
+               await _insertItems(oid, (pl['items'] as List?) ?? const []);
+           await _recalc(oid);
+           final f = await _fullOrder(oid);
+           f['insertedItems'] = ins;
+           return f;
+         }
+       case Cmd.getOpenOrders:
+         {
+           final orders = await (db.select(db.orders)
+                 ..where((t) => t.status.equals('open'))
+                 ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+               .get();
+           final result = <Map<String, dynamic>>[];
+           for (final o in orders) {
+             final items = await (db.select(db.orderItems)
+                   ..where((t) => t.orderId.equals(o.id)))
+                 .get();
+             final itemMaps = <Map<String, dynamic>>[];
+             for (final i in items) {
+               if (i.status == 'cancelled') continue;
+               final mi = await (db.select(db.menuItems)
+                     ..where((t) => t.id.equals(i.menuItemId)))
+                   .getSingleOrNull();
+               itemMaps.add({
+                 'id': i.id,
+                 'menuItemId': i.menuItemId,
+                 'name': mi?.name ?? i.menuItemId,
+                 'qty': i.qty,
+                 'sentQty': i.qty,
+                 'price': i.priceSnapshot,
+                 'costSnapshot': i.costSnapshot,
+                 'notes': i.notes,
+               });
+             }
+             result.add({
+               'id': o.id,
+               'orderNo': o.orderNo,
+               'orderType': o.orderType,
+               'tableId': o.tableId,
+               'total': o.total,
+               'items': itemMaps,
+             });
+           }
+           return {'orders': result};
+         }
       case Cmd.voidItem:
         {
           final item = await _item(pl['itemId'] as String);
@@ -2403,8 +2442,9 @@ class HostServer {
       case Cmd.stockIn:
       case Cmd.stockOut:
         return ['manager', 'accountant'].contains(u.role);
-      case Cmd.sync:
-        return true;
+       case Cmd.sync:
+       case Cmd.getOpenOrders:
+         return true;
       default:
         return false; // default DENY
     }

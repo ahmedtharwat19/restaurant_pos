@@ -31,6 +31,7 @@ abstract class Cmd {
   static const login = 'LOGIN',
       createOrder = 'CREATE_ORDER',
       addItems = 'ADD_ITEMS',
+      getOpenOrders = 'GET_OPEN_ORDERS',
       voidItem = 'VOID_ITEM',
       setItemStatus = 'SET_ITEM_STATUS',
       setTableStatus = 'SET_TABLE_STATUS',

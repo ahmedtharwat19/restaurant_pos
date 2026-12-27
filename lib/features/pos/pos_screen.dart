@@ -59,7 +59,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   String? _selectedTableName;
   String? _activeOrderId;
   String? _activeOrderNo;
-  String _activeOrderStatus = 'open';
+  String? _activeOrderStatus = 'open';
   final List<_CartLine> _cart = [];
   bool _busy = false;
   String? _error;
@@ -474,6 +474,97 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     return Map<String, dynamic>.from(res as Map);
   }
 
+  Future<void> _newOrder() async {
+    // Send current order if has unsent items
+    if (_cart.isNotEmpty && _hasUnsentItems) {
+      await _sendOrder();
+    }
+    setState(() {
+      _cart.clear();
+      _activeOrderId = null;
+      _activeOrderNo = null;
+      _activeOrderStatus = null;
+      _selectedTableId = null;
+      _selectedTableName = null;
+      _orderType = 'takeaway';
+      _error = null;
+    });
+    _showSnack('طلب جديد — أضف الأصناف');
+  }
+
+  Future<void> _showOpenOrders() async {
+    try {
+      final res = await _sendCommand(Cmd.getOpenOrders, {});
+      if (res == null) return;
+      final orders = (res['orders'] as List?) ?? [];
+      if (orders.isEmpty) {
+        _showSnack('لا توجد طلبات مفتوحة');
+        return;
+      }
+      if (!mounted) return;
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('الطلبات المفتوحة'),
+          content: SizedBox(
+            width: 400,
+            height: 300,
+            child: ListView.builder(
+              itemCount: orders.length,
+              itemBuilder: (ctx, i) {
+                final o = orders[i] as Map<String, dynamic>;
+                final items = (o['items'] as List?) ?? [];
+                return ListTile(
+                  title: Text('${o['orderNo']} — ${o['orderType']}'),
+                  subtitle: Text(
+                      '${items.length} أصناف — ${Money.format(o['total'] as int)}'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _loadOpenOrder(o);
+                  },
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إغلاق')),
+          ],
+        ),
+      );
+    } catch (e) {
+      _showSnack('خطأ: $e');
+    }
+  }
+
+  void _loadOpenOrder(Map<String, dynamic> o) {
+    setState(() {
+      _cart.clear();
+      _activeOrderId = o['id'] as String?;
+      _activeOrderNo = o['orderNo'] as String?;
+      _activeOrderStatus = 'open';
+      _selectedTableId = o['tableId'] as String?;
+      _orderType = o['orderType'] as String? ?? 'takeaway';
+      final items = (o['items'] as List?) ?? [];
+      for (final it in items) {
+        final m = it as Map<String, dynamic>;
+        final line = _CartLine(
+          menuItemId: m['menuItemId'] as String,
+          name: m['name'] as String? ?? m['menuItemId'] as String,
+          price: m['price'] as int,
+          taxRateBp: 1400,
+          costSnapshot: m['costSnapshot'] as int? ?? 0,
+        );
+        line.qty = m['qty'] as int;
+        line.sentQty = m['sentQty'] as int? ?? m['qty'] as int;
+        line.notes = m['notes'] as String?;
+        _cart.add(line);
+      }
+      _error = null;
+    });
+    _showSnack('تم تحميل الطلب ${o['orderNo']}');
+  }
   Future<void> _sendOrder() async {
     if (_cart.isEmpty) {
       setState(() => _error = 'أضف أصنافًا إلى الطلب أولاً');
@@ -1000,7 +1091,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 ),
                 Text(
                   _activeOrderNo != null
-                      ? 'طلب $_activeOrderNo • ${_statusAr(_activeOrderStatus)}'
+                       ? 'طلب $_activeOrderNo • ${_statusAr(_activeOrderStatus ?? 'open')}'
                       : 'طلب جديد',
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                 ),
@@ -1593,6 +1684,30 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             ],
           ),
           const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _newOrder,
+                  icon: const Icon(Icons.add_circle_outline),
+                  label: const Text('طلب جديد'),
+                  style:
+                      OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _showOpenOrders,
+                  icon: const Icon(Icons.list_alt_outlined),
+                  label: const Text('الطلبات المفتوحة'),
+                  style:
+                      OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
