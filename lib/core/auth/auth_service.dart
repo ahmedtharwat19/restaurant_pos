@@ -170,10 +170,29 @@ class AuthService {
             sortOrder: const Value(2),
             printerId: const Value('pr_kitchen'),
           ));
+      await db.into(db.categories).insert(CategoriesCompanion.insert(
+            id: 'cat_hot_meals',
+            name: 'وجبات ساخنة',
+            sortOrder: const Value(3),
+            printerId: const Value('pr_kitchen'),
+          ));
+      await db.into(db.categories).insert(CategoriesCompanion.insert(
+            id: 'cat_salads',
+            name: 'سلطات',
+            sortOrder: const Value(4),
+            printerId: const Value('pr_kitchen'),
+          ));
       for (final mi in [
         ('mi_shawarma', 'cat_food', 'شاورما', 4500, 1800),
         ('mi_fries', 'cat_food', 'بطاطس', 1200, 500),
         ('mi_cola', 'cat_drinks', 'كولا', 800, 300),
+        // وجبات ساخنة
+        ('mi_grilled_chicken', 'cat_hot_meals', 'دجاج مشوي', 6500, 3200),
+        ('mi_kabsa', 'cat_hot_meals', 'كزة', 5500, 2800),
+        ('mi_falafel_plate', 'cat_hot_meals', 'طبق فلافل', 2500, 900),
+        // سلط
+        ('mi_fattoush', 'cat_salads', 'فتوش', 1800, 700),
+        ('mi_caesar', 'cat_salads', 'سيزر دجاج', 3200, 1500),
       ]) {
         await db.into(db.menuItems).insert(MenuItemsCompanion.insert(
               id: mi.$1,
@@ -182,6 +201,69 @@ class AuthService {
               price: mi.$4,
               cost: Value(mi.$5),
               taxRate: const Value(1400),
+            ));
+      }
+      // مكونات مع تكلفة وحدة ومخزون أولي (بالجرام / وحدة)
+      for (final ing in [
+        ('ing_bread', 'خبز عربي', ' Stück', 150, 500, 50),
+        ('ing_chicken_breast', 'صدر دجاج', 'جرام', 400, 2000, 200),
+        ('ing_rice', 'أرز', 'جرام', 120, 3000, 300),
+        ('ing_ground_meat', 'لحم مفروم', 'جرام', 600, 1500, 150),
+        ('ing_tomato', 'طماطم', 'جرام', 80, 1000, 100),
+        ('ing_cucumber', 'خيار', 'جرام', 90, 1000, 100),
+        ('ing_lettuce', 'خس', 'جرام', 100, 500, 50),
+        ('ing_oil', 'زيت طهي', 'مل', 200, 2000, 200),
+        ('ing_falafel_mix', 'خلطة فلافل', ' Stück', 200, 300, 30),
+        ('ing_caesar_dressing', 'صلصة سيزر', 'مل', 150, 500, 50),
+      ]) {
+        await db.into(db.ingredients).insert(IngredientsCompanion.insert(
+              id: ing.$1,
+              name: ing.$2,
+              unit: Value(ing.$3),
+              costPerUnit: Value(ing.$4),
+              currentStock: Value(ing.$5),
+              minStock: Value(ing.$6),
+              isActive: const Value(true),
+              updatedAt: now,
+            ));
+      }
+      // وصفات: تربط كل صنف بمكوناته مع الكمية المطلوبة لكل وحدة مباعة
+      for (final recipe in [
+        // شاورما: خبز + دجاج + طماطم + خضروات
+        ('mi_shawarma', 'ing_bread', 1),
+        ('mi_shawarma', 'ing_chicken_breast', 120),
+        ('mi_shawarma', 'ing_tomato', 30),
+        ('mi_shawarma', 'ing_lettuce', 20),
+        // بطاطس: بطاطس + زيت
+        ('mi_fries', 'ing_oil', 15),
+        // دجاج مشوي: دجاج + زيت + خبز
+        ('mi_grilled_chicken', 'ing_chicken_breast', 200),
+        ('mi_grilled_chicken', 'ing_oil', 20),
+        ('mi_grilled_chicken', 'ing_bread', 1),
+        // كزة: أرز + لحم + زيت
+        ('mi_kabsa', 'ing_rice', 250),
+        ('mi_kabsa', 'ing_ground_meat', 150),
+        ('mi_kabsa', 'ing_oil', 25),
+        // فلافل: خلطة فلافل + زيت + خبز
+        ('mi_falafel_plate', 'ing_falafel_mix', 1),
+        ('mi_falafel_plate', 'ing_oil', 10),
+        ('mi_falafel_plate', 'ing_bread', 1),
+        // فتوش: خضروات + خبز + زيت
+        ('mi_fattoush', 'ing_tomato', 60),
+        ('mi_fattoush', 'ing_cucumber', 60),
+        ('mi_fattoush', 'ing_lettuce', 30),
+        ('mi_fattoush', 'ing_bread', 1),
+        ('mi_fattoush', 'ing_oil', 10),
+        // سيزر دجاج: دجاج + خس + صلصة سيزر
+        ('mi_caesar', 'ing_chicken_breast', 100),
+        ('mi_caesar', 'ing_lettuce', 40),
+        ('mi_caesar', 'ing_caesar_dressing', 30),
+      ]) {
+        await db.into(db.recipeItems).insert(RecipeItemsCompanion.insert(
+              id: '${recipe.$1}_${recipe.$2}',
+              menuItemId: recipe.$1,
+              ingredientId: recipe.$2,
+              qty: recipe.$3,
             ));
       }
       for (var i = 1; i <= 5; i++) {
