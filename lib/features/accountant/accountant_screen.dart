@@ -50,7 +50,10 @@ class _AccState extends ConsumerState<AccountantScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[ACCOUNTANT_SCREEN] build');
+    return Scaffold(
         appBar: AppBar(
           title: Row(children: [
             const AppLogo(size: 32),
@@ -77,6 +80,7 @@ class _AccState extends ConsumerState<AccountantScreen>
           _ordersTab(),
         ]),
       );
+  }
 
   Widget _ordersTab() {
     final orders = <Map<String, dynamic>>[

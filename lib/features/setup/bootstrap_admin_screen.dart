@@ -57,6 +57,8 @@ class _BootstrapAdminScreenState extends ConsumerState<BootstrapAdminScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[BOOTSTRAP_ADMIN] build');
     return Scaffold(
       body: SafeArea(
         child: Center(

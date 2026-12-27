@@ -95,6 +95,8 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[WAITER_SCREEN] build');
     final totalItems = _cart.values.fold<int>(0, (a, b) => a + b);
     return Scaffold(
       appBar: AppBar(

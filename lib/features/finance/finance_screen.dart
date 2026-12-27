@@ -493,6 +493,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[FINANCE_SCREEN] build');
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [

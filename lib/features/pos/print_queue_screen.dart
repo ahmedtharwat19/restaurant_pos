@@ -69,6 +69,8 @@ class _PrintQueueScreenState extends ConsumerState<PrintQueueScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[PRINT_QUEUE] build');
     return Scaffold(
       appBar: AppBar(
         title: Text('print_queue.title'.tr()),

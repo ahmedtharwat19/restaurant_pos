@@ -321,6 +321,8 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[RECIPE_SCREEN] build');
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [

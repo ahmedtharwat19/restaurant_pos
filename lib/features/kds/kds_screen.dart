@@ -87,6 +87,8 @@ class _KdsState extends ConsumerState<KdsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[KDS_SCREEN] build');
     final active = _orders.values.toList()
       ..sort((a, b) => (a['createdAt'] ?? '')
           .toString()

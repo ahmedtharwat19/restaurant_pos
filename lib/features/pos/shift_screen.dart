@@ -142,6 +142,8 @@ class _State extends ConsumerState<ShiftScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[SHIFT_SCREEN] build');
     final db = ref.watch(databaseProvider);
     final userId = ref.watch(currentUserIdProvider);
     return Scaffold(

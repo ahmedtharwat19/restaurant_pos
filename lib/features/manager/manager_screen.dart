@@ -25,6 +25,8 @@ class ManagerScreen extends ConsumerStatefulWidget {
 class _ManagerScreenState extends ConsumerState<ManagerScreen> {
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[MANAGER_SCREEN] build');
     final themeMode = ref.watch(themeModeProvider);
     return Scaffold(
       body: SafeArea(

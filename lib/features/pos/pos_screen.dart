@@ -950,6 +950,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[POS_SCREEN] build');
     final db = ref.watch(databaseProvider);
 
     return Scaffold(

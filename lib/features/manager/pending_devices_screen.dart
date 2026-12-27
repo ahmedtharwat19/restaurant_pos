@@ -40,57 +40,65 @@ class _State extends ConsumerState<PendingDevicesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Row(children: [const AppLogo(size: 32), const SizedBox(width: 10), Text('devices.pending'.tr())])),
-        body: _err != null
-            ? Center(child: Text(_err!))
-            : _items.isEmpty
-                ? Center(child: Text('devices.none'.tr()))
-                : ListView(children: [
-                    for (final d in _items)
-                      Card(
-                        child: ListTile(
-                          title: Text('${d['name']} (${d['role']})'),
-                          subtitle: Text(
-                              '${'devices.code'.tr()}: ${d['pairingCode'] ?? '—'} • '
-                              '${d['connected'] == true ? 'devices.connected'.tr() : 'devices.disconnected'.tr()}'),
-                          trailing:
-                              Row(mainAxisSize: MainAxisSize.min, children: [
-                            IconButton(
-                              icon:
-                                  const Icon(Icons.check, color: Colors.green),
-                              tooltip: 'devices.approve'.tr(),
-                              onPressed: d['pairingCode'] == null
-                                  ? null
-                                  : () async {
-                                      try {
-                                        await ref
-                                            .read(hostServerProvider)!
-                                            .approveDevice(d['id'] as String,
-                                                const Uuid().v4(),
-                                                pairingCode: d['pairingCode']
-                                                    as String?);
-                                        await _load();
-                                      } on StateError catch (e) {
-                                        if (mounted) {
-                                          setState(() => _err = e.message.tr());
-                                        }
+  Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[PENDING_DEVICES] build');
+    return Scaffold(
+      appBar: AppBar(
+          title: Row(children: [
+        const AppLogo(size: 32),
+        const SizedBox(width: 10),
+        Text('devices.pending'.tr())
+      ])),
+      body: _err != null
+          ? Center(child: Text(_err!))
+          : _items.isEmpty
+              ? Center(child: Text('devices.none'.tr()))
+              : ListView(children: [
+                  for (final d in _items)
+                    Card(
+                      child: ListTile(
+                        title: Text('${d['name']} (${d['role']})'),
+                        subtitle: Text(
+                            '${'devices.code'.tr()}: ${d['pairingCode'] ?? '—'} • '
+                            '${d['connected'] == true ? 'devices.connected'.tr() : 'devices.disconnected'.tr()}'),
+                        trailing:
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(
+                            icon: const Icon(Icons.check, color: Colors.green),
+                            tooltip: 'devices.approve'.tr(),
+                            onPressed: d['pairingCode'] == null
+                                ? null
+                                : () async {
+                                    try {
+                                      await ref
+                                          .read(hostServerProvider)!
+                                          .approveDevice(d['id'] as String,
+                                              const Uuid().v4(),
+                                              pairingCode:
+                                                  d['pairingCode'] as String?);
+                                      await _load();
+                                    } on StateError catch (e) {
+                                      if (mounted) {
+                                        setState(() => _err = e.message.tr());
                                       }
-                                    },
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.close, color: Colors.red),
-                              tooltip: 'devices.reject'.tr(),
-                              onPressed: () async {
-                                await ref
-                                    .read(hostServerProvider)!
-                                    .revokeDevice(d['id'] as String);
-                                await _load();
-                              },
-                            ),
-                          ]),
-                        ),
+                                    }
+                                  },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close, color: Colors.red),
+                            tooltip: 'devices.reject'.tr(),
+                            onPressed: () async {
+                              await ref
+                                  .read(hostServerProvider)!
+                                  .revokeDevice(d['id'] as String);
+                              await _load();
+                            },
+                          ),
+                        ]),
                       ),
-                  ]),
-      );
+                    ),
+                ]),
+    );
+  }
 }

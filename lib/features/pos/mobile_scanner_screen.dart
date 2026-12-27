@@ -196,6 +196,8 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen>
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[MOBILE_SCANNER] build');
     return Scaffold(
       appBar: AppBar(
         title: Text('mobile_scanner.title'.tr()),

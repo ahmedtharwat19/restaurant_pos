@@ -51,35 +51,39 @@ class _State extends State<PairingScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: Row(children: [
-            const AppLogo(size: 32),
-            const SizedBox(width: 10),
-            Text('pairing.title'.tr()),
+  Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[PAIRING] build');
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(children: [
+          const AppLogo(size: 32),
+          const SizedBox(width: 10),
+          Text('pairing.title'.tr()),
+        ]),
+      ),
+      body: Center(
+        child: ValueListenableBuilder<String?>(
+          valueListenable: widget.client.pairingCode,
+          builder: (_, code, __) =>
+              Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('pairing.hint'.tr()),
+            const SizedBox(height: 16),
+            Text(code ?? 'pairing.connecting'.tr(),
+                style: const TextStyle(
+                    fontSize: 48,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 6)),
+            const SizedBox(height: 8),
+            Text(code == null
+                ? ''
+                : _left.isNegative
+                    ? 'pairing.expired'.tr()
+                    : '${'pairing.expires_in'.tr()} ${_left.inMinutes}:'
+                        '${(_left.inSeconds % 60).toString().padLeft(2, '0')}'),
           ]),
         ),
-        body: Center(
-          child: ValueListenableBuilder<String?>(
-            valueListenable: widget.client.pairingCode,
-            builder: (_, code, __) =>
-                Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('pairing.hint'.tr()),
-              const SizedBox(height: 16),
-              Text(code ?? 'pairing.connecting'.tr(),
-                  style: const TextStyle(
-                      fontSize: 48,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 6)),
-              const SizedBox(height: 8),
-              Text(code == null
-                  ? ''
-                  : _left.isNegative
-                      ? 'pairing.expired'.tr()
-                      : '${'pairing.expires_in'.tr()} ${_left.inMinutes}:'
-                          '${(_left.inSeconds % 60).toString().padLeft(2, '0')}'),
-            ]),
-          ),
-        ),
-      );
+      ),
+    );
+  }
 }

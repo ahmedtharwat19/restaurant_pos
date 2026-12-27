@@ -80,35 +80,38 @@ class _State extends ConsumerState<ConnectHostScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: Row(children: [
-            const AppLogo(size: 32),
-            const SizedBox(width: 10),
-            Text('connect.title'.tr()),
-          ]),
-        ),
-        body: ListView(padding: const EdgeInsets.all(24), children: [
-          TextField(
-              controller: _host,
-              keyboardType: TextInputType.url,
-              decoration: InputDecoration(labelText: 'connect.host_ip'.tr())),
-          const SizedBox(height: 12),
-          TextField(
-              controller: _name,
-              decoration:
-                  InputDecoration(labelText: 'connect.device_name'.tr())),
-          const SizedBox(height: 20),
-          FilledButton(
-              onPressed: _busy ? null : _connect,
-              child: Text(
-                  _busy ? 'connect.connecting'.tr() : 'connect.button'.tr())),
-          if (_err != null)
-            Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(_err!,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error))),
+  Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[CONNECT_HOST] build');
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(children: [
+          const AppLogo(size: 32),
+          const SizedBox(width: 10),
+          Text('connect.title'.tr()),
         ]),
-      );
+      ),
+      body: ListView(padding: const EdgeInsets.all(24), children: [
+        TextField(
+            controller: _host,
+            keyboardType: TextInputType.url,
+            decoration: InputDecoration(labelText: 'connect.host_ip'.tr())),
+        const SizedBox(height: 12),
+        TextField(
+            controller: _name,
+            decoration: InputDecoration(labelText: 'connect.device_name'.tr())),
+        const SizedBox(height: 20),
+        FilledButton(
+            onPressed: _busy ? null : _connect,
+            child: Text(
+                _busy ? 'connect.connecting'.tr() : 'connect.button'.tr())),
+        if (_err != null)
+          Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(_err!,
+                  style:
+                      TextStyle(color: Theme.of(context).colorScheme.error))),
+      ]),
+    );
+  }
 }

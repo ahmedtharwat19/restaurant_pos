@@ -144,6 +144,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[STOCK_SCREEN] build');
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [

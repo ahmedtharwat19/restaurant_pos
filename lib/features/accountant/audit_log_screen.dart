@@ -56,6 +56,8 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[AUDIT_LOG] build');
     return Scaffold(
       appBar: AppBar(
         title: Text('audit_log.title'.tr()),

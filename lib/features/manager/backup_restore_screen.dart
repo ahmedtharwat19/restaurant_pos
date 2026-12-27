@@ -114,6 +114,8 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[BACKUP_RESTORE] build');
     return Scaffold(
       appBar: AppBar(title: Text('manager.backup_restore_title'.tr())),
       body: _loading

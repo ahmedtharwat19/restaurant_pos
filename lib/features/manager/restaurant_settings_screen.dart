@@ -63,7 +63,10 @@ class _State extends ConsumerState<RestaurantSettingsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[RESTAURANT_SETTINGS] build');
+    return Scaffold(
         appBar: AppBar(title: Row(children: [const AppLogo(size: 32), const SizedBox(width: 10), Text('settings.title'.tr())])),
         body: Center(
           child: ConstrainedBox(
@@ -131,4 +134,5 @@ class _State extends ConsumerState<RestaurantSettingsScreen> {
           ),
         ),
       );
+}
 }

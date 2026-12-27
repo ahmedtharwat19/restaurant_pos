@@ -69,6 +69,8 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[SPLASH] build');
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Scaffold(
@@ -111,8 +113,9 @@ class _SplashScreenState extends State<SplashScreen>
                               child: Container(
                                 width: 140,
                                 height: 140,
+                                clipBehavior: Clip.antiAlias,
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(32),
+                                  borderRadius: BorderRadius.circular(36),
                                   boxShadow: [
                                     BoxShadow(
                                       color: const Color(0xFF2E8B8B)

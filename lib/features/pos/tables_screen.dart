@@ -55,6 +55,8 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('[TABLES_SCREEN] build');
     final db = ref.watch(databaseProvider);
     return Scaffold(
       appBar: AppBar(
