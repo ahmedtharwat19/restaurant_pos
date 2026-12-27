@@ -117,6 +117,7 @@
     "cancel": "Cancel",
     "confirm_payment": "Confirm Payment",
     "remaining": "Remaining: {remaining} EGP",
+    "change_for_customer": "Change for customer: {change} EGP",
     "overpayment": "Overpayment (change for customer): {overpayment} EGP",
     "covered": "Total covered",
     "current_order": "Current Order",
@@ -639,5 +640,12 @@
   "manager.license_devices": "Devices",
   "manager.license_remaining": "Days remaining",
   "manager.license_unlimited": "Unlimited",
-  "manager.license_activate_success": "License activated successfully"
+  "manager.license_activate_success": "License activated successfully",
+  "staff.id": "Employee ID",
+  "staff.id_hint": "Example: B002",
+  "staff.id_required": "Employee ID is required",
+  "staff.id_exists": "Employee ID already exists",
+  "staff.id_format": "ID must start with branch code then digits (e.g. B002)",
+  "staff.name_exists": "Employee name already exists",
+  "staff.id_readonly": "Employee ID (read-only)"
 }

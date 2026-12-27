@@ -117,6 +117,7 @@
     "cancel": "إلغاء",
     "confirm_payment": "تأكيد الدفع",
     "remaining": "المتبقي: {remaining} ج.م",
+    "change_for_customer": "باقي للعميل: {change} ج.م",
     "overpayment": "زيادة عن الإجمالي (باقي للعميل): {overpayment} ج.م",
     "covered": "تم تغطية الإجمالي",
     "current_order": "الطلب الحالي",
@@ -639,5 +640,12 @@
   "manager.license_devices": "الأجهزة",
   "manager.license_remaining": "الأيام المتبقية",
   "manager.license_unlimited": "غير محدود",
-  "manager.license_activate_success": "تم تفعيل الترخيص بنجاح"
+  "manager.license_activate_success": "تم تفعيل الترخيص بنجاح",
+  "staff.id": "معرّف الموظف (ID)",
+  "staff.id_hint": "مثال: B002",
+  "staff.id_required": "معرّف الموظف مطلوب",
+  "staff.id_exists": "معرّف الموظف مستخدم بالفعل",
+  "staff.id_format": "المعرّف يجب أن يبدأ برمز الفرع ثم أرقام (مثال: B002)",
+  "staff.name_exists": "اسم الموظف مستخدم بالفعل",
+  "staff.id_readonly": "المعرّف (غير قابل للتعديل)"
 }

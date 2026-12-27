@@ -1856,24 +1856,52 @@ class _PaymentDialogState extends State<_PaymentDialog> {
               ),
             ),
             const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _remaining > 0
+                    ? const Color(0xFFFDECEA)
+                    : _remaining < 0
+                        ? const Color(0xFFE7F3EA)
+                        : const Color(0xFFEFF2F5),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: _remaining > 0
+                      ? const Color(0xFFB3261E).withValues(alpha: 0.3)
+                      : _remaining < 0
+                          ? const Color(0xFF2E7D5B).withValues(alpha: 0.3)
+                          : const Color(0xFFB9C4CE),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
                     _remaining > 0
-                        ? 'المتبقي: ${Money.format(_remaining)} ج.م'
+                        ? 'pos.remaining'.tr(args: [Money.format(_remaining)])
                         : _remaining < 0
-                            ? 'زيادة عن الإجمالي (باقي للعميل): ${Money.format(-_remaining)} ج.م'
-                            : 'تم تغطية الإجمالي',
+                            ? 'pos.change_for_customer'.tr(
+                                args: [Money.format(-_remaining)])
+                            : 'pos.covered'.tr(),
                     style: TextStyle(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
                       color: _remaining > 0
                           ? const Color(0xFFB3261E)
-                          : const Color(0xFF2E7D5B),
+                          : _remaining < 0
+                              ? const Color(0xFF2E7D5B)
+                              : const Color(0xFF556274),
                     ),
                   ),
-                ),
-              ],
+                  if (_remaining < 0)
+                    const Icon(
+                      Icons.attach_money,
+                      color: Color(0xFF2E7D5B),
+                      size: 18,
+                    ),
+                ],
+              ),
             ),
           ],
         ),
