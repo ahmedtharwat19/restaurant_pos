@@ -1797,7 +1797,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('pos.total_required'.tr(args: [Money.format(widget.total)]),
+            Text('pos.total_required'.tr(namedArgs: {'total': Money.format(widget.total)}),
                 style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
@@ -1892,10 +1892,10 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                 children: [
                   Text(
                     _remaining > 0
-                        ? 'pos.remaining'.tr(args: [Money.format(_remaining)])
+                        ? 'pos.remaining'.tr(namedArgs: {'remaining': Money.format(_remaining)})
                         : _remaining < 0
                             ? 'pos.change_for_customer'.tr(
-                                args: [Money.format(-_remaining)])
+                                namedArgs: {'change': Money.format(-_remaining)})
                             : 'pos.covered'.tr(),
                     style: TextStyle(
                       fontWeight: FontWeight.w800,

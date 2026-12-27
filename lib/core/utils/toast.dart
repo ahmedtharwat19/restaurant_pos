@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:toastification/toastification.dart';
 
 class AppToast {
@@ -18,16 +18,19 @@ class AppToast {
 
   static void success(BuildContext context, String message,
       {Duration duration = const Duration(seconds: 3)}) {
-    show(context, message: message, type: ToastificationType.success, duration: duration);
+    show(context,
+        message: message, type: ToastificationType.success, duration: duration);
   }
 
   static void error(BuildContext context, String message,
       {Duration duration = const Duration(seconds: 4)}) {
-    show(context, message: message, type: ToastificationType.error, duration: duration);
+    show(context,
+        message: message, type: ToastificationType.error, duration: duration);
   }
 
   static void warning(BuildContext context, String message,
       {Duration duration = const Duration(seconds: 3)}) {
-    show(context, message: message, type: ToastificationType.warning, duration: duration);
+    show(context,
+        message: message, type: ToastificationType.warning, duration: duration);
   }
 }
