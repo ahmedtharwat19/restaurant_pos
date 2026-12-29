@@ -66,7 +66,15 @@ abstract class Cmd {
       printProforma = 'PRINT_PROFORMA', // فاتورة مؤقتة غير نهائية
       testPrinter = 'TEST_PRINTER',
       claimHandover = 'CLAIM_HANDOVER',
-      handoverOrder = 'HANDOVER_ORDER'; // اختبار طابعة شبكة من السيرفر
+      handoverOrder = 'HANDOVER_ORDER', // اختبار طابعة شبكة من السيرفر
+      createModifierGroup = 'CREATE_MODIFIER_GROUP',
+      updateModifierGroup = 'UPDATE_MODIFIER_GROUP',
+      deleteModifierGroup = 'DELETE_MODIFIER_GROUP',
+      createModifierOption = 'CREATE_MODIFIER_OPTION',
+      updateModifierOption = 'UPDATE_MODIFIER_OPTION',
+      deleteModifierOption = 'DELETE_MODIFIER_OPTION',
+      linkModifierGroup = 'LINK_MODIFIER_GROUP',
+      unlinkModifierGroup = 'UNLINK_MODIFIER_GROUP';
 }
 
 abstract class Evt {
@@ -86,5 +94,7 @@ abstract class Evt {
       orderMoved = 'ORDER_MOVED',
       tablesMerged = 'TABLES_MERGED',
       orderSplit = 'ORDER_SPLIT',
-      stockUpdated = 'STOCK_UPDATED';
+      stockUpdated = 'STOCK_UPDATED',
+      modifierGroupUpdated = 'MODIFIER_GROUP_UPDATED',
+      modifierOptionUpdated = 'MODIFIER_OPTION_UPDATED';
 }

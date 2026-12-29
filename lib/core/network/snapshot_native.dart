@@ -129,8 +129,11 @@ Future<SnapshotData> loadSnapshot(dynamic ref) async {
   final pays = await db.select(db.payments).get();
   final refs = await db.select(db.refunds).get();
   final exps = await db.select(db.expenses).get();
-  final printers = await db.select(db.printers).get();
-  final openShifts =
+    final printers = await db.select(db.printers).get();
+    final modifierGroups = await db.select(db.modifierGroups).get();
+    final modifierOptions = await db.select(db.modifierOptions).get();
+    final menuItemModifierGroups = await db.select(db.menuItemModifierGroups).get();
+    final openShifts =
       await (db.select(db.shifts)..where((t) => t.closedAt.isNull())).get();
   Map<String, dynamic>? openShift;
   for (final sh in openShifts) {
@@ -200,7 +203,37 @@ Future<SnapshotData> loadSnapshot(dynamic ref) async {
           'type': p.type,
           'address': p.address,
           'isActive': p.isActive,
-        }
+        },
+    ],
+    modifierGroups: [
+      for (final g in modifierGroups)
+        {
+          'id': g.id,
+          'name': g.name,
+          'minSelection': g.minSelection,
+          'maxSelection': g.maxSelection,
+          'isRequired': g.isRequired,
+          'isActive': g.isActive,
+        },
+    ],
+    modifierOptions: [
+      for (final o in modifierOptions)
+        {
+          'id': o.id,
+          'groupId': o.groupId,
+          'name': o.name,
+          'priceAdjustment': o.priceAdjustment,
+          'isDefault': o.isDefault,
+          'isActive': o.isActive,
+          'sortOrder': o.sortOrder,
+        },
+    ],
+    menuItemModifierGroups: [
+      for (final l in menuItemModifierGroups)
+        {
+          'menuItemId': l.menuItemId,
+          'modifierGroupId': l.modifierGroupId,
+        },
     ],
     openOrders: [
       for (final o in orders.where((o) => o.status == 'open')) await full(o)

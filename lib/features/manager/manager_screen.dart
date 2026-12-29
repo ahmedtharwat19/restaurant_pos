@@ -26,6 +26,7 @@ import '../staff/staff_screen.dart';
 import 'backup_restore_screen.dart';
 import 'central_sync_screen.dart';
 import 'menu_items_screen.dart';
+import 'modifier_groups_screen.dart';
 import 'pending_devices_screen.dart';
 import 'restaurant_settings_screen.dart';
 
@@ -274,6 +275,12 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
           title: 'menu_mgmt.title'.tr(),
           subtitle: 'menu_mgmt.card_subtitle'.tr(),
           page: const MenuItemsScreen(),
+        ),
+        _Destination(
+          icon: Icons.tune,
+          title: 'modifier.title'.tr(),
+          subtitle: 'modifier.subtitle'.tr(),
+          page: const ModifierGroupsScreen(),
         ),
         _Destination(
           icon: Icons.menu_book_outlined,

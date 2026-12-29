@@ -273,6 +273,16 @@ class HostServer {
         Cmd.moveTable => Evt.orderMoved,
         Cmd.mergeTables => Evt.tablesMerged,
         Cmd.splitOrder => Evt.orderSplit,
+        Cmd.createModifierGroup ||
+        Cmd.updateModifierGroup ||
+        Cmd.deleteModifierGroup ||
+        Cmd.linkModifierGroup ||
+        Cmd.unlinkModifierGroup =>
+          Evt.modifierGroupUpdated,
+        Cmd.createModifierOption ||
+        Cmd.updateModifierOption ||
+        Cmd.deleteModifierOption =>
+          Evt.modifierOptionUpdated,
         _ => Evt.orderUpdated,
       };
 
@@ -1038,11 +1048,14 @@ class HostServer {
             if (u.role != 'manager' && !u.canDiscount) {
               throw StateError('discount not allowed');
             }
-            if (u.role == 'cashier') {
-              final maxBp = await _settingInt('maxDiscountPctForCashier', 0);
-              if (disc * 10000 > o.subtotal * maxBp) {
-                throw StateError('discount exceeds cashier limit');
-              }
+          }
+          // Always enforce the cashier discount limit, even when re-applying
+          // an unchanged discount (e.g. during payment), so a cashier cannot
+          // maintain a discount above their allowed limit.
+          if (u.role == 'cashier') {
+            final maxBp = await _settingInt('maxDiscountPctForCashier', 0);
+            if (disc * 10000 > o.subtotal * maxBp) {
+              throw StateError('discount exceeds cashier limit');
             }
           }
           await (db.update(db.orders)..where((t) => t.id.equals(oid))).write(
@@ -2265,6 +2278,223 @@ class HostServer {
           await revokeDevice(did);
           return {'id': did, 'status': 'revoked'};
         }
+      case Cmd.createModifierGroup:
+        {
+          final id = pl['id'] as String? ?? const Uuid().v4();
+          final name = pl['name'] as String?;
+          if (name == null || name.trim().isEmpty) {
+            throw StateError('modifier group name required');
+          }
+          final min = (pl['minSelection'] as int?) ?? 0;
+          final max = (pl['maxSelection'] as int?) ?? 0;
+          final required = pl['isRequired'] == true;
+          final active = pl['isActive'] != false;
+          await db.into(db.modifierGroups).insert(ModifierGroupsCompanion.insert(
+                id: id,
+                name: name.trim(),
+                minSelection: Value(min),
+                maxSelection: Value(max),
+                isRequired: Value(required),
+                isActive: Value(active),
+                updatedAt: Value(DateTime.now()),
+              ));
+          return {
+            'id': id,
+            'name': name.trim(),
+            'minSelection': min,
+            'maxSelection': max,
+            'isRequired': required,
+            'isActive': active,
+          };
+        }
+      case Cmd.updateModifierGroup:
+        {
+          final id = pl['id'] as String?;
+          if (id == null || id.isEmpty) {
+            throw StateError('modifier group id required');
+          }
+          final exists = await (db.select(db.modifierGroups)
+                ..where((t) => t.id.equals(id)))
+              .getSingleOrNull();
+          if (exists == null) throw StateError('modifier group not found');
+          await (db.update(db.modifierGroups)..where((t) => t.id.equals(id))).write(
+            ModifierGroupsCompanion(
+              name: pl['name'] == null
+                  ? const Value.absent()
+                  : Value((pl['name'] as String).trim()),
+              minSelection: pl['minSelection'] == null
+                  ? const Value.absent()
+                  : Value(pl['minSelection'] as int),
+              maxSelection: pl['maxSelection'] == null
+                  ? const Value.absent()
+                  : Value(pl['maxSelection'] as int),
+              isRequired: pl['isRequired'] == null
+                  ? const Value.absent()
+                  : Value(pl['isRequired'] as bool),
+              isActive: pl['isActive'] == null
+                  ? const Value.absent()
+                  : Value(pl['isActive'] as bool),
+            ),
+          );
+          final g = await (db.select(db.modifierGroups)
+                ..where((t) => t.id.equals(id))).getSingle();
+          return {
+            'id': g.id,
+            'name': g.name,
+            'minSelection': g.minSelection,
+            'maxSelection': g.maxSelection,
+            'isRequired': g.isRequired,
+            'isActive': g.isActive,
+          };
+        }
+      case Cmd.deleteModifierGroup:
+        {
+          final id = pl['id'] as String?;
+          if (id == null || id.isEmpty) {
+            throw StateError('modifier group id required');
+          }
+          await (db.select(db.modifierGroups)
+                ..where((t) => t.id.equals(id)))
+              .getSingleOrNull();
+          // cascade: delete linked options and menu item links
+          await (db.delete(db.menuItemModifierGroups)
+                ..where((t) => t.modifierGroupId.equals(id))).go();
+          await (db.delete(db.modifierOptions)
+                ..where((t) => t.groupId.equals(id))).go();
+          await (db.delete(db.modifierGroups)
+                ..where((t) => t.id.equals(id))).go();
+          return {'id': id, 'deleted': true};
+        }
+      case Cmd.createModifierOption:
+        {
+          final id = pl['id'] as String? ?? const Uuid().v4();
+          final groupId = pl['groupId'] as String?;
+          final name = pl['name'] as String?;
+          if (groupId == null || name == null || name.trim().isEmpty) {
+            throw StateError('group id and name required');
+          }
+          final exists = await (db.select(db.modifierGroups)
+                ..where((t) => t.id.equals(groupId)))
+              .getSingleOrNull();
+          if (exists == null) throw StateError('modifier group not found');
+          final priceAdj = (pl['priceAdjustment'] as int?) ?? 0;
+          final isDefault = pl['isDefault'] == true;
+          final active = pl['isActive'] != false;
+          final sort = (pl['sortOrder'] as int?) ?? 0;
+          await db.into(db.modifierOptions).insert(ModifierOptionsCompanion.insert(
+                id: id,
+                groupId: groupId,
+                name: name.trim(),
+                priceAdjustment: Value(priceAdj),
+                isDefault: Value(isDefault),
+                isActive: Value(active),
+                sortOrder: Value(sort),
+              ));
+          return {
+            'id': id,
+            'groupId': groupId,
+            'name': name.trim(),
+            'priceAdjustment': priceAdj,
+            'isDefault': isDefault,
+            'isActive': active,
+            'sortOrder': sort,
+          };
+        }
+      case Cmd.updateModifierOption:
+        {
+          final id = pl['id'] as String?;
+          if (id == null || id.isEmpty) {
+            throw StateError('modifier option id required');
+          }
+          final exists = await (db.select(db.modifierOptions)
+                ..where((t) => t.id.equals(id)))
+              .getSingleOrNull();
+          if (exists == null) throw StateError('modifier option not found');
+          await (db.update(db.modifierOptions)..where((t) => t.id.equals(id))).write(
+            ModifierOptionsCompanion(
+              name: pl['name'] == null
+                  ? const Value.absent()
+                  : Value((pl['name'] as String).trim()),
+              groupId: pl['groupId'] == null
+                  ? const Value.absent()
+                  : Value(pl['groupId'] as String),
+              priceAdjustment: pl['priceAdjustment'] == null
+                  ? const Value.absent()
+                  : Value(pl['priceAdjustment'] as int),
+              isDefault: pl['isDefault'] == null
+                  ? const Value.absent()
+                  : Value(pl['isDefault'] as bool),
+              isActive: pl['isActive'] == null
+                  ? const Value.absent()
+                  : Value(pl['isActive'] as bool),
+              sortOrder: pl['sortOrder'] == null
+                  ? const Value.absent()
+                  : Value(pl['sortOrder'] as int),
+            ),
+          );
+          final o = await (db.select(db.modifierOptions)
+                ..where((t) => t.id.equals(id))).getSingle();
+          return {
+            'id': o.id,
+            'groupId': o.groupId,
+            'name': o.name,
+            'priceAdjustment': o.priceAdjustment,
+            'isDefault': o.isDefault,
+            'isActive': o.isActive,
+            'sortOrder': o.sortOrder,
+          };
+        }
+      case Cmd.deleteModifierOption:
+        {
+          final id = pl['id'] as String?;
+          if (id == null || id.isEmpty) {
+            throw StateError('modifier option id required');
+          }
+          await (db.select(db.modifierOptions)
+                ..where((t) => t.id.equals(id))).getSingleOrNull();
+          await (db.delete(db.modifierOptions)..where((t) => t.id.equals(id))).go();
+          return {'id': id, 'deleted': true};
+        }
+      case Cmd.linkModifierGroup:
+        {
+          final menuItemId = pl['menuItemId'] as String?;
+          final modifierGroupId = pl['modifierGroupId'] as String?;
+          if (menuItemId == null || modifierGroupId == null) {
+            throw StateError('menuItemId and modifierGroupId required');
+          }
+          final mi = await (db.select(db.menuItems)
+                ..where((t) => t.id.equals(menuItemId))).getSingleOrNull();
+          if (mi == null) throw StateError('menu item not found');
+          final g = await (db.select(db.modifierGroups)
+                ..where((t) => t.id.equals(modifierGroupId))).getSingleOrNull();
+          if (g == null) throw StateError('modifier group not found');
+          final existing = await (db.select(db.menuItemModifierGroups)
+                ..where((t) =>
+                    t.menuItemId.equals(menuItemId) &
+                    t.modifierGroupId.equals(modifierGroupId)))
+              .getSingleOrNull();
+          if (existing != null) {
+            return {'menuItemId': menuItemId, 'modifierGroupId': modifierGroupId, 'linked': false};
+          }
+          await db.into(db.menuItemModifierGroups).insert(MenuItemModifierGroupsCompanion.insert(
+                menuItemId: menuItemId,
+                modifierGroupId: modifierGroupId,
+              ));
+          return {'menuItemId': menuItemId, 'modifierGroupId': modifierGroupId, 'linked': true};
+        }
+      case Cmd.unlinkModifierGroup:
+        {
+          final menuItemId = pl['menuItemId'] as String?;
+          final modifierGroupId = pl['modifierGroupId'] as String?;
+          if (menuItemId == null || modifierGroupId == null) {
+            throw StateError('menuItemId and modifierGroupId required');
+          }
+          await (db.delete(db.menuItemModifierGroups)
+                ..where((t) =>
+                    t.menuItemId.equals(menuItemId) &
+                    t.modifierGroupId.equals(modifierGroupId))).go();
+          return {'menuItemId': menuItemId, 'modifierGroupId': modifierGroupId, 'unlinked': true};
+        }
       // Cmd.refund (legacy) removed — use Cmd.createRefund which validates
       // paymentId and prevents over-refunding.
       default:
@@ -3055,6 +3285,36 @@ class HostServer {
             'prepStation': c.prepStation,
           },
       ],
+      'modifierGroups': [
+        for (final g in await db.select(db.modifierGroups).get())
+          {
+            'id': g.id,
+            'name': g.name,
+            'minSelection': g.minSelection,
+            'maxSelection': g.maxSelection,
+            'isRequired': g.isRequired,
+            'isActive': g.isActive,
+          },
+      ],
+      'modifierOptions': [
+        for (final o in await db.select(db.modifierOptions).get())
+          {
+            'id': o.id,
+            'groupId': o.groupId,
+            'name': o.name,
+            'priceAdjustment': o.priceAdjustment,
+            'isDefault': o.isDefault,
+            'isActive': o.isActive,
+            'sortOrder': o.sortOrder,
+          },
+      ],
+      'menuItemModifierGroups': [
+        for (final l in await db.select(db.menuItemModifierGroups).get())
+          {
+            'menuItemId': l.menuItemId,
+            'modifierGroupId': l.modifierGroupId,
+          },
+      ],
       'printers': [
         for (final pr in printers)
           {
@@ -3345,6 +3605,15 @@ class HostServer {
       case Cmd.stockIn:
       case Cmd.stockOut:
         return ['manager', 'accountant'].contains(u.role);
+      case Cmd.createModifierGroup:
+      case Cmd.updateModifierGroup:
+      case Cmd.deleteModifierGroup:
+      case Cmd.createModifierOption:
+      case Cmd.updateModifierOption:
+      case Cmd.deleteModifierOption:
+      case Cmd.linkModifierGroup:
+      case Cmd.unlinkModifierGroup:
+        return u.role == 'manager';
       case Cmd.sync:
       case Cmd.getOpenOrders:
         return true;
