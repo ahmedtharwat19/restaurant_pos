@@ -44,7 +44,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   static const _dbFileName = 'resturant_databse.sqlite';
 
@@ -57,7 +57,7 @@ class AppDatabase extends _$AppDatabase {
   /// بيانات التطبيق في مجلد التنفيذ نفسه ( portable ) على ويندوز، وفي مجلد المستندات على الأنظمة الأخرى.
   static Future<Directory> _getDatabaseDirectory() async {
     if (Platform.isWindows) {
-      final exeDir = Directory(p.dirname(Platform.executable));
+      final exeDir = Directory(p.dirname(Platform.resolvedExecutable));
       if (!await exeDir.exists()) await exeDir.create(recursive: true);
       return exeDir;
     }
@@ -304,6 +304,31 @@ class AppDatabase extends _$AppDatabase {
             await customStatement('''
               ALTER TABLE menu_items ADD COLUMN image_url TEXT;
             ''');
+          }
+          if (from < 9) {
+            await m.addColumn(orders, orders.claimedBy);
+            await m.addColumn(orders, orders.claimedByName);
+            await m.addColumn(orders, orders.claimedAt);
+            await m.addColumn(orders, orders.handedOverBy);
+            await m.addColumn(orders, orders.handedOverByName);
+            await m.addColumn(orders, orders.handedOverAt);
+            await m.addColumn(orderItems, orderItems.servedBy);
+            await m.addColumn(orderItems, orderItems.servedByName);
+            await m.addColumn(orderItems, orderItems.servedAt);
+            await m.addColumn(categories, categories.prepStation);
+            await m.addColumn(menuItems, menuItems.prepStation);
+            await customStatement(
+              "UPDATE categories SET prep_station = 'direct' WHERE id IN ('cat_drinks', 'cat_market', 'cat_cigarettes')",
+            );
+            await customStatement(
+              "UPDATE categories SET prep_station = 'drinks' WHERE id IN ('cat_coffee', 'cat_juices')",
+            );
+            await customStatement(
+              "UPDATE categories SET printer_id = NULL WHERE id IN ('cat_drinks', 'cat_market', 'cat_cigarettes', 'cat_coffee', 'cat_juices')",
+            );
+            await customStatement(
+              "UPDATE menu_items SET prep_station = 'direct' WHERE id = 'mk_beyti_juice'",
+            );
           }
         },
       );

@@ -9,7 +9,8 @@ import '../../core/widgets/app_brand.dart';
 import 'pairing_screen.dart';
 
 class ConnectHostScreen extends ConsumerStatefulWidget {
-  const ConnectHostScreen({super.key});
+  const ConnectHostScreen({super.key, this.targetRole});
+  final String? targetRole;
   @override
   ConsumerState<ConnectHostScreen> createState() => _State();
 }
@@ -39,7 +40,14 @@ class _State extends ConsumerState<ConnectHostScreen> {
   }
 
   String _roleCode(String r) {
-    if (['kds', 'cashier', 'waiter', 'manager', 'accountant'].contains(r)) {
+    if ([
+      'kds',
+      'cashier',
+      'waiter',
+      'manager',
+      'accountant',
+      'handover'
+    ].contains(r)) {
       return r;
     }
     if (r.contains('KDS')) return 'kds';
@@ -63,14 +71,24 @@ class _State extends ConsumerState<ConnectHostScreen> {
       }
       await p.setString('host_address', _host.text.trim());
       await p.setString('device_name', _name.text.trim());
-      final client = ref.read(wsClientProvider) as WsClient;
+      final activeClient = ref.read(wsClientProvider);
+      if (activeClient is! WsClient) {
+        if (mounted) {
+          setState(() => _err = 'connect.host_not_client'.tr());
+        }
+        return;
+      }
+      final client = activeClient;
       await client.connect(
           _host.text.trim(), 8080, deviceId, p.getString('device_token') ?? '',
           name: _name.text.trim().isEmpty ? 'device' : _name.text.trim(),
           role: _roleCode(p.getString('device_role') ?? ''));
       if (mounted) {
-        Navigator.pushReplacement(context,
-            MaterialPageRoute(builder: (_) => PairingScreen(client: client)));
+        Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+                builder: (_) => PairingScreen(
+                    client: client, targetRole: widget.targetRole)));
       }
     } catch (e) {
       if (mounted) setState(() => _err = '${'connect.error'.tr()}: $e');
@@ -81,8 +99,6 @@ class _State extends ConsumerState<ConnectHostScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // ignore: avoid_print
-    print('[CONNECT_HOST] build');
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [

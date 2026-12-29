@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import 'license_service.dart';
 import '../../core/utils/toast.dart';
+import '../localization/l10n.dart';
 
 /// غلّف أي شاشة بيه (عادةً الشاشة الرئيسية أو شاشة الإعداد) - هيتأكد إن
 /// الترخيص شغال والجهاز مُفعّل قبل ما يسمح بالدخول للتطبيق.
@@ -125,7 +126,7 @@ class _ActivationScreenState extends State<_ActivationScreen> {
   }
 
   void _changeLocale(Locale locale) {
-    context.setLocale(locale);
+    L10n.applyUserLocale(context, locale);
   }
 
   Future<void> _startLocalDemo() async {
@@ -252,7 +253,8 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                               onPressed: () {
                                 Clipboard.setData(
                                     ClipboardData(text: _fingerprint!));
-                                AppToast.success(context, 'copied_to_clipboard'.tr());
+                                AppToast.success(
+                                    context, 'copied_to_clipboard'.tr());
                               },
                             ),
                           ],
@@ -297,11 +299,12 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                         const SizedBox(height: 6),
                         Text(
                           'license_error_demo_already_used'.tr(),
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -310,8 +313,7 @@ class _ActivationScreenState extends State<_ActivationScreen> {
                         children: [
                           const Expanded(child: Divider()),
                           Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
                             child: Text(
                               'license_or_divider'.tr(),
                               style: Theme.of(context).textTheme.bodySmall,

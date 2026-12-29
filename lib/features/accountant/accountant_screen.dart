@@ -10,7 +10,10 @@ import '../../core/utils/money.dart';
 import '../../core/utils/amount_in_words.dart';
 import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
-import '../setup/recipe_screen.dart';
+import '../../core/widgets/language_button.dart';
+import '../../core/widgets/session_actions.dart';
+import '../setup/recipe_entry.dart'
+    if (dart.library.js_interop) '../setup/recipe_entry_web.dart';
 
 class AccountantScreen extends ConsumerStatefulWidget {
   const AccountantScreen({super.key});
@@ -55,32 +58,34 @@ class _AccState extends ConsumerState<AccountantScreen>
     // ignore: avoid_print
     print('[ACCOUNTANT_SCREEN] build');
     return Scaffold(
-        appBar: AppBar(
-          title: Row(children: [
-            const AppLogo(size: 32),
-            const SizedBox(width: 10),
-            Text('accountant.title'.tr()),
-          ]),
-          actions: [
-            IconButton(
-                icon: const Icon(Icons.refresh),
-                tooltip: 'common.refresh'.tr(),
-                onPressed: _load),
-          ],
-          bottom: TabBar(controller: _tab, tabs: [
-            Tab(text: 'accountant.tab_summary'.tr()),
-            Tab(text: 'accountant.tab_expenses'.tr()),
-            Tab(text: 'accountant.tab_refunds'.tr()),
-            Tab(text: 'accountant.tab_orders'.tr()),
-          ]),
-        ),
-        body: TabBarView(controller: _tab, children: [
-          _summaryTab(),
-          _expensesTab(),
-          _refundsTab(),
-          _ordersTab(),
+      appBar: AppBar(
+        title: Row(children: [
+          const AppLogo(size: 32),
+          const SizedBox(width: 10),
+          Text('accountant.title'.tr()),
         ]),
-      );
+        actions: [
+          IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'common.refresh'.tr(),
+              onPressed: _load),
+          const LanguageMenuButton(),
+          const SessionActions(),
+        ],
+        bottom: TabBar(controller: _tab, tabs: [
+          Tab(text: 'accountant.tab_summary'.tr()),
+          Tab(text: 'accountant.tab_expenses'.tr()),
+          Tab(text: 'accountant.tab_refunds'.tr()),
+          Tab(text: 'accountant.tab_orders'.tr()),
+        ]),
+      ),
+      body: TabBarView(controller: _tab, children: [
+        _summaryTab(),
+        _expensesTab(),
+        _refundsTab(),
+        _ordersTab(),
+      ]),
+    );
   }
 
   Widget _ordersTab() {
@@ -126,8 +131,10 @@ class _AccState extends ConsumerState<AccountantScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('بالحروف: ${AmountInWords.arabic(total)}'),
-                    Text('In words: ${AmountInWords.english(total)}'),
+                    Text('finance.amount_in_words_ar'.tr(
+                        namedArgs: {'amount': AmountInWords.arabic(total)})),
+                    Text('finance.amount_in_words_en'.tr(
+                        namedArgs: {'amount': AmountInWords.english(total)})),
                   ],
                 ),
               ),
@@ -145,7 +152,11 @@ class _AccState extends ConsumerState<AccountantScreen>
                 const Icon(Icons.restaurant_menu, color: Color(0xFF2E7D5B)),
             title: Text('accountant.costs_title'.tr()),
             subtitle: Text('accountant.costs_subtitle'.tr()),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: Icon(
+              context.locale.languageCode.startsWith('ar')
+                  ? Icons.chevron_left
+                  : Icons.chevron_right,
+            ),
             onTap: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const RecipeScreen())),
           ),
@@ -214,7 +225,15 @@ class _AccState extends ConsumerState<AccountantScreen>
       return;
     }
     String? orderId = paidOrders.first['id'] as String;
-    String method = 'cash';
+    final paymentsForOrder = _snap.payments
+        .where((p) => p['orderId'] == orderId)
+        .toList();
+    if (paymentsForOrder.isEmpty) {
+      AppToast.warning(context, 'accountant.no_payments_for_order'.tr());
+      return;
+    }
+    String? paymentId = paymentsForOrder.first['id'] as String;
+    String method = paymentsForOrder.first['method'] as String? ?? 'cash';
     final amountCtrl = TextEditingController();
     final reasonCtrl = TextEditingController();
     await showDialog<void>(
@@ -233,18 +252,39 @@ class _AccState extends ConsumerState<AccountantScreen>
                       child: Text(
                           '#${o['orderNo']} — ${Money.format(o['total'] as int)}'))
               ],
-              onChanged: (v) => setDialogState(() => orderId = v),
+              onChanged: (v) {
+                if (v == null) return;
+                final pays = _snap.payments
+                    .where((p) => p['orderId'] == v)
+                    .toList();
+                setDialogState(() {
+                  orderId = v;
+                  if (pays.isNotEmpty) {
+                    paymentId = pays.first['id'] as String;
+                    method = pays.first['method'] as String? ?? 'cash';
+                  }
+                });
+              },
             ),
             DropdownButton<String>(
-              value: method,
+              value: paymentId,
               isExpanded: true,
-              items: [
-                DropdownMenuItem(
-                    value: 'cash', child: Text('accountant.cash'.tr())),
-                DropdownMenuItem(
-                    value: 'card', child: Text('accountant.card'.tr())),
-              ],
-              onChanged: (v) => setDialogState(() => method = v ?? 'cash'),
+              items: paymentsForOrder
+                  .where((p) => p['orderId'] == orderId)
+                  .map((p) => DropdownMenuItem(
+                      value: p['id'] as String,
+                      child: Text(
+                          '${p['method']} — ${Money.format(p['amount'] as int)}')))
+                  .toList(),
+              onChanged: (v) {
+                if (v == null) return;
+                setDialogState(() {
+                  paymentId = v;
+                  final p = paymentsForOrder
+                      .firstWhere((x) => x['id'] == v);
+                  method = p['method'] as String? ?? 'cash';
+                });
+              },
             ),
             TextField(
               controller: amountCtrl,
@@ -265,7 +305,7 @@ class _AccState extends ConsumerState<AccountantScreen>
             FilledButton(
               onPressed: () async {
                 final amount = Money.parseOrNull(amountCtrl.text) ?? 0;
-                if (amount <= 0 || orderId == null) return;
+                if (amount <= 0 || orderId == null || paymentId == null) return;
                 final ws = ref.read(wsClientProvider);
                 final userId = ref.read(currentUserIdProvider);
                 if (ws == null || userId == null) return;
@@ -273,11 +313,12 @@ class _AccState extends ConsumerState<AccountantScreen>
                 final res = await ws.sendCommand(
                     jsonEncode({
                       'kind': 'command',
-                      'type': Cmd.refund,
+                      'type': Cmd.createRefund,
                       'requestId': req,
                       'userId': userId,
                       'payload': {
                         'orderId': orderId,
+                        'paymentId': paymentId,
                         'amount': amount,
                         'method': method,
                         'reason': reasonCtrl.text
@@ -290,8 +331,7 @@ class _AccState extends ConsumerState<AccountantScreen>
                   if (ok) {
                     AppToast.success(context, 'accountant.refund_success'.tr());
                   } else {
-                    AppToast.error(
-                        context,
+                    AppToast.error(context,
                         '${'accountant.refund_failed'.tr()}: ${res is Map ? res['error'] : ''}');
                   }
                   if (ok) await _load();
@@ -321,15 +361,14 @@ class _AccState extends ConsumerState<AccountantScreen>
       req,
     );
     final ok = res is Map && res['error'] == null;
-                if (mounted) {
-                  if (ok) {
-                    AppToast.success(context, 'accountant.expense_approved'.tr());
-                  } else {
-                    AppToast.error(
-                        context,
-                        '${'accountant.expense_approve_failed'.tr()}: ${res is Map ? res['error'] : ''}');
-                  }
-                  if (ok) await _load();
-                }
+    if (mounted) {
+      if (ok) {
+        AppToast.success(context, 'accountant.expense_approved'.tr());
+      } else {
+        AppToast.error(context,
+            '${'accountant.expense_approve_failed'.tr()}: ${res is Map ? res['error'] : ''}');
+      }
+      if (ok) await _load();
+    }
   }
 }

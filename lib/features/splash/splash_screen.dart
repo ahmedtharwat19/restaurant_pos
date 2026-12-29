@@ -1,4 +1,6 @@
 // lib/features/splash/splash_screen.dart
+import 'package:easy_localization/easy_localization.dart'
+    show StringTranslateExtension;
 import 'package:material_ui/material_ui.dart';
 
 /// Curtain + layered-logo splash:
@@ -72,7 +74,7 @@ class _SplashScreenState extends State<SplashScreen>
     // ignore: avoid_print
     print('[SPLASH] build');
     return Directionality(
-      textDirection: TextDirection.ltr,
+      textDirection: Directionality.of(context),
       child: Scaffold(
         body: Stack(
           fit: StackFit.expand,
@@ -175,10 +177,10 @@ class _SplashScreenState extends State<SplashScreen>
                           offset: Offset(0, (1 - _wordmark.value) * 18),
                           child: child,
                         ),
-                        child: const Column(
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
+                            const Text(
                               'PureSip',
                               style: TextStyle(
                                 color: Colors.white,
@@ -187,20 +189,20 @@ class _SplashScreenState extends State<SplashScreen>
                                 letterSpacing: 2.5,
                               ),
                             ),
-                            SizedBox(height: 8),
+                            const SizedBox(height: 8),
                             Text(
-                              'Restaurant POS',
-                              style: TextStyle(
+                              'brand.product'.tr(),
+                              style: const TextStyle(
                                 color: Color(0xFFD7ECEC),
                                 fontSize: 16,
                                 fontWeight: FontWeight.w500,
                                 letterSpacing: 1.5,
                               ),
                             ),
-                            SizedBox(height: 28),
+                            const SizedBox(height: 28),
                             Text(
-                              'PureSip POS Solutions',
-                              style: TextStyle(
+                              'brand.tagline'.tr(),
+                              style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,

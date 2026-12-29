@@ -21,8 +21,11 @@ import 'protocol.dart';
 import 'snapshot_scope.dart';
 
 class HostServer {
-  HostServer(this.db);
+  HostServer(this.db, {this.webRoot});
   final AppDatabase db;
+
+  /// Optional override for the compiled web client directory (used in tests).
+  final Directory? webRoot;
 
   HttpServer? _server;
   Timer? _pingTimer;
@@ -42,22 +45,24 @@ class HostServer {
   late final AuthService _auth = AuthService(db);
   late final LicenseService _license = LicenseService(db);
   final _deviceChanges = StreamController<void>.broadcast();
+  final _printerAlerts = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<void> get deviceChanges => _deviceChanges.stream;
+  Stream<Map<String, dynamic>> get printerAlerts => _printerAlerts.stream;
   int? get port => _server?.port;
 
+  /// Fired with the latest unscoped snapshot after any command (local or
+  /// remote) so the host's LocalClient mirrors remote changes live.
+  void Function(Map<String, dynamic> snapshot)? onSnapshotBuilt;
+
   void _cleanupChannel(WebSocketChannel ch) {
-    final info = _authed.remove(ch);
+    _authed.remove(ch);
     _lastSeen.remove(ch);
     _pendingChannels.remove(ch);
     _queues.remove(ch);
     _syncSent.remove(ch);
-    if (info != null) {
-      // remove deviceUser binding only if no other channel is bound to this device
-      if (!_authed.values.any((v) => v.deviceId == info.deviceId)) {
-        _deviceUser.remove(info.deviceId);
-      }
-    }
+    // Keep _deviceUser binding across transient socket disconnects so a
+    // reconnecting device keeps its logged-in session without re-login.
   }
 
   Future<void> start({int port = 8080}) async {
@@ -77,7 +82,7 @@ class HostServer {
     });
     _server = await io.serve(
       Pipeline().addHandler(
-        (req) => req.url.path == 'ws' ? ws(req) : Response.notFound(''),
+        (req) => req.url.path == 'ws' ? ws(req) : serveWeb(req),
       ),
       '0.0.0.0',
       port,
@@ -108,6 +113,72 @@ class HostServer {
     _startAutoBackup();
   }
 
+  /// Serves the compiled Flutter web client from the same port so additional
+  /// screens (KDS / waiter / accountant) can be opened as browser tabs on the
+  /// host machine without starting a second web server.
+  Future<Response> serveWeb(Request req) async {
+    final root = await _webRoot();
+    if (root == null) return Response.notFound('');
+
+    // Shelf request URLs have no leading slash (e.g. '' for '/', 'ws' for '/ws').
+    final raw = req.url.path;
+    final trimmed = raw.startsWith('/') ? raw.substring(1) : raw;
+    final rel = trimmed.isEmpty ? 'index.html' : p.normalize(trimmed);
+    var file = File(p.join(root.path, rel));
+    if (p.isAbsolute(rel) || !p.isWithin(root.path, file.path)) {
+      return Response.forbidden('');
+    }
+    if (!await file.exists()) {
+      // Flutter web uses a single-entry index.html for client-side routes.
+      file = File(p.join(root.path, 'index.html'));
+      if (!await file.exists()) return Response.notFound('');
+    }
+    final contentType = switch (p.extension(file.path).toLowerCase()) {
+      '.html' => 'text/html; charset=utf-8',
+      '.js' => 'application/javascript; charset=utf-8',
+      '.css' => 'text/css; charset=utf-8',
+      '.json' => 'application/json; charset=utf-8',
+      '.svg' => 'image/svg+xml',
+      '.png' => 'image/png',
+      '.jpg' || '.jpeg' => 'image/jpeg',
+      '.ico' => 'image/x-icon',
+      '.woff' => 'font/woff',
+      '.woff2' => 'font/woff2',
+      '.ttf' => 'font/ttf',
+      '.txt' => 'text/plain; charset=utf-8',
+      _ => 'application/octet-stream',
+    };
+    return Response.ok(await file.readAsBytes(), headers: {
+      'content-type': contentType,
+      'cache-control': 'no-cache',
+    });
+  }
+
+  Future<Directory?> _webRoot() async {
+    final exeDir = Directory(p.dirname(Platform.resolvedExecutable));
+    final candidates = <Directory>[
+      if (webRoot != null) webRoot!,
+      Directory(p.join(Directory.current.path, 'build', 'web')),
+      Directory(p.join(exeDir.path, 'web')),
+    ];
+    var dir = exeDir;
+    for (var i = 0; i < 6; i++) {
+      candidates.add(Directory(p.join(dir.path, 'web')));
+      candidates.add(Directory(p.join(dir.path, 'build', 'web')));
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+    for (final dir in candidates) {
+      // Require a built bundle marker so a source `web/` folder is never served.
+      if (await File(p.join(dir.path, 'index.html')).exists() &&
+          await File(p.join(dir.path, 'flutter_bootstrap.js')).exists()) {
+        return dir;
+      }
+    }
+    return null;
+  }
+
   Future<void> stop() async {
     _pingTimer?.cancel();
     _pingTimer = null;
@@ -119,10 +190,14 @@ class HostServer {
       } catch (_) {}
       _cleanupChannel(ch);
     }
+    onSnapshotBuilt = null;
     await _server?.close(force: true);
     _server = null;
     if (!_deviceChanges.isClosed) {
       await _deviceChanges.close();
+    }
+    if (!_printerAlerts.isClosed) {
+      await _printerAlerts.close();
     }
   }
 
@@ -153,6 +228,13 @@ class HostServer {
   }
 
   Future<void> _onMessage(WebSocketChannel ch, String raw) async {
+    String? reqId;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['requestId'] is String) {
+        reqId = decoded['requestId'] as String;
+      }
+    } catch (_) {}
     try {
       await _handle(ch, raw);
     } catch (e, st) {
@@ -160,6 +242,7 @@ class HostServer {
       try {
         ch.sink.add(jsonEncode({
           'kind': 'error',
+          if (reqId != null) 'requestId': reqId,
           'error': 'internal',
           'message': '$e',
         }));
@@ -174,7 +257,7 @@ class HostServer {
         Cmd.createRefund => Evt.refundCreated,
         Cmd.createExpense || Cmd.approveExpense => Evt.expenseUpdated,
         Cmd.updateSettings => Evt.settingsUpdated,
-        Cmd.upsertPrinter => Evt.printerUpdated,
+        Cmd.upsertPrinter || Cmd.testPrinter => Evt.printerUpdated,
         Cmd.updateMenuItem ||
         Cmd.createMenuItem ||
         Cmd.createCategory ||
@@ -187,6 +270,9 @@ class HostServer {
         Cmd.devicePairApprove => Evt.devicePaired,
         Cmd.deviceRevoke => Evt.deviceRevoked,
         Cmd.stockIn || Cmd.stockOut => Evt.stockUpdated,
+        Cmd.moveTable => Evt.orderMoved,
+        Cmd.mergeTables => Evt.tablesMerged,
+        Cmd.splitOrder => Evt.orderSplit,
         _ => Evt.orderUpdated,
       };
 
@@ -204,6 +290,11 @@ class HostServer {
       return;
     }
     final deviceId = authInfo.deviceId;
+    if (m['kind'] == 'logout') {
+      _authed[ch] = (deviceId: deviceId, userId: '');
+      _deviceUser.remove(deviceId);
+      return;
+    }
     final requestId = m['requestId'] as String?;
     final type = m['type'] as String?;
     if (requestId == null || type == null) {
@@ -254,40 +345,50 @@ class HostServer {
     Map<String, dynamic> entity = payload;
     String entityId = '${payload['id'] ?? payload['orderId'] ?? ''}';
     int? capturedEventId;
-    final result = await db.transaction(() async {
-      final existing = await (db.select(db.processedRequests)
-            ..where((t) => t.requestId.equals(requestId)))
-          .getSingleOrNull();
-      if (existing != null) return null;
-      await db.into(db.processedRequests).insert(
-            ProcessedRequestsCompanion.insert(
-              requestId: requestId,
-              deviceId: deviceId,
-              type: type,
-              resultJson: '{}',
-              processedAt: DateTime.now(),
-            ),
-            mode: InsertMode.insertOrIgnore,
-          );
-      entity = await _applyCommand(type, payload, userId);
-      entityId = '${entity['id'] ?? entityId}';
-      await (db.update(db.processedRequests)
-            ..where((t) => t.requestId.equals(requestId)))
-          .write(ProcessedRequestsCompanion(
-        resultJson: Value(jsonEncode(entity)),
-      ));
-      capturedEventId = await db.into(db.events).insert(
-            EventsCompanion.insert(
-              type: _eventForCommand(type),
-              entityId: entityId,
-              payloadJson: jsonEncode(entity),
-              deviceId: Value(deviceId),
-              userId: Value(userId),
-              createdAt: DateTime.now().toUtc(),
-            ),
-          );
-      return entity;
-    });
+    Map<String, dynamic>? result;
+    try {
+      result = await db.transaction(() async {
+        final existing = await (db.select(db.processedRequests)
+              ..where((t) => t.requestId.equals(requestId)))
+            .getSingleOrNull();
+        if (existing != null) return null;
+        await db.into(db.processedRequests).insert(
+              ProcessedRequestsCompanion.insert(
+                requestId: requestId,
+                deviceId: deviceId,
+                type: type,
+                resultJson: '{}',
+                processedAt: DateTime.now(),
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+        entity = await _applyCommand(type, payload, userId);
+        entityId = '${entity['id'] ?? entityId}';
+        await (db.update(db.processedRequests)
+              ..where((t) => t.requestId.equals(requestId)))
+            .write(ProcessedRequestsCompanion(
+          resultJson: Value(jsonEncode(entity)),
+        ));
+        capturedEventId = await db.into(db.events).insert(
+              EventsCompanion.insert(
+                type: _eventForCommand(type),
+                entityId: entityId,
+                payloadJson: jsonEncode(entity),
+                deviceId: Value(deviceId),
+                userId: Value(userId),
+                createdAt: DateTime.now().toUtc(),
+              ),
+            );
+        return entity;
+      });
+    } catch (e) {
+      ch.sink.add(jsonEncode({
+        'kind': 'error',
+        'requestId': requestId,
+        'error': _cleanErr(e),
+      }));
+      return;
+    }
     if (result == null) {
       final dup = await (db.select(db.processedRequests)
             ..where((t) => t.requestId.equals(requestId)))
@@ -346,35 +447,71 @@ class HostServer {
       'requestId': requestId,
       'result': {'id': user.id, 'name': user.name, 'role': user.role},
     }));
+    final snap = scopeSnapshot(await buildSnapshot(), user.role);
+    ch.sink.add(jsonEncode({'kind': 'snapshot', ...snap}));
   }
 
-  Map<String, dynamic> _orderJson(Order o, List<OrderItem> items) => {
-        'id': o.id,
-        'orderNo': o.orderNo,
-        'orderType': o.orderType,
-        'tableId': o.tableId,
-        'customerLabel': o.customerLabel,
-        'status': o.status,
-        'subtotal': o.subtotal,
-        'discount': o.discount,
-        'service': o.service,
-        'tax': o.tax,
-        'total': o.total,
-        'createdAt': o.createdAt.toIso8601String(),
-        'updatedAt': o.updatedAt.toIso8601String(),
-        'items': items
-            .map((i) => {
-                  'id': i.id,
-                  'menuItemId': i.menuItemId,
-                  'name': i.nameSnapshot,
-                  'price': i.priceSnapshot,
-                  'taxRateBp': i.taxRateSnapshot,
-                  'qty': i.qty,
-                  'notes': i.notes,
-                  'status': i.status,
-                })
-            .toList(),
-      };
+  Future<Map<String, dynamic>> _orderJson(
+    Order o,
+    List<OrderItem> items, [
+    Map<String, String>? prepStations,
+  ]) async {
+    final itemIds = items.map((i) => i.id).toList();
+    final allMods = itemIds.isEmpty
+        ? <OrderItemModifier>[]
+        : await (db.select(db.orderItemModifiers)
+              ..where((t) => t.orderItemId.isIn(itemIds)))
+            .get();
+    final modsByItem = <String, List<OrderItemModifier>>{};
+    for (final m in allMods) {
+      modsByItem.putIfAbsent(m.orderItemId, () => []).add(m);
+    }
+    return {
+      'id': o.id,
+      'orderNo': o.orderNo,
+      'orderType': o.orderType,
+      'tableId': o.tableId,
+      'customerLabel': o.customerLabel,
+      'status': o.status,
+      'subtotal': o.subtotal,
+      'discount': o.discount,
+      'service': o.service,
+      'tax': o.tax,
+      'total': o.total,
+      'createdAt': o.createdAt.toIso8601String(),
+      'updatedAt': o.updatedAt.toIso8601String(),
+      'claimedBy': o.claimedBy,
+      'claimedByName': o.claimedByName,
+      'claimedAt': o.claimedAt?.toIso8601String(),
+      'handedOverBy': o.handedOverBy,
+      'handedOverByName': o.handedOverByName,
+      'handedOverAt': o.handedOverAt?.toIso8601String(),
+      'items': [
+        for (final i in items)
+          {
+            'id': i.id,
+            'menuItemId': i.menuItemId,
+            'name': i.nameSnapshot,
+            'price': i.priceSnapshot,
+            'taxRateBp': i.taxRateSnapshot,
+            'qty': i.qty,
+            'notes': i.notes,
+            'status': i.status,
+            'servedBy': i.servedBy,
+            'servedByName': i.servedByName,
+            'servedAt': i.servedAt?.toIso8601String(),
+            'prepStation': prepStations?[i.menuItemId] ?? 'kitchen',
+            'modifiers': [
+              for (final m in (modsByItem[i.id] ?? const []))
+                {
+                  'modifierOptionId': m.modifierOptionId,
+                  'priceAdjustment': m.priceAdjustment,
+                },
+            ],
+          },
+      ],
+    };
+  }
 
   Future<Map<String, dynamic>> _fullOrder(String id) async {
     final o =
@@ -382,7 +519,7 @@ class HostServer {
     final items = await (db.select(db.orderItems)
           ..where((t) => t.orderId.equals(id)))
         .get();
-    return _orderJson(o, items);
+    return await _orderJson(o, items, await _itemPrepStations());
   }
 
   Future<int> _settingInt(String key, int fallback) async {
@@ -415,7 +552,8 @@ class HostServer {
         .get();
     var subtotal = 0;
     for (final i in items) {
-      if (i.status != 'cancelled') subtotal += i.priceSnapshot * i.qty;
+      if (i.status == 'cancelled') continue;
+      subtotal += i.priceSnapshot * i.qty;
       // modifier price adjustments (per qty)
       final mods = await (db.select(db.orderItemModifiers)
             ..where((t) => t.orderItemId.equals(i.id)))
@@ -460,8 +598,8 @@ class HostServer {
     await db.transaction(() async {
       final items = await (db.select(db.orderItems)
             ..where(
-                (t) => t.orderId.equals(orderId) & t.status.equals('pending')))
-        .get();
+                (t) => t.orderId.equals(orderId) & t.status.isNotIn(['cancelled'])))
+          .get();
       if (items.isEmpty) return;
       for (final item in items) {
         final recipes = await (db.select(db.recipeItems)
@@ -471,7 +609,7 @@ class HostServer {
           final totalQty = recipe.qty * item.qty;
           final ing = await (db.select(db.ingredients)
                 ..where((t) => t.id.equals(recipe.ingredientId)))
-            .getSingleOrNull();
+              .getSingleOrNull();
           if (ing == null) continue;
           if (ing.currentStock < totalQty) {
             throw StateError(
@@ -479,9 +617,9 @@ class HostServer {
           }
           await (db.update(db.ingredients)
                 ..where((t) => t.id.equals(recipe.ingredientId)))
-            .write(IngredientsCompanion(
-              currentStock: Value(ing.currentStock - totalQty),
-            ));
+              .write(IngredientsCompanion(
+            currentStock: Value(ing.currentStock - totalQty),
+          ));
         }
       }
     });
@@ -491,9 +629,27 @@ class HostServer {
     String type,
     Map<String, dynamic> pl,
     String userId,
-   ) async {
+  ) async {
     // ignore: avoid_print
-    print('[HOST_CMD] type=$type userId=$userId payload=$pl');
+    print(
+        '[HOST_CMD] type=$type userId=$userId payload=${_safeLogPayload(pl)}');
+    const shiftRequired = <String>{
+      Cmd.createOrder,
+      Cmd.addItems,
+      Cmd.scanAddItem,
+      Cmd.createExpense,
+      Cmd.createRefund,
+      Cmd.payOrder,
+      Cmd.applyDiscount,
+      Cmd.voidItem,
+      Cmd.cancelOrder,
+      Cmd.moveTable,
+      Cmd.mergeTables,
+      Cmd.splitOrder,
+    };
+    if (shiftRequired.contains(type)) {
+      await _requireManagerShift();
+    }
     switch (type) {
       case Cmd.createOrder:
         {
@@ -553,65 +709,77 @@ class HostServer {
           if (oType == 'dine_in') {
             final tid = pl['tableId'] as String?;
             if (tid != null && tid.isNotEmpty) {
-              await (db.update(db.diningTables)
-                    ..where((t) => t.id.equals(tid)))
+              await (db.update(db.diningTables)..where((t) => t.id.equals(tid)))
                   .write(DiningTablesCompanion(
-                    status: const Value('occupied'),
-                  ));
+                status: const Value('occupied'),
+              ));
             }
           }
           return f;
         }
-       case Cmd.addItems:
-         {
-           final oid = pl['orderId'] as String;
-           await _requireOpen(oid);
-           final ins =
-               await _insertItems(oid, (pl['items'] as List?) ?? const []);
-           await _recalc(oid);
-           final f = await _fullOrder(oid);
-           f['insertedItems'] = ins;
-           return f;
-         }
-       case Cmd.getOpenOrders:
-         {
-           final orders = await (db.select(db.orders)
-                 ..where((t) => t.status.equals('open'))
-                 ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
-               .get();
-           final result = <Map<String, dynamic>>[];
-           for (final o in orders) {
-             final items = await (db.select(db.orderItems)
-                   ..where((t) => t.orderId.equals(o.id)))
-                 .get();
-             final itemMaps = <Map<String, dynamic>>[];
-             for (final i in items) {
-               if (i.status == 'cancelled') continue;
-               final mi = await (db.select(db.menuItems)
-                     ..where((t) => t.id.equals(i.menuItemId)))
-                   .getSingleOrNull();
-               itemMaps.add({
-                 'id': i.id,
-                 'menuItemId': i.menuItemId,
-                 'name': mi?.name ?? i.menuItemId,
-                 'qty': i.qty,
-                 'sentQty': i.qty,
-                 'price': i.priceSnapshot,
-                 'costSnapshot': i.costSnapshot,
-                 'notes': i.notes,
-               });
-             }
-             result.add({
-               'id': o.id,
-               'orderNo': o.orderNo,
-               'orderType': o.orderType,
-               'tableId': o.tableId,
-               'total': o.total,
-               'items': itemMaps,
-             });
-           }
-           return {'orders': result};
-         }
+      case Cmd.addItems:
+        {
+          final oid = pl['orderId'] as String;
+          await _requireOpen(oid);
+          final ins =
+              await _insertItems(oid, (pl['items'] as List?) ?? const []);
+          await _recalc(oid);
+          final f = await _fullOrder(oid);
+          f['insertedItems'] = ins;
+          return f;
+        }
+      case Cmd.getOpenOrders:
+        {
+          final orders = await (db.select(db.orders)
+                ..where((t) => t.status.equals('open'))
+                ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+              .get();
+          final result = <Map<String, dynamic>>[];
+          for (final o in orders) {
+            final items = await (db.select(db.orderItems)
+                  ..where((t) => t.orderId.equals(o.id)))
+                .get();
+            final prepStations = await _itemPrepStations();
+            final itemMaps = <Map<String, dynamic>>[];
+            for (final i in items) {
+              if (i.status == 'cancelled') continue;
+              final mi = await (db.select(db.menuItems)
+                    ..where((t) => t.id.equals(i.menuItemId)))
+                  .getSingleOrNull();
+              itemMaps.add({
+                'id': i.id,
+                'menuItemId': i.menuItemId,
+                'name': i.nameSnapshot.isNotEmpty
+                    ? i.nameSnapshot
+                    : (mi?.name ?? i.menuItemId),
+                'qty': i.qty,
+                'sentQty': i.qty,
+                'price': i.priceSnapshot,
+                'taxRateBp': i.taxRateSnapshot,
+                'costSnapshot': i.costSnapshot,
+                'status': i.status,
+                'notes': i.notes,
+                'prepStation': prepStations[i.menuItemId] ?? 'kitchen',
+              });
+            }
+            result.add({
+              'id': o.id,
+              'orderNo': o.orderNo,
+              'orderType': o.orderType,
+              'tableId': o.tableId,
+              'customerLabel': o.customerLabel,
+              'status': o.status,
+              'subtotal': o.subtotal,
+              'discount': o.discount,
+              'service': o.service,
+              'tax': o.tax,
+              'total': o.total,
+              'createdAt': o.createdAt.toIso8601String(),
+              'items': itemMaps,
+            });
+          }
+          return {'orders': result};
+        }
       case Cmd.voidItem:
         {
           final item = await _item(pl['itemId'] as String);
@@ -642,8 +810,24 @@ class HostServer {
       case Cmd.setItemStatus:
         {
           final item = await _item(pl['itemId'] as String);
-          await _requireOpen(item.orderId);
+          final ordRow = await (db.select(db.orders)
+                ..where((t) => t.id.equals(item.orderId)))
+              .getSingle();
           final st = pl['status'] as String;
+          // After payment only physical handover (marking served) is allowed;
+          // invoice totals, payments and order status are never modified here.
+          if (ordRow.status != 'open') {
+            var allowed = ordRow.status == 'paid' && st == 'served';
+            if (!allowed && ordRow.status == 'paid') {
+              if (st == 'ready' || st == 'cooking') {
+                final stations = await _itemPrepStations();
+                allowed = stations[item.menuItemId] == 'drinks';
+              }
+            }
+            if (!allowed) {
+              throw StateError('order is ${ordRow.status}, cannot modify');
+            }
+          }
           if (!['pending', 'cooking', 'ready', 'served', 'cancelled']
               .contains(st)) {
             throw StateError('invalid item status');
@@ -659,15 +843,172 @@ class HostServer {
           if (st == 'cancelled' && item.status != 'pending') {
             throw StateError('can only cancel pending items');
           }
+          final now = DateTime.now();
+          final actor = await (db.select(db.users)
+                ..where((t) => t.id.equals(userId)))
+              .getSingle();
           await (db.update(db.orderItems)..where((t) => t.id.equals(item.id)))
               .write(OrderItemsCompanion(
             status: Value(st),
-            sentAt:
-                st == 'cooking' ? Value(DateTime.now()) : const Value.absent(),
-            readyAt:
-                st == 'ready' ? Value(DateTime.now()) : const Value.absent(),
+            sentAt: st == 'cooking' ? Value(now) : const Value.absent(),
+            readyAt: st == 'ready' ? Value(now) : const Value.absent(),
+            servedBy: st == 'served' ? Value(userId) : const Value.absent(),
+            servedByName:
+                st == 'served' ? Value(actor.name) : const Value.absent(),
+            servedAt: st == 'served' ? Value(now) : const Value.absent(),
           ));
+          await _updateHandoverMeta(
+            ordRow.id,
+            userId: userId,
+            userName: actor.name,
+            now: now,
+          );
           return _fullOrder(item.orderId);
+        }
+      case Cmd.claimHandover:
+        {
+          final oid = '${pl['orderId'] ?? ''}';
+          final o = await (db.select(db.orders)..where((t) => t.id.equals(oid)))
+              .getSingleOrNull();
+          if (o == null) throw StateError('order not found');
+          if (o.orderType != 'takeaway') {
+            throw StateError('not a takeaway order');
+          }
+          if (o.status != 'open' && o.status != 'paid') {
+            throw StateError('order is ${o.status}, cannot hand over');
+          }
+          final u = await (db.select(db.users)
+                ..where((t) => t.id.equals(userId)))
+              .getSingle();
+          final now = DateTime.now();
+          final release = pl['release'] == true || pl['claim'] == false;
+          if (release) {
+            if (o.claimedBy != userId && u.role != 'manager') {
+              throw StateError('not order claimer');
+            }
+            await (db.update(db.orders)..where((t) => t.id.equals(oid))).write(
+              OrdersCompanion(
+                claimedBy: const Value(null),
+                claimedByName: const Value(null),
+                claimedAt: const Value(null),
+                updatedAt: Value(now),
+              ),
+            );
+            await _audit(
+              action: 'handover_release',
+              entityType: 'order',
+              entityId: oid,
+              userId: userId,
+              userName: u.name,
+              oldValues: {
+                'claimedBy': o.claimedBy,
+                'claimedByName': o.claimedByName,
+              },
+              newValues: const {'claimedBy': null},
+            );
+            return _fullOrder(oid);
+          }
+          final force = pl['force'] == true || u.role == 'manager';
+          if (_hasOtherActiveClaim(o, userId) && !force) {
+            throw StateError('order already claimed');
+          }
+          await (db.update(db.orders)..where((t) => t.id.equals(oid))).write(
+            OrdersCompanion(
+              claimedBy: Value(userId),
+              claimedByName: Value(u.name),
+              claimedAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
+          await _audit(
+            action: 'handover_claim',
+            entityType: 'order',
+            entityId: oid,
+            userId: userId,
+            userName: u.name,
+            oldValues: {
+              'claimedBy': o.claimedBy,
+              'claimedByName': o.claimedByName,
+            },
+            newValues: {'claimedBy': userId, 'claimedByName': u.name},
+          );
+          return _fullOrder(oid);
+        }
+      case Cmd.handoverOrder:
+        {
+          final oid = '${pl['orderId'] ?? ''}';
+          final o = await (db.select(db.orders)..where((t) => t.id.equals(oid)))
+              .getSingleOrNull();
+          if (o == null) throw StateError('order not found');
+          if (o.orderType != 'takeaway') {
+            throw StateError('not a takeaway order');
+          }
+          if (o.status != 'open' && o.status != 'paid') {
+            throw StateError('order is ${o.status}, cannot hand over');
+          }
+          final u = await (db.select(db.users)
+                ..where((t) => t.id.equals(userId)))
+              .getSingle();
+          final force = pl['force'] == true || u.role == 'manager';
+          if (_hasOtherActiveClaim(o, userId) && !force) {
+            throw StateError('order already claimed');
+          }
+          final allItems = await (db.select(db.orderItems)
+                ..where((t) => t.orderId.equals(oid)))
+              .get();
+          final activeUnserved = allItems
+              .where((i) => i.status != 'cancelled' && i.status != 'served')
+              .toList();
+          final rawIds = pl['itemIds'];
+          final wantedIds =
+              rawIds is List ? rawIds.map((e) => '$e').toSet() : null;
+          final allRemaining = pl['allRemaining'] == true;
+          final allowNotReady = pl['allowNotReady'] == true;
+          final eligible = <OrderItem>[
+            for (final i in activeUnserved)
+              if (allRemaining ||
+                  (wantedIds != null && wantedIds.contains(i.id)) ||
+                  (wantedIds == null && i.status == 'ready'))
+                if (i.status == 'ready' || allowNotReady) i,
+          ];
+          if (eligible.isEmpty) {
+            throw StateError('no ready items to hand over');
+          }
+          final now = DateTime.now();
+          for (final i in eligible) {
+            await (db.update(db.orderItems)..where((t) => t.id.equals(i.id)))
+                .write(OrderItemsCompanion(
+              status: const Value('served'),
+              servedBy: Value(userId),
+              servedByName: Value(u.name),
+              servedAt: Value(now),
+            ));
+          }
+          await _updateHandoverMeta(
+            oid,
+            userId: userId,
+            userName: u.name,
+            now: now,
+            claimToUser: true,
+          );
+          await _audit(
+            action: 'handover_items',
+            entityType: 'order',
+            entityId: oid,
+            userId: userId,
+            userName: u.name,
+            oldValues: {
+              'servedStatuses': {
+                for (final i in eligible) i.id: i.status,
+              },
+            },
+            newValues: {
+              'servedItemIds': [for (final i in eligible) i.id],
+              'handedOverBy': u.name,
+              'orderStatus': o.status,
+            },
+          );
+          return _fullOrder(oid);
         }
       case Cmd.applyDiscount:
         {
@@ -693,13 +1034,15 @@ class HostServer {
           if (disc > o.subtotal) {
             throw StateError('invalid discount');
           }
-          if (u.role != 'manager' && !u.canDiscount) {
-            throw StateError('discount not allowed');
-          }
-          if (u.role == 'cashier') {
-            final maxBp = await _settingInt('maxDiscountPctForCashier', 0);
-            if (disc * 10000 > o.subtotal * maxBp) {
-              throw StateError('discount exceeds cashier limit');
+          if (disc != o.discount) {
+            if (u.role != 'manager' && !u.canDiscount) {
+              throw StateError('discount not allowed');
+            }
+            if (u.role == 'cashier') {
+              final maxBp = await _settingInt('maxDiscountPctForCashier', 0);
+              if (disc * 10000 > o.subtotal * maxBp) {
+                throw StateError('discount exceeds cashier limit');
+              }
             }
           }
           await (db.update(db.orders)..where((t) => t.id.equals(oid))).write(
@@ -808,9 +1151,9 @@ class HostServer {
           if (tableId != null && tableId.isNotEmpty) {
             await (db.update(db.diningTables)
                   ..where((t) => t.id.equals(tableId)))
-              .write(DiningTablesCompanion(
-                status: const Value('available'),
-              ));
+                .write(DiningTablesCompanion(
+              status: const Value('available'),
+            ));
           }
           return full;
         }
@@ -849,17 +1192,75 @@ class HostServer {
               (pl['price'] is! int || (pl['price'] as int) < 0)) {
             throw StateError('invalid price');
           }
+          if (pl['name'] != null &&
+              (pl['name'] is! String ||
+                  (pl['name'] as String).trim().isEmpty)) {
+            throw StateError('category and name required');
+          }
+          if (pl['cost'] != null &&
+              (pl['cost'] is! int || (pl['cost'] as int) < 0)) {
+            throw StateError('invalid cost');
+          }
+          if (pl['taxRate'] != null &&
+              (pl['taxRate'] is! int ||
+                  (pl['taxRate'] as int) < 0 ||
+                  (pl['taxRate'] as int) > 10000)) {
+            throw StateError('invalid tax rate');
+          }
+          if (pl['categoryId'] != null) {
+            if (pl['categoryId'] is! String ||
+                (pl['categoryId'] as String).trim().isEmpty) {
+              throw StateError('category and name required');
+            }
+            final cat = await (db.select(db.categories)
+                  ..where((t) => t.id.equals(pl['categoryId'] as String)))
+                .getSingleOrNull();
+            if (cat == null) throw StateError('category not found');
+          }
+          String? barcode;
+          if (pl.containsKey('barcode')) {
+            barcode = _trimOrNull(pl['barcode']);
+            if (barcode != null) {
+              final others = await (db.select(db.menuItems)
+                    ..where((t) => t.barcode.equals(barcode!)))
+                  .get();
+              if (others.any((m) => m.id != mid)) {
+                throw StateError('barcode already exists');
+              }
+            }
+          }
+          final imageUrl = pl.containsKey('imageUrl')
+              ? _cleanImageUrl(pl['imageUrl'])
+              : exists.imageUrl;
           await (db.update(db.menuItems)..where((t) => t.id.equals(mid))).write(
             MenuItemsCompanion(
               name: pl['name'] == null
                   ? const Value.absent()
-                  : Value(pl['name'] as String),
+                  : Value((pl['name'] as String).trim()),
               price: pl['price'] == null
                   ? const Value.absent()
                   : Value(pl['price'] as int),
+              categoryId: pl['categoryId'] == null
+                  ? const Value.absent()
+                  : Value(pl['categoryId'] as String),
+              barcode: pl.containsKey('barcode')
+                  ? Value(barcode)
+                  : const Value.absent(),
+              imageUrl: pl.containsKey('imageUrl')
+                  ? Value(imageUrl)
+                  : const Value.absent(),
+              cost: pl['cost'] == null
+                  ? const Value.absent()
+                  : Value(pl['cost'] as int),
+              taxRate: pl['taxRate'] == null
+                  ? const Value.absent()
+                  : Value(pl['taxRate'] as int),
               isAvailable: pl['isAvailable'] == null
                   ? const Value.absent()
                   : Value(pl['isAvailable'] as bool),
+              prepStation: pl.containsKey('prepStation')
+                  ? Value(_cleanPrepStation(pl['prepStation']))
+                  : const Value.absent(),
             ),
           );
           final mi = await (db.select(db.menuItems)
@@ -891,8 +1292,14 @@ class HostServer {
             'id': mi.id,
             'name': mi.name,
             'price': mi.price,
+            'categoryId': mi.categoryId,
+            'barcode': mi.barcode,
+            'imageUrl': mi.imageUrl,
+            'cost': mi.cost,
+            'taxRate': mi.taxRate,
             'taxRateBp': mi.taxRate,
             'isAvailable': mi.isAvailable,
+            'prepStation': mi.prepStation,
           };
         }
       case Cmd.openShift:
@@ -902,6 +1309,10 @@ class HostServer {
                     (t) => t.cashierId.equals(userId) & t.closedAt.isNull()))
               .get();
           if (existing.isNotEmpty) {
+            throw StateError('cashier already has open shift');
+          }
+          final activeManager = await _activeManagerShift();
+          if (activeManager != null) {
             throw StateError('cashier already has open shift');
           }
           final openingCash = (pl['openingCash'] as int?) ?? 0;
@@ -1015,17 +1426,20 @@ class HostServer {
             throw StateError('category name required');
           }
           final sort = (pl['sortOrder'] as int?) ?? 0;
+          final station = _cleanPrepStation(pl['prepStation']) ?? 'kitchen';
           await db.into(db.categories).insert(CategoriesCompanion.insert(
                 id: id,
                 name: name.trim(),
                 sortOrder: Value(sort),
                 printerId: Value(pl['printerId'] as String?),
+                prepStation: Value(station),
               ));
           return {
             'id': id,
             'name': name.trim(),
             'sortOrder': sort,
             'printerId': pl['printerId'],
+            'prepStation': station,
           };
         }
       case Cmd.updateCategory:
@@ -1043,9 +1457,12 @@ class HostServer {
               sortOrder: pl['sortOrder'] == null
                   ? const Value.absent()
                   : Value(pl['sortOrder'] as int),
-              printerId: pl['printerId'] == null
-                  ? const Value.absent()
-                  : Value(pl['printerId'] as String?),
+              printerId: pl.containsKey('printerId')
+                  ? Value(_trimOrNull(pl['printerId']))
+                  : const Value.absent(),
+              prepStation: pl.containsKey('prepStation')
+                  ? Value(_cleanPrepStation(pl['prepStation']) ?? 'kitchen')
+                  : const Value.absent(),
             ),
           );
           final c = await (db.select(db.categories)
@@ -1056,6 +1473,7 @@ class HostServer {
             'name': c.name,
             'sortOrder': c.sortOrder,
             'printerId': c.printerId,
+            'prepStation': c.prepStation,
           };
         }
       case Cmd.createMenuItem:
@@ -1073,23 +1491,45 @@ class HostServer {
               .getSingleOrNull();
           if (cat == null) throw StateError('category not found');
           final tax = (pl['taxRate'] as int?) ?? 1400;
-          if (tax < 0 || tax > 10000) throw StateError('invalid tax rate');
+          if (tax < 0 || tax > 10000) {
+            throw StateError('invalid tax rate');
+          }
+          final cost = (pl['cost'] as int?) ?? 0;
+          if (cost < 0) throw StateError('invalid cost');
+          final barcode = _trimOrNull(pl['barcode']);
+          if (barcode != null) {
+            final dup = await (db.select(db.menuItems)
+                  ..where((t) => t.barcode.equals(barcode)))
+                .get();
+            if (dup.isNotEmpty) {
+              throw StateError('barcode already exists');
+            }
+          }
+          final imageUrl = _cleanImageUrl(pl['imageUrl']);
           await db.into(db.menuItems).insert(MenuItemsCompanion.insert(
                 id: id,
                 categoryId: categoryId,
                 name: name.trim(),
                 price: price,
-                cost: Value((pl['cost'] as int?) ?? 0),
+                barcode: Value(barcode),
+                imageUrl: Value(imageUrl),
+                cost: Value(cost),
                 taxRate: Value(tax),
                 isAvailable: Value((pl['isAvailable'] as bool?) ?? true),
+                prepStation: Value(_cleanPrepStation(pl['prepStation'])),
               ));
           return {
             'id': id,
             'name': name.trim(),
             'price': price,
             'categoryId': categoryId,
+            'barcode': barcode,
+            'imageUrl': imageUrl,
+            'cost': cost,
             'taxRate': tax,
+            'taxRateBp': tax,
             'isAvailable': pl['isAvailable'] ?? true,
+            'prepStation': _cleanPrepStation(pl['prepStation']),
           };
         }
       case Cmd.createTable:
@@ -1106,17 +1546,23 @@ class HostServer {
               .contains(status)) {
             throw StateError('invalid table status');
           }
+          final allTables = await db.select(db.diningTables).get();
+          final lowerName = name.trim().toLowerCase();
+          if (allTables.any((t) => t.name.toLowerCase() == lowerName)) {
+            throw StateError('table already exists');
+          }
+          final area = _trimOrNull(pl['area']);
           await db.into(db.diningTables).insert(DiningTablesCompanion.insert(
                 id: id,
                 name: name.trim(),
-                area: Value(pl['area'] as String?),
+                area: Value(area),
                 capacity: Value(capacity),
                 status: Value(status),
               ));
           return {
             'id': id,
             'name': name.trim(),
-            'area': pl['area'],
+            'area': area,
             'capacity': capacity,
             'status': status,
           };
@@ -1128,14 +1574,30 @@ class HostServer {
                 ..where((t) => t.id.equals(id)))
               .getSingleOrNull();
           if (exists == null) throw StateError('table not found');
+          if (pl['name'] != null &&
+              (pl['name'] is! String ||
+                  (pl['name'] as String).trim().isEmpty)) {
+            throw StateError('table name required');
+          }
+          if (pl['capacity'] != null &&
+              (pl['capacity'] is! int || (pl['capacity'] as int) < 1)) {
+            throw StateError('invalid capacity');
+          }
+          final nextName =
+              pl['name'] == null ? exists.name : (pl['name'] as String).trim();
+          if (nextName.toLowerCase() != exists.name.toLowerCase()) {
+            final allTables = await db.select(db.diningTables).get();
+            if (allTables.any((t) =>
+                t.id != id && t.name.toLowerCase() == nextName.toLowerCase())) {
+              throw StateError('table already exists');
+            }
+          }
           await (db.update(db.diningTables)..where((t) => t.id.equals(id)))
               .write(DiningTablesCompanion(
-            name: pl['name'] == null
-                ? const Value.absent()
-                : Value(pl['name'] as String),
-            area: pl['area'] == null
-                ? const Value.absent()
-                : Value(pl['area'] as String?),
+            name: pl['name'] == null ? const Value.absent() : Value(nextName),
+            area: pl.containsKey('area')
+                ? Value(_trimOrNull(pl['area']))
+                : const Value.absent(),
             capacity: pl['capacity'] == null
                 ? const Value.absent()
                 : Value(pl['capacity'] as int),
@@ -1202,6 +1664,24 @@ class HostServer {
             'isActive': p.isActive,
           };
         }
+      case Cmd.testPrinter:
+        {
+          final pid = pl['id'] as String?;
+          if (pid == null || pid.trim().isEmpty) {
+            throw StateError('printer not found');
+          }
+          final pr = await (db.select(db.printers)
+                ..where((t) => t.id.equals(pid)))
+              .getSingleOrNull();
+          if (pr == null) throw StateError('printer not found');
+          return {
+            'id': pr.id,
+            'testPrinter': true,
+            'name': pr.name,
+            'type': pr.type,
+            'address': pr.address,
+          };
+        }
       case Cmd.updateSettings:
         {
           final entries = pl['entries'];
@@ -1256,9 +1736,14 @@ class HostServer {
               .getSingleOrNull();
           if (toTable == null) throw StateError('target table not found');
           if (fromTableId != null && fromTableId.isNotEmpty) {
-            await (db.update(db.diningTables)
-                  ..where((t) => t.id.equals(fromTableId)))
-                .write(DiningTablesCompanion(status: Value('available')));
+            final otherOpen = await (db.select(db.orders)
+                  ..where((t) => t.tableId.equals(fromTableId) & t.status.equals('open')))
+                .get();
+            if (otherOpen.isEmpty) {
+              await (db.update(db.diningTables)
+                    ..where((t) => t.id.equals(fromTableId)))
+                  .write(DiningTablesCompanion(status: Value('available')));
+            }
           }
           await (db.update(db.diningTables)
                 ..where((t) => t.id.equals(toTableId)))
@@ -1582,6 +2067,7 @@ class HostServer {
           await _requireOpen(orderId);
           final costSnapshot = mi.cost;
           final itemId = const Uuid().v4();
+          final station = await _effectiveStationForItem(mi);
           await db.into(db.orderItems).insert(OrderItemsCompanion.insert(
                 id: itemId,
                 orderId: orderId,
@@ -1591,6 +2077,10 @@ class HostServer {
                 taxRateSnapshot: mi.taxRate,
                 qty: qty,
                 costSnapshot: Value(costSnapshot),
+                status: Value(station == 'direct' ? 'ready' : 'pending'),
+                readyAt: station == 'direct'
+                    ? Value(DateTime.now())
+                    : const Value.absent(),
               ));
           await _recalc(orderId);
           await _audit(
@@ -1711,6 +2201,45 @@ class HostServer {
           );
           return {'opened': true};
         }
+      case Cmd.printProforma:
+        {
+          final oid = pl['orderId'] as String?;
+          if (oid == null || oid.isEmpty) throw StateError('order not found');
+          final o = await (db.select(db.orders)..where((t) => t.id.equals(oid)))
+              .getSingleOrNull();
+          if (o == null) throw StateError('order not found');
+          final printers = await (db.select(db.printers)
+                ..where((t) => t.isActive.equals(true)))
+              .get();
+          final cpRow = await (db.select(db.settings)
+                ..where((t) => t.key.equals('cashierPrinterId')))
+              .getSingleOrNull();
+          final configured =
+              cpRow == null ? null : jsonDecode(cpRow.valueJson) as String?;
+          String? printerId;
+          if (configured != null && printers.any((pr) => pr.id == configured)) {
+            printerId = configured;
+          } else if (printers.isNotEmpty) {
+            printerId = printers.first.id;
+          }
+          String? jobId;
+          if (printerId != null) {
+            jobId = const Uuid().v4();
+            await db.into(db.printQueue).insert(PrintQueueCompanion.insert(
+                  id: jobId,
+                  orderId: Value(oid),
+                  printerId: printerId,
+                  kind: 'proforma',
+                  payload: jsonEncode(const {'itemIds': <String>[]}),
+                  status: 'pending',
+                  createdAt: DateTime.now(),
+                ));
+          }
+          final full = await _fullOrder(oid);
+          full['proformaQueued'] = printerId != null;
+          if (jobId != null) full['proformaJobId'] = jobId;
+          return full;
+        }
       case Cmd.devicePairApprove:
         {
           final did = pl['deviceId'] as String;
@@ -1751,12 +2280,118 @@ class HostServer {
     return v as String;
   }
 
+  static const _validPrepStations = {'kitchen', 'drinks', 'direct'};
+
+  String? _cleanPrepStation(Object? raw) {
+    if (raw == null) return null;
+    final v = '$raw'.trim();
+    if (v.isEmpty || v == 'inherit') return null;
+    if (!_validPrepStations.contains(v)) {
+      throw StateError('invalid prep station');
+    }
+    return v;
+  }
+
+  Future<String> _effectiveStationForItem(MenuItem mi) async {
+    final own = mi.prepStation;
+    if (own != null && _validPrepStations.contains(own)) return own;
+    final cat = await (db.select(db.categories)
+          ..where((t) => t.id.equals(mi.categoryId)))
+        .getSingleOrNull();
+    final cs = cat?.prepStation ?? 'kitchen';
+    return _validPrepStations.contains(cs) ? cs : 'kitchen';
+  }
+
+  Future<Map<String, String>> _itemPrepStations() async {
+    final cats = await db.select(db.categories).get();
+    final catStation = {for (final c in cats) c.id: c.prepStation};
+    final items = await db.select(db.menuItems).get();
+    return {
+      for (final i in items)
+        i.id: (i.prepStation != null &&
+                _validPrepStations.contains(i.prepStation))
+            ? i.prepStation!
+            : (catStation[i.categoryId] ?? 'kitchen'),
+    };
+  }
+
+  static const _handoverClaimTtl = Duration(minutes: 15);
+
+  bool _hasOtherActiveClaim(Order o, String userId) {
+    final by = o.claimedBy;
+    final at = o.claimedAt;
+    if (by == null || by.isEmpty || by == userId || at == null) return false;
+    return DateTime.now().difference(at) < _handoverClaimTtl;
+  }
+
+  /// Keeps handover completion metadata in sync after serving items:
+  /// - all non-cancelled lines `served` -> stamps handedOverBy/At and clears claim
+  /// - otherwise -> clears handedOverAt (still awaiting lines) and optionally
+  ///   refreshes the claim for [userId] when [claimToUser] is true.
+  Future<void> _updateHandoverMeta(
+    String orderId, {
+    required String userId,
+    required String userName,
+    required DateTime now,
+    bool claimToUser = false,
+  }) async {
+    final items = await (db.select(db.orderItems)
+          ..where((t) => t.orderId.equals(orderId)))
+        .get();
+    final active = items.where((i) => i.status != 'cancelled').toList();
+    final allServed =
+        active.isNotEmpty && active.every((i) => i.status == 'served');
+    if (allServed) {
+      await (db.update(db.orders)..where((t) => t.id.equals(orderId))).write(
+        OrdersCompanion(
+          handedOverBy: Value(userId),
+          handedOverByName: Value(userName),
+          handedOverAt: Value(now),
+          claimedBy: const Value(null),
+          claimedByName: const Value(null),
+          claimedAt: const Value(null),
+          updatedAt: Value(now),
+        ),
+      );
+    } else {
+      await (db.update(db.orders)..where((t) => t.id.equals(orderId))).write(
+        OrdersCompanion(
+          handedOverAt: const Value(null),
+          claimedBy: claimToUser ? Value(userId) : const Value.absent(),
+          claimedByName: claimToUser ? Value(userName) : const Value.absent(),
+          claimedAt: claimToUser ? Value(now) : const Value.absent(),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+  }
+
   Future<void> _requireOpen(String oid) async {
     final o = await (db.select(db.orders)..where((t) => t.id.equals(oid)))
         .getSingle();
     if (o.status != 'open') {
       throw StateError('order is ${o.status}, cannot modify');
     }
+  }
+
+  Future<Shift?> _activeManagerShift() async {
+    final open = await (db.select(db.shifts)
+          ..where((t) => t.closedAt.isNull())
+          ..orderBy([(t) => OrderingTerm.desc(t.openedAt)]))
+        .get();
+    for (final sh in open) {
+      final opener = await (db.select(db.users)
+            ..where((t) => t.id.equals(sh.cashierId)))
+          .getSingleOrNull();
+      if (opener?.role == 'manager') return sh;
+    }
+    return null;
+  }
+
+  Future<Shift> _requireManagerShift() async {
+    final sh = await _activeManagerShift();
+    if (sh == null) throw StateError('manager shift required');
+    return sh;
   }
 
   Future<String> _resolveShift(dynamic shiftId, String userId) async {
@@ -1767,35 +2402,34 @@ class HostServer {
       if (sh == null || sh.closedAt != null) {
         throw StateError('no open shift');
       }
+      final opener = await (db.select(db.users)
+            ..where((t) => t.id.equals(sh.cashierId)))
+          .getSingleOrNull();
+      if (opener?.role != 'manager') {
+        throw StateError('manager shift required');
+      }
       return sh.id;
     }
-    final open = await (db.select(db.shifts)
-          ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull()))
-        .get();
-    if (open.isEmpty) throw StateError('no open shift for cashier');
-    return open.first.id;
+    return (await _requireManagerShift()).id;
   }
 
-  /// Expenses/refunds may be recorded by a manager/accountant who has no open
-  /// cashier shift, so fall back to any currently open shift.
+  /// Expenses/refunds must be attached to the active manager-opened shift.
   Future<String> _resolveExpenseShift(dynamic shiftId, String userId) async {
     if (shiftId is String && shiftId.isNotEmpty) {
       final sh = await (db.select(db.shifts)
             ..where((t) => t.id.equals(shiftId)))
           .getSingleOrNull();
       if (sh == null) throw StateError('shift not found');
+      if (sh.closedAt != null) throw StateError('no open shift');
+      final opener = await (db.select(db.users)
+            ..where((t) => t.id.equals(sh.cashierId)))
+          .getSingleOrNull();
+      if (opener?.role != 'manager') {
+        throw StateError('manager shift required');
+      }
       return sh.id;
     }
-    final own = await (db.select(db.shifts)
-          ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull()))
-        .get();
-    if (own.isNotEmpty) return own.first.id;
-    final any = await (db.select(db.shifts)
-          ..where((t) => t.closedAt.isNull())
-          ..limit(1))
-        .get();
-    if (any.isNotEmpty) return any.first.id;
-    throw StateError('no open shift');
+    return (await _requireManagerShift()).id;
   }
 
   Future<void> _audit({
@@ -1841,6 +2475,8 @@ class HostServer {
           .getSingle();
       final itemId = (it['id'] as String?) ?? const Uuid().v4();
       final costSnapshot = Value((it['costSnapshot'] as int?) ?? 0);
+      final station = await _effectiveStationForItem(mi);
+      final now = DateTime.now();
       await db.into(db.orderItems).insert(OrderItemsCompanion.insert(
             id: itemId,
             orderId: oid,
@@ -1851,6 +2487,8 @@ class HostServer {
             qty: qty,
             costSnapshot: costSnapshot,
             notes: Value(it['notes'] as String?),
+            status: Value(station == 'direct' ? 'ready' : 'pending'),
+            readyAt: station == 'direct' ? Value(now) : const Value.absent(),
           ));
       // insert selected modifiers with their price adjustment at time of order
       final mods = (it['modifiers'] as List?) ?? const [];
@@ -1865,7 +2503,8 @@ class HostServer {
           throw StateError('invalid modifier option');
         }
         final linked = await (db.select(db.menuItemModifierGroups)
-              ..where((t) => t.menuItemId.equals(mi.id) &
+              ..where((t) =>
+                  t.menuItemId.equals(mi.id) &
                   t.modifierGroupId.equals(opt.groupId)))
             .getSingleOrNull();
         if (linked == null) {
@@ -1882,7 +2521,11 @@ class HostServer {
               priceAdjustment: Value(opt.priceAdjustment),
             ));
       }
-      inserted.add({'id': itemId, 'menuItemId': mi.id});
+      inserted.add({
+        'id': itemId,
+        'menuItemId': mi.id,
+        'prepStation': station,
+      });
     }
     return inserted;
   }
@@ -1917,7 +2560,73 @@ class HostServer {
     };
   }
 
+  Future<void> _runTestPrint(Map<String, dynamic> result) async {
+    final pid = result['id'] as String?;
+    void reportOk(bool ok, String? err) {
+      if (!_printerAlerts.isClosed) {
+        _printerAlerts.add({
+          'printerId': pid,
+          'testPrint': true,
+          'ok': ok,
+          if (err != null) 'error': err,
+        });
+      }
+      broadcast(jsonEncode({
+        'kind': 'event',
+        'type': Evt.printerAlert,
+        'payload': {
+          'printerId': pid,
+          'testPrint': true,
+          'ok': ok,
+          if (err != null) 'error': err,
+        },
+      }));
+    }
+
+    try {
+      if (pid == null) throw StateError('printer not found');
+      final pr = await (db.select(db.printers)..where((t) => t.id.equals(pid)))
+          .getSingleOrNull();
+      if (pr == null) throw StateError('printer not found');
+      if (pr.type != 'network') {
+        throw StateError('only network printers support direct test print');
+      }
+      final address = (pr.address ?? '').trim();
+      if (address.isEmpty) throw StateError('printer address missing');
+      final parts = address.split(':');
+      final host = parts.first.trim();
+      if (host.isEmpty) throw StateError('printer host missing');
+      final port =
+          parts.length > 1 ? int.tryParse(parts[1].trim()) ?? 9100 : 9100;
+      final bytes = <int>[
+        0x1B, 0x40, // init
+        0x1B, 0x61, 1, // center
+        0x1B, 0x45, 1, // bold on
+        ...utf8.encode('PureSip POS\n'),
+        0x1B, 0x45, 0, // bold off
+        ...utf8.encode('${pr.name}\n'),
+        ...utf8.encode('${DateTime.now()}\n\n\n'),
+        0x1D, 0x56, 0, // cut
+      ];
+      final socket =
+          await Socket.connect(host, port, timeout: const Duration(seconds: 4));
+      try {
+        socket.add(bytes);
+        await socket.flush();
+      } finally {
+        await socket.close();
+      }
+      reportOk(true, null);
+    } catch (e) {
+      reportOk(false, _cleanErr(e));
+    }
+  }
+
   Future<void> _enqueuePrints(String type, Map<String, dynamic> result) async {
+    if (type == Cmd.testPrinter) {
+      await _runTestPrint(result);
+      return;
+    }
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
         final printers = await (db.select(db.printers)
@@ -1932,6 +2641,11 @@ class HostServer {
             'payload': {'jobId': jobId, 'error': err},
           })),
         );
+        if (type == Cmd.printProforma) {
+          final jobId = result['proformaJobId'] as String?;
+          if (jobId != null) await ps.processQueue(jobId: jobId);
+          return;
+        }
         if (type == Cmd.payOrder) {
           final cpRow = await (db.select(db.settings)
                 ..where((t) => t.key.equals('cashierPrinterId')))
@@ -1949,6 +2663,7 @@ class HostServer {
           final kpId = kpRow == null
               ? printers.last.id
               : jsonDecode(kpRow.valueJson) as String;
+          final prepStations = await _itemPrepStations();
           for (final raw in (result['insertedItems'] as List?) ?? const []) {
             final it = Map<String, dynamic>.from(raw as Map);
             final mi = await (db.select(db.menuItems)
@@ -1957,8 +2672,23 @@ class HostServer {
             final cat = await (db.select(db.categories)
                   ..where((t) => t.id.equals(mi.categoryId)))
                 .getSingleOrNull();
+            final station = prepStations[mi.id] ?? 'kitchen';
+            String? targetPrinter;
+            if (station == 'direct') {
+              // Counter items (market, cigarettes, cold drinks) never print to
+              // the kitchen — they are grabbed and handed over directly.
+              continue;
+            } else if (station == 'drinks') {
+              // Hot drinks / fresh juices go to the barista screen; only print
+              // a prep ticket if the category has an explicit bar printer.
+              final barPrinter = cat?.printerId;
+              if (barPrinter == null || barPrinter.isEmpty) continue;
+              targetPrinter = barPrinter;
+            } else {
+              targetPrinter = cat?.printerId ?? kpId;
+            }
             byPrinter
-                .putIfAbsent(cat?.printerId ?? kpId, () => [])
+                .putIfAbsent(targetPrinter, () => [])
                 .add(it['id'] as String);
           }
           for (final e in byPrinter.entries) {
@@ -1983,12 +2713,39 @@ class HostServer {
     }
   }
 
+  /// Binds the user currently logged in on the host Windows terminal so
+  /// non-manager host-local commands (cashier/waiter/kds) pass device binding.
+  void bindLocalUser(String userId) {
+    _deviceUser['host'] = userId;
+  }
+
+  void unbindLocalUser() {
+    _deviceUser.remove('host');
+  }
+
   Future<Map<String, dynamic>> handleLocalCommand(
     Map<String, dynamic> m,
   ) async {
-    final userId = m['userId'] as String?;
     final type = m['type'] as String?;
-    if (userId == null || type == null) {
+    if (type == null) {
+      throw StateError('bad_request');
+    }
+    final payloadMap = m['payload'] is Map
+        ? Map<String, dynamic>.from(m['payload'] as Map)
+        : <String, dynamic>{};
+    if (type == Cmd.login) {
+      final identifier = (payloadMap['identifier'] as String?)?.trim() ?? '';
+      final pin = payloadMap['pin'] as String? ?? '';
+      if (identifier.isEmpty || pin.isEmpty) {
+        throw StateError('invalid_credentials');
+      }
+      final user = await _auth.loginByIdentifier(identifier, pin);
+      if (user == null) throw StateError('invalid_credentials');
+      _deviceUser['host'] = user.id;
+      return {'id': user.id, 'name': user.name, 'role': user.role};
+    }
+    final userId = m['userId'] as String?;
+    if (userId == null) {
       throw StateError('bad_request');
     }
     if (!await _permitted(userId, type)) throw StateError('forbidden');
@@ -1996,9 +2753,7 @@ class HostServer {
     if (!await _deviceBound('host', userId)) {
       throw StateError('device_bound_user_mismatch');
     }
-    final payload = m['payload'] is Map
-        ? Map<String, dynamic>.from(m['payload'] as Map)
-        : <String, dynamic>{};
+    final payload = payloadMap;
     final requestId = m['requestId'] as String? ?? const Uuid().v4();
     final prev = await (db.select(db.processedRequests)
           ..where((t) => t.requestId.equals(requestId)))
@@ -2047,26 +2802,35 @@ class HostServer {
     });
     if (duplicate) return entity;
     broadcast(Msg.event(_eventForCommand(type), evId!, entity), eventId: evId);
+    unawaited(_pushSnapshot());
     unawaited(_enqueuePrints(type, entity));
     return entity;
   }
 
-  Future<void> _registerPending(WebSocketChannel ch, String deviceId) async {
-    await (db.update(db.devices)..where((t) => t.id.equals(deviceId))).write(
-      const DevicesCompanion(status: Value('pending'), token: Value(null)),
-    );
-    _pendingChannels.removeWhere((_, id) => id == deviceId);
+  Future<void> _registerPending(
+    WebSocketChannel ch,
+    String deviceId, {
+    bool forceNewCode = false,
+  }) async {
     _pendingChannels[ch] = deviceId;
-    final code = (100000 + Random.secure().nextInt(900000)).toString();
-    _pairingCodes[deviceId] = (
-      code: code,
-      expiry: DateTime.now().add(const Duration(minutes: 5)),
-    );
-    _pairingFailures.remove(deviceId);
+    final now = DateTime.now();
+    final existing = _pairingCodes[deviceId];
+    late final String code;
+    late final DateTime expiry;
+    if (!forceNewCode && existing != null && now.isBefore(existing.expiry)) {
+      code = existing.code;
+      expiry = existing.expiry;
+    } else {
+      code = (100000 + Random.secure().nextInt(900000)).toString();
+      expiry = now.add(const Duration(minutes: 5));
+      _pairingCodes[deviceId] = (code: code, expiry: expiry);
+      _pairingFailures.remove(deviceId);
+    }
+    final minutesLeft = expiry.difference(now).inMinutes + 1;
     ch.sink.add(jsonEncode({
       'kind': 'pending',
       'pairingCode': code,
-      'expiresInMinutes': 5,
+      'expiresInMinutes': minutesLeft < 1 ? 1 : minutesLeft,
     }));
     if (!_deviceChanges.isClosed) _deviceChanges.add(null);
   }
@@ -2095,6 +2859,7 @@ class HostServer {
               'manager',
               'accountant',
               'kds',
+              'handover',
             ].contains(role)
                 ? role as String
                 : 'waiter',
@@ -2129,12 +2894,24 @@ class HostServer {
         ch.sink.add(jsonEncode({'kind': 'approved', 'token': h.token}));
         return;
       }
-      if (m['token'] == null || m['token'] == '') {
+      // Explicit re-pair requested by user (token lost or rotated): keep the
+      // approved DB row and token intact until approveDevice writes the new
+      // token, so refresh / storage loss never wipes approved sessions.
+      if (m['repair'] == true) {
         _tokenHandoff.remove(dev.id);
+        _pairingCodes.remove(dev.id);
         await _registerPending(ch, dev.id);
         return;
       }
+      // Never wipe an approved device's token just because a client connected
+      // with an empty or stale token (e.g. cleared browser storage).
       try {
+        ch.sink.add(jsonEncode({
+          'kind': 'token_rejected',
+          'reason': (m['token'] == null || m['token'] == '')
+              ? 'empty_token'
+              : 'bad_token',
+        }));
         ch.sink.close();
       } catch (_) {}
       return;
@@ -2144,7 +2921,15 @@ class HostServer {
     final lastEventId = (m['lastEventId'] as int?) ?? 0;
     _syncSent[ch] = lastEventId;
     _tokenHandoff.remove(dev.id);
-    _authed[ch] = (deviceId: dev.id, userId: '');
+    var restoredUserId = '';
+    final boundUserId = _deviceUser[dev.id];
+    if (boundUserId != null) {
+      final bu = await (db.select(db.users)
+            ..where((t) => t.id.equals(boundUserId)))
+          .getSingleOrNull();
+      if (bu != null && bu.isActive) restoredUserId = bu.id;
+    }
+    _authed[ch] = (deviceId: dev.id, userId: restoredUserId);
     ch.sink.add(jsonEncode({
       'kind': 'welcome',
       'serverTime': DateTime.now().toUtc().toIso8601String(),
@@ -2201,31 +2986,86 @@ class HostServer {
   Future<Map<String, dynamic>> buildSnapshot() async {
     final tables = await db.select(db.diningTables).get();
     final items = await db.select(db.menuItems).get();
+    final cats = await (db.select(db.categories)
+          ..orderBy([(c) => OrderingTerm.asc(c.sortOrder)]))
+        .get();
+    final prepStations = await _itemPrepStations();
     final orders = await db.select(db.orders).get();
     Future<Map<String, dynamic>> full(Order o) async {
       final its = await (db.select(db.orderItems)
             ..where((t) => t.orderId.equals(o.id)))
           .get();
-      return _orderJson(o, its);
+      return await _orderJson(o, its, prepStations);
     }
 
     final pays = await db.select(db.payments).get();
     final refs = await db.select(db.refunds).get();
     final exps = await db.select(db.expenses).get();
+    final printers = await db.select(db.printers).get();
+    final settingsRows = await db.select(db.settings).get();
+    final settingsMap = <String, dynamic>{};
+    for (final s in settingsRows) {
+      if (!_publicSettingKeys.contains(s.key)) continue;
+      try {
+        settingsMap[s.key] = jsonDecode(s.valueJson);
+      } catch (_) {}
+    }
+    final activeMgrShift = await _activeManagerShift();
     return {
+      'openShift': activeMgrShift == null
+          ? null
+          : {
+              'id': activeMgrShift.id,
+              'openedAt': activeMgrShift.openedAt.toIso8601String(),
+              'openedBy': activeMgrShift.cashierId,
+              'openingCash': activeMgrShift.openingCash,
+            },
       'tables': [
         for (final t in tables)
-          {'id': t.id, 'name': t.name, 'status': t.status},
+          {
+            'id': t.id,
+            'name': t.name,
+            'status': t.status,
+            'area': t.area,
+            'capacity': t.capacity,
+          },
       ],
       'menuItems': [
         for (final i in items)
           {
             'id': i.id,
+            'categoryId': i.categoryId,
             'name': i.name,
             'price': i.price,
-            'isAvailable': i.isAvailable
+            'imageUrl': i.imageUrl,
+            'barcode': i.barcode,
+            'cost': i.cost,
+            'taxRate': i.taxRate,
+            'isAvailable': i.isAvailable,
+            'prepStation': i.prepStation,
           },
       ],
+      'categories': [
+        for (final c in cats)
+          {
+            'id': c.id,
+            'name': c.name,
+            'sortOrder': c.sortOrder,
+            'printerId': c.printerId,
+            'prepStation': c.prepStation,
+          },
+      ],
+      'printers': [
+        for (final pr in printers)
+          {
+            'id': pr.id,
+            'name': pr.name,
+            'type': pr.type,
+            'address': pr.address,
+            'isActive': pr.isActive,
+          },
+      ],
+      'settings': settingsMap,
       'openOrders': [
         for (final o in orders.where((o) => o.status == 'open')) await full(o),
       ],
@@ -2264,9 +3104,51 @@ class HostServer {
     };
   }
 
+  static const _publicSettingKeys = {
+    'restaurantName',
+    'restaurantAddress',
+    'restaurantPhone',
+    'taxNumber',
+    'receiptFooter',
+    'currency',
+    'defaultTaxRate',
+    'servicePct',
+    'serviceTaxable',
+    'cashierPrinterId',
+    'kitchenPrinterId',
+    'taxMode',
+    'maxDiscountPctForCashier',
+  };
+
+  static String? _trimOrNull(Object? v) {
+    if (v is! String) return null;
+    final t = v.trim();
+    return t.isEmpty ? null : t;
+  }
+
+  static String? _cleanImageUrl(Object? v) {
+    final s = _trimOrNull(v);
+    if (s == null) return null;
+    if (s.length > 900000) throw StateError('invalid image');
+    return s;
+  }
+
+  static Map<String, dynamic> _safeLogPayload(Map<String, dynamic> pl) {
+    if (pl['imageUrl'] is String && (pl['imageUrl'] as String).length > 80) {
+      final copy = Map<String, dynamic>.from(pl);
+      copy['imageUrl'] = '<image ${(pl['imageUrl'] as String).length} chars>';
+      return copy;
+    }
+    return pl;
+  }
+
+  static String _cleanErr(Object e) =>
+      '$e'.replaceFirst('Bad state: ', '').trim();
+
   Future<String?> _roleForUser(String userId) async {
     if (userId.isEmpty) return null;
-    final u = await (db.select(db.users)..where((t) => t.id.equals(userId))).getSingleOrNull();
+    final u = await (db.select(db.users)..where((t) => t.id.equals(userId)))
+        .getSingleOrNull();
     return u?.role;
   }
 
@@ -2277,6 +3159,11 @@ class HostServer {
     } catch (e, st) {
       log('snapshot failed', error: e, stackTrace: st);
       return;
+    }
+    try {
+      onSnapshotBuilt?.call(snap);
+    } catch (e) {
+      log('onSnapshotBuilt listener failed', error: e);
     }
     final dead = <WebSocketChannel>[];
     for (final entry in _authed.entries) {
@@ -2295,9 +3182,15 @@ class HostServer {
   }
 
   Future<List<Map<String, dynamic>>> pendingDevices() async {
-    final rows = await (db.select(db.devices)
-          ..where((t) => t.status.equals('pending')))
-        .get();
+    final now = DateTime.now();
+    final activePairingIds = _pairingCodes.entries
+        .where((e) => now.isBefore(e.value.expiry))
+        .map((e) => e.key)
+        .toSet();
+    final all = await db.select(db.devices).get();
+    final rows = all
+        .where((d) => d.status == 'pending' || activePairingIds.contains(d.id))
+        .toList();
     return [
       for (final d in rows)
         {
@@ -2333,9 +3226,9 @@ class HostServer {
       throw StateError('invalid pairing code');
     }
     _pairingFailures.remove(id);
-    final existing =
-        await (db.select(db.devices)..where((t) => t.id.equals(id)))
-            .getSingleOrNull();
+    final existing = await (db.select(db.devices)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
     if (existing == null || existing.status != 'approved') {
       await _license.ensureDeviceSlotAvailable();
     }
@@ -2361,6 +3254,7 @@ class HostServer {
   Future<void> revokeDevice(String id) async {
     _pairingCodes.remove(id);
     _tokenHandoff.remove(id);
+    _deviceUser.remove(id);
     _pendingChannels.removeWhere((_, v) => v == id);
     final evId = await db.into(db.events).insert(
           EventsCompanion.insert(
@@ -2374,6 +3268,7 @@ class HostServer {
     await (db.update(db.devices)..where((t) => t.id.equals(id))).write(
       const DevicesCompanion(status: Value('revoked'), token: Value(null)),
     );
+    _deviceUser.remove(id);
     broadcast(
       Msg.event(Evt.deviceRevoked, evId, {'id': id, 'status': 'revoked'}),
       eventId: evId,
@@ -2414,6 +3309,8 @@ class HostServer {
       case Cmd.upsertPrinter:
       case Cmd.updateSettings:
         return u.role == 'manager';
+      case Cmd.testPrinter:
+        return u.role == 'cashier' || u.role == 'manager';
       case Cmd.devicePairApprove:
       case Cmd.deviceRevoke:
         return u.role == 'cashier' || u.role == 'manager';
@@ -2428,23 +3325,29 @@ class HostServer {
       case Cmd.splitOrder:
         return ['manager'].contains(u.role);
       case Cmd.setItemStatus:
-        return ['chef', 'kds', 'cashier', 'manager'].contains(u.role);
+        return ['chef', 'kds', 'waiter', 'cashier', 'manager'].contains(u.role);
+      case Cmd.claimHandover:
+      case Cmd.handoverOrder:
+        return ['cashier', 'manager', 'waiter', 'handover'].contains(u.role);
+      case Cmd.printProforma:
+        return ['waiter', 'cashier', 'manager', 'handover'].contains(u.role);
       case Cmd.applyDiscount:
         return u.role == 'manager' || (u.role == 'cashier' && u.canDiscount);
       case Cmd.payOrder:
-      case Cmd.openShift:
-      case Cmd.closeShift:
       case Cmd.openDrawer:
         return ['cashier', 'manager'].contains(u.role);
+      case Cmd.openShift:
+      case Cmd.closeShift:
+        return u.role == 'manager';
       case Cmd.lookupBarcode:
       case Cmd.scanAddItem:
         return ['waiter', 'cashier', 'manager'].contains(u.role);
       case Cmd.stockIn:
       case Cmd.stockOut:
         return ['manager', 'accountant'].contains(u.role);
-       case Cmd.sync:
-       case Cmd.getOpenOrders:
-         return true;
+      case Cmd.sync:
+      case Cmd.getOpenOrders:
+        return true;
       default:
         return false; // default DENY
     }

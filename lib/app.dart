@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'features/setup/bootstrap_admin_screen.dart';
 import 'features/setup/setup_screen.dart';
 import 'core/license/license_gate.dart';
+import 'core/localization/app_localizations.dart';
 import 'features/splash/splash_screen.dart';
 import 'bootstrap.dart';
 
@@ -33,7 +34,7 @@ class _RestaurantAppState extends ConsumerState<RestaurantApp> {
     return MaterialApp(
       title: 'PureSip POS',
       debugShowCheckedModeBanner: false,
-      localizationsDelegates: context.localizationDelegates,
+      localizationsDelegates: appLocalizationDelegates(context),
       supportedLocales: context.supportedLocales,
       locale: context.locale,
       themeMode: themeMode,

@@ -62,7 +62,11 @@ abstract class Cmd {
       scanAddItem = 'SCAN_ADD_ITEM', // إضافة صنف للطلب عبر الماسح
       stockIn = 'STOCK_IN', // إضافة مخزون
       stockOut = 'STOCK_OUT', // صرف مخزون
-      openDrawer = 'OPEN_DRAWER'; // فتح درج النقدية
+      openDrawer = 'OPEN_DRAWER', // فتح درج النقدية
+      printProforma = 'PRINT_PROFORMA', // فاتورة مؤقتة غير نهائية
+      testPrinter = 'TEST_PRINTER',
+      claimHandover = 'CLAIM_HANDOVER',
+      handoverOrder = 'HANDOVER_ORDER'; // اختبار طابعة شبكة من السيرفر
 }
 
 abstract class Evt {
@@ -79,8 +83,8 @@ abstract class Evt {
       printerAlert = 'PRINTER_ALERT',
       devicePaired = 'DEVICE_PAIRED',
       deviceRevoked = 'DEVICE_REVOKED',
-        orderMoved = 'ORDER_MOVED',
-        tablesMerged = 'TABLES_MERGED',
-        orderSplit = 'ORDER_SPLIT',
-        stockUpdated = 'STOCK_UPDATED';
+      orderMoved = 'ORDER_MOVED',
+      tablesMerged = 'TABLES_MERGED',
+      orderSplit = 'ORDER_SPLIT',
+      stockUpdated = 'STOCK_UPDATED';
 }

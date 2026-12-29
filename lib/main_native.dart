@@ -9,11 +9,13 @@ import 'core/localization/l10n.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
+  final startLocale = await L10n.resolveStartLocale();
   final app = await buildApp(isHost: Platform.isWindows);
   runApp(EasyLocalization(
     supportedLocales: L10n.supportedLocales,
     path: L10n.translationsPath,
     fallbackLocale: L10n.fallbackLocale,
+    startLocale: startLocale,
     saveLocale: true,
     useOnlyLangCode: true,
     useFallbackTranslations: true,

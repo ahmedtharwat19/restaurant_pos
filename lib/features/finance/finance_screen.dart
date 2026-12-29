@@ -337,11 +337,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     }
     final shiftId = await _currentShiftId(db, userId);
     if (shiftId == null) {
-      _snack('finance.open_shift_required'.tr());
+      _snack('shift.manager_shift_required'.tr());
       return;
     }
     if (!mounted) return;
-    final catCtrl = TextEditingController(text: 'مصروف عام');
+    final catCtrl = TextEditingController(text: 'finance.general_expense'.tr());
     final amountCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     final ok = await showDialog<bool>(
@@ -355,9 +355,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             children: [
               TextField(
                   controller: catCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'البند',
-                      prefixIcon: Icon(Icons.category_outlined))),
+                  decoration: InputDecoration(
+                      labelText: 'finance.expense_category'.tr(),
+                      prefixIcon: const Icon(Icons.category_outlined))),
               const SizedBox(height: 10),
               TextField(
                   controller: amountCtrl,
@@ -370,7 +370,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               TextField(
                   controller: descCtrl,
                   decoration:
-                      const InputDecoration(labelText: 'ملاحظة (اختياري)')),
+                      InputDecoration(labelText: 'finance.expense_note'.tr())),
             ],
           ),
         ),
@@ -414,11 +414,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     }
     final shiftId = await _currentShiftId(db, userId);
     if (shiftId == null) {
-      _snack('finance.cash_drop_required'.tr());
+      _snack('shift.manager_shift_required'.tr());
       return;
     }
     if (!mounted) return;
-    final typeCtrl = TextEditingController(text: 'سحب من الدرج');
+    final typeCtrl =
+        TextEditingController(text: 'finance.cash_drawer_withdrawal'.tr());
     final amountCtrl = TextEditingController();
     final reasonCtrl = TextEditingController();
     final ok = await showDialog<bool>(
@@ -432,7 +433,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             children: [
               TextField(
                   controller: typeCtrl,
-                  decoration: const InputDecoration(labelText: 'النوع')),
+                  decoration:
+                      InputDecoration(labelText: 'finance.movement_type'.tr())),
               const SizedBox(height: 10),
               TextField(
                   controller: amountCtrl,
@@ -444,7 +446,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               const SizedBox(height: 10),
               TextField(
                   controller: reasonCtrl,
-                  decoration: const InputDecoration(labelText: 'السبب')),
+                  decoration:
+                      InputDecoration(labelText: 'finance.reason'.tr())),
             ],
           ),
         ),
@@ -481,10 +484,16 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
   Future<String?> _currentShiftId(AppDatabase db, String userId) async {
     final rows = await (db.select(db.shifts)
-          ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull())
+          ..where((t) => t.closedAt.isNull())
           ..orderBy([(t) => drift.OrderingTerm.desc(t.openedAt)]))
         .get();
-    return rows.isEmpty ? null : rows.first.id;
+    for (final s in rows) {
+      final u = await (db.select(db.users)
+            ..where((t) => t.id.equals(s.cashierId)))
+          .getSingleOrNull();
+      if (u?.role == 'manager') return s.id;
+    }
+    return null;
   }
 
   void _snack(String msg) {
@@ -1060,7 +1069,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                             const Icon(Icons.undo, color: Color(0xFFB3261E)),
                         title: Text('${r.method} — ${r.reason}'),
                         subtitle: Text(_fmt(r.createdAt)),
-                        trailing: Text('-${Money.format(r.amount)} ج.م',
+                        trailing: Text(
+                            'finance.negative_amount_egp'.tr(
+                                namedArgs: {'amount': Money.format(r.amount)}),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFFB3261E))),
@@ -1083,7 +1094,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('finance.z_report_date'.tr(args: [dateStr]),
+          Text('finance.z_report_date'.tr(namedArgs: {'0': dateStr}),
               style: Theme.of(context)
                   .textTheme
                   .titleMedium
@@ -1102,8 +1113,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 14)),
                   const SizedBox(height: 8),
-                  _isRow('نقدي', Money.format(_zCashSales)),
-                  _isRow('بطاقة', Money.format(_zCardSales)),
+                  _isRow('accountant.cash'.tr(), Money.format(_zCashSales)),
+                  _isRow('accountant.card'.tr(), Money.format(_zCardSales)),
                   _isRow('finance.z_wallet'.tr(), Money.format(_zWalletSales)),
                   _isRow('finance.z_total_sales'.tr(),
                       Money.format(_zCashSales + _zCardSales + _zWalletSales),
@@ -1189,34 +1200,45 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
   String _zReportText(String dateStr, int netCash) {
     final buf = StringBuffer();
-    buf.writeln('تقرير Z اليومي — $dateStr');
+    buf.writeln('finance.z_report_date'.tr(namedArgs: {'0': dateStr}));
     buf.writeln('=' * 40);
-    buf.writeln('عدد الطلبات: $_zOrderCount');
+    buf.writeln('finance.z_orders_count'.tr(namedArgs: {'0': _zOrderCount.toString()}));
     buf.writeln('');
-    buf.writeln('المبيعات حسب طريقة الدفع:');
-    buf.writeln('  نقدي: ${Money.format(_zCashSales)}');
-    buf.writeln('  بطاقة: ${Money.format(_zCardSales)}');
-    buf.writeln('  محفظة: ${Money.format(_zWalletSales)}');
+    buf.writeln('finance.z_sales_by_method'.tr());
     buf.writeln(
-        '  إجمالي المبيعات: ${Money.format(_zCashSales + _zCardSales + _zWalletSales)}');
+        '  ${'finance.payment_cash'.tr()} ${Money.format(_zCashSales)}');
+    buf.writeln(
+        '  ${'finance.payment_card'.tr()} ${Money.format(_zCardSales)}');
+    buf.writeln(
+        '  ${'finance.payment_wallet'.tr()} ${Money.format(_zWalletSales)}');
+    buf.writeln(
+        '  ${'finance.z_total_sales'.tr()}: ${Money.format(_zCashSales + _zCardSales + _zWalletSales)}');
     buf.writeln('');
-    buf.writeln('(-) المردودات: -${Money.format(_zRefunds)}');
-    buf.writeln('صافي المبيعات: ${Money.format(_zNet)}');
-    buf.writeln('الضريبة المحصلة: ${Money.format(_zTax)}');
+    buf.writeln(
+        '${'finance.z_minus_refunds'.tr()}: -${Money.format(_zRefunds)}');
+    buf.writeln('${'finance.z_net_sales_label'.tr()} ${Money.format(_zNet)}');
+    buf.writeln('${'finance.z_tax_collected'.tr()} ${Money.format(_zTax)}');
     buf.writeln('');
-    buf.writeln('الصندوق والورديات:');
-    buf.writeln('  الرصيد الافتتاحي: ${Money.format(_zOpeningCash)}');
-    buf.writeln('  (-) السحب من الصندوق: -${Money.format(_zCashDrops)}');
-    buf.writeln('  (-) المصروفات: -${Money.format(_zExpenses)}');
-    buf.writeln('  الصندوق المتوقع: ${Money.format(_zExpectedCash)}');
-    buf.writeln('  الصندوق الفعلي: ${Money.format(_zActualCash)}');
-    buf.writeln('  الفرق: ${Money.format(_zDifference)}');
+    buf.writeln('finance.z_shift_cash'.tr());
+    buf.writeln(
+        '  ${'finance.z_opening_cash'.tr()}: ${Money.format(_zOpeningCash)}');
+    buf.writeln(
+        '  ${'finance.z_cash_drops'.tr()}: -${Money.format(_zCashDrops)}');
+    buf.writeln(
+        '  ${'finance.z_minus_expenses'.tr()}: -${Money.format(_zExpenses)}');
+    buf.writeln(
+        '  ${'finance.z_expected_cash'.tr()}: ${Money.format(_zExpectedCash)}');
+    buf.writeln(
+        '  ${'finance.z_actual_cash'.tr()}: ${Money.format(_zActualCash)}');
+    buf.writeln('  ${'finance.diff'.tr()}: ${Money.format(_zDifference)}');
     buf.writeln('');
-    buf.writeln('= صافي النقد اليومي: ${Money.format(netCash)}');
-    buf.writeln('بالحروف: ${AmountInWords.arabic(netCash)}');
-    buf.writeln('In words: ${AmountInWords.english(netCash)}');
+    buf.writeln('${'finance.z_net_cash_daily'.tr()}: ${Money.format(netCash)}');
+    buf.writeln('finance.amount_in_words_ar'
+        .tr(namedArgs: {'amount': AmountInWords.arabic(netCash)}));
+    buf.writeln('finance.amount_in_words_en'
+        .tr(namedArgs: {'amount': AmountInWords.english(netCash)}));
     buf.writeln('');
-    buf.writeln(' PureSip POS - جميع الحقوق محفوظة');
+    buf.writeln(' ${'finance.footer'.tr()}');
     return buf.toString();
   }
 
@@ -1267,54 +1289,58 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final b = StringBuffer();
     void row(List<String> cells) => b.writeln(cells.map(_csvCell).join(','));
 
-    row(['PureSip POS', 'Z Report', dateStr]);
-    row(['Orders', _zOrderCount.toString()]);
+    row(['PureSip POS', 'finance.csv.z_report'.tr(), dateStr]);
+    row(['finance.csv.orders'.tr(), _zOrderCount.toString()]);
     row([]);
-    row(['Section', 'Label', 'Amount EGP']);
     row([
-      'Summary',
-      'Gross sales',
+      'finance.csv.section'.tr(),
+      'finance.csv.label'.tr(),
+      'finance.csv.amount_egp'.tr()
+    ]);
+    final sum = 'finance.csv.summary'.tr();
+    row([
+      sum,
+      'finance.csv.gross_sales'.tr(),
       _egpCsv(_zCashSales + _zCardSales + _zWalletSales)
     ]);
-    row(['Summary', 'Refunds', _egpCsv(-_zRefunds)]);
-    row(['Summary', 'Net sales', _egpCsv(_zNet)]);
-    row(['Summary', 'Tax collected', _egpCsv(_zTax)]);
-    row(['Summary', 'Opening cash', _egpCsv(_zOpeningCash)]);
-    row(['Summary', 'Cash drops', _egpCsv(-_zCashDrops)]);
-    row(['Summary', 'Expenses', _egpCsv(-_zExpenses)]);
-    row(['Summary', 'Expected cash', _egpCsv(_zExpectedCash)]);
-    row(['Summary', 'Actual cash', _egpCsv(_zActualCash)]);
-    row(['Summary', 'Difference', _egpCsv(_zDifference)]);
-    row(['Summary', 'Net daily cash', _egpCsv(netCash)]);
+    row([sum, 'finance.csv.refunds'.tr(), _egpCsv(-_zRefunds)]);
+    row([sum, 'finance.csv.net_sales'.tr(), _egpCsv(_zNet)]);
+    row([sum, 'finance.csv.tax_collected'.tr(), _egpCsv(_zTax)]);
+    row([sum, 'finance.csv.opening_cash'.tr(), _egpCsv(_zOpeningCash)]);
+    row([sum, 'finance.csv.cash_drops'.tr(), _egpCsv(-_zCashDrops)]);
+    row([sum, 'finance.csv.expenses'.tr(), _egpCsv(-_zExpenses)]);
+    row([sum, 'finance.csv.expected_cash'.tr(), _egpCsv(_zExpectedCash)]);
+    row([sum, 'finance.csv.actual_cash'.tr(), _egpCsv(_zActualCash)]);
+    row([sum, 'finance.csv.difference'.tr(), _egpCsv(_zDifference)]);
+    row([sum, 'finance.csv.net_daily_cash'.tr(), _egpCsv(netCash)]);
     row([]);
-    row(['Sales by method', 'Label', 'Amount EGP']);
-    row(['Sales by method', 'Cash', _egpCsv(_zCashSales)]);
-    row(['Sales by method', 'Card', _egpCsv(_zCardSales)]);
-    row(['Sales by method', 'Wallet', _egpCsv(_zWalletSales)]);
+    final byMethod = 'finance.z_sales_by_method'.tr();
+    row([byMethod, 'finance.csv.label'.tr(), 'finance.csv.amount_egp'.tr()]);
+    row([byMethod, 'accountant.cash'.tr(), _egpCsv(_zCashSales)]);
+    row([byMethod, 'accountant.card'.tr(), _egpCsv(_zCardSales)]);
+    row([byMethod, 'finance.z_wallet'.tr(), _egpCsv(_zWalletSales)]);
     row([]);
     if (_salesByTable.isNotEmpty) {
-      row(['Sales by table', 'Table', 'Amount EGP']);
+      final byTable = 'finance.sales_by_table'.tr();
+      row([byTable, 'finance.csv.table'.tr(), 'finance.csv.amount_egp'.tr()]);
       for (final t in _salesByTable) {
-        row([
-          'Sales by table',
-          '${t['tableName']}',
-          _egpCsv(t['amount'] as int)
-        ]);
+        row([byTable, '${t['tableName']}', _egpCsv(t['amount'] as int)]);
       }
       row([]);
     }
     if (_topItems.isNotEmpty) {
+      final top = 'finance.top_profitable_items'.tr();
       row([
-        'Top items',
-        'Item',
-        'Qty',
-        'Revenue EGP',
-        'Cost EGP',
-        'Profit EGP'
+        top,
+        'finance.csv.item'.tr(),
+        'finance.csv.qty'.tr(),
+        'finance.csv.revenue_egp'.tr(),
+        'finance.csv.cost_egp'.tr(),
+        'finance.csv.profit_egp'.tr()
       ]);
       for (final it in _topItems) {
         row([
-          'Top items',
+          top,
           '${it['name']}',
           '${it['qty']}',
           _egpCsv(it['revenue'] as int),
@@ -1325,10 +1351,17 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       row([]);
     }
     if (_expenseRows.isNotEmpty) {
-      row(['Expenses', 'Date', 'Category', 'Description', 'Amount EGP']);
+      final exp = 'finance.expense_log'.tr();
+      row([
+        exp,
+        'finance.csv.date'.tr(),
+        'finance.expense_category'.tr(),
+        'finance.csv.description'.tr(),
+        'finance.csv.amount_egp'.tr()
+      ]);
       for (final e in _expenseRows) {
         row([
-          'Expenses',
+          exp,
           e.createdAt.toLocal().toIso8601String(),
           e.category,
           e.description,
@@ -1338,10 +1371,17 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       row([]);
     }
     if (_dropRows.isNotEmpty) {
-      row(['Cash drops', 'Date', 'Type', 'Reason', 'Amount EGP']);
+      final drops = 'finance.cash_movements'.tr();
+      row([
+        drops,
+        'finance.csv.date'.tr(),
+        'finance.movement_type'.tr(),
+        'finance.reason'.tr(),
+        'finance.csv.amount_egp'.tr()
+      ]);
       for (final d in _dropRows) {
         row([
-          'Cash drops',
+          drops,
           d.createdAt.toLocal().toIso8601String(),
           d.type,
           d.reason,
@@ -1351,10 +1391,18 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       row([]);
     }
     if (_refundRows.isNotEmpty) {
-      row(['Refunds', 'Date', 'Order', 'Method', 'Reason', 'Amount EGP']);
+      final ref = 'finance.refunds_log'.tr();
+      row([
+        ref,
+        'finance.csv.date'.tr(),
+        'finance.csv.order'.tr(),
+        'finance.csv.method'.tr(),
+        'finance.reason'.tr(),
+        'finance.csv.amount_egp'.tr()
+      ]);
       for (final r in _refundRows) {
         row([
-          'Refunds',
+          ref,
           r.createdAt.toLocal().toIso8601String(),
           r.orderId,
           r.method,
@@ -1384,12 +1432,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         build: (ctx) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Text('finance.z_report_date'.tr(args: [dateStr]),
+            pw.Text('finance.z_report_date'.tr(namedArgs: {'0': dateStr}),
                 style:
                     pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 8),
             pw.Text(
-                'finance.z_orders_count'.tr(args: [_zOrderCount.toString()])),
+                'finance.z_orders_count'.tr(namedArgs: {'0': _zOrderCount.toString()})),
             pw.SizedBox(height: 16),
             pw.Text('finance.z_sales_by_method'.tr(),
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
@@ -1430,8 +1478,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     fontWeight: pw.FontWeight.bold,
                     color: PdfColor.fromInt(
                         netCash >= 0 ? 0xFF2E7D5B : 0xFFB3261E))),
-            pw.Text('بالحروف: ${AmountInWords.arabic(netCash)}'),
-            pw.Text('In words: ${AmountInWords.english(netCash)}'),
+            pw.Text('finance.amount_in_words_ar'
+                .tr(namedArgs: {'amount': AmountInWords.arabic(netCash)})),
+            pw.Text('finance.amount_in_words_en'
+                .tr(namedArgs: {'amount': AmountInWords.english(netCash)})),
             pw.SizedBox(height: 24),
             pw.Text('finance.footer'.tr(),
                 style: pw.TextStyle(fontSize: 10, color: PdfColors.grey)),
@@ -1449,7 +1499,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('finance.report_exported'.tr()),
-        content: Text('finance.report_saved'.tr(args: [file.path])),
+        content: Text('finance.report_saved'.tr(namedArgs: {'0': file.path})),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),

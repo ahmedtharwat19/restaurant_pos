@@ -60,7 +60,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
         (i) => i.id == r.ingredientId,
         orElse: () => Ingredient(
           id: '',
-          name: 'غير معروف',
+          name: 'recipe.unknown'.tr(),
           unit: '',
           costPerUnit: 0,
           currentStock: 0,
@@ -75,7 +75,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
 
   Future<void> _addIngredient() async {
     final nameCtrl = TextEditingController();
-    final unitCtrl = TextEditingController(text: 'جرام');
+    final unitCtrl = TextEditingController(text: 'recipe.unit'.tr());
     final costCtrl = TextEditingController();
     final stockCtrl = TextEditingController();
     final minStockCtrl = TextEditingController(text: '0');
@@ -88,13 +88,13 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
               controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'اسم المكون'),
+              decoration:
+                  InputDecoration(labelText: 'recipe.ingredient_name'.tr()),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: unitCtrl,
-              decoration:
-                  const InputDecoration(labelText: 'الوحدة (جرام/قطعة/مل)'),
+              decoration: InputDecoration(labelText: 'recipe.unit_label'.tr()),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -110,15 +110,16 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
             TextField(
               controller: stockCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'المخزون الحالي'),
+              decoration:
+                  InputDecoration(labelText: 'recipe.current_stock'.tr()),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: minStockCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'حد التنبيه عند النفاذ (المخزون الأدنى)',
-                helperText: 'مثال: 100',
+              decoration: InputDecoration(
+                labelText: 'recipe.min_stock'.tr(),
+                helperText: 'recipe.min_stock_example'.tr(),
               ),
             ),
           ]),
@@ -126,10 +127,10 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
+              child: Text('common.cancel'.tr())),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حفظ')),
+              child: Text('common.save'.tr())),
         ],
       ),
     );
@@ -142,22 +143,23 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
     final minStock = int.tryParse(minStockCtrl.text.trim()) ?? 0;
     if (nameCtrl.text.trim().isEmpty) {
-      _snack('أدخل اسم المكون');
+      _snack('recipe.enter_ingredient_name'.tr());
       return;
     }
     final db = ref.read(databaseProvider);
     await db.into(db.ingredients).insert(IngredientsCompanion(
           id: Value(const Uuid().v4()),
           name: Value(nameCtrl.text.trim()),
-          unit: Value(
-              unitCtrl.text.trim().isEmpty ? 'جرام' : unitCtrl.text.trim()),
+          unit: Value(unitCtrl.text.trim().isEmpty
+              ? 'recipe.unit'.tr()
+              : unitCtrl.text.trim()),
           costPerUnit: Value(cost),
           currentStock: Value(stock),
           minStock: Value(minStock),
           isActive: Value(true),
           updatedAt: Value(DateTime.now()),
         ));
-    _snack('تم إضافة المكون');
+    _snack('recipe.ingredient_added'.tr());
     await _load();
   }
 
@@ -176,11 +178,13 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'اسم المكون')),
+                decoration:
+                    InputDecoration(labelText: 'recipe.ingredient_name'.tr())),
             const SizedBox(height: 10),
             TextField(
                 controller: unitCtrl,
-                decoration: const InputDecoration(labelText: 'الوحدة')),
+                decoration:
+                    InputDecoration(labelText: 'recipe.unit_short'.tr())),
             const SizedBox(height: 10),
             TextField(
               controller: costCtrl,
@@ -195,13 +199,14 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
             TextField(
                 controller: stockCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'المخزون الحالي')),
+                decoration:
+                    InputDecoration(labelText: 'recipe.current_stock'.tr())),
             const SizedBox(height: 10),
             TextField(
                 controller: minStockCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'حد التنبيه (المخزون الأدنى)')),
+                decoration:
+                    InputDecoration(labelText: 'recipe.min_stock_short'.tr())),
           ]),
         ),
         actions: [
@@ -226,21 +231,22 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     await (db.update(db.ingredients)..where((t) => t.id.equals(ing.id))).write(
       IngredientsCompanion(
         name: Value(nameCtrl.text.trim()),
-        unit:
-            Value(unitCtrl.text.trim().isEmpty ? 'جرام' : unitCtrl.text.trim()),
+        unit: Value(unitCtrl.text.trim().isEmpty
+            ? 'recipe.unit'.tr()
+            : unitCtrl.text.trim()),
         costPerUnit: Value(cost),
         currentStock: Value(stock),
         minStock: Value(minStock),
         updatedAt: Value(DateTime.now()),
       ),
     );
-    _snack('تم تحديث المكون');
+    _snack('recipe.ingredient_updated'.tr());
     await _load();
   }
 
   Future<void> _addRecipeItem() async {
     if (_selectedMenuItemId == null) {
-      _snack('اختر صنفاً أولاً');
+      _snack('recipe.select_item_first'.tr());
       return;
     }
     final ingredientCtrl = TextEditingController();
@@ -254,7 +260,8 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
           width: 400,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             DropdownButtonFormField<String>(
-              decoration: const InputDecoration(labelText: 'المكون'),
+              decoration:
+                  InputDecoration(labelText: 'recipe.ingredient_field'.tr()),
               items: _ingredients
                   .where((i) => i.isActive)
                   .map((i) => DropdownMenuItem<String>(
@@ -269,12 +276,14 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
             TextField(
               controller: qtyCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'الكمية المطلوبة'),
+              decoration:
+                  InputDecoration(labelText: 'recipe.required_qty'.tr()),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: notesCtrl,
-              decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
+              decoration:
+                  InputDecoration(labelText: 'recipe.notes_optional'.tr()),
             ),
           ]),
         ),
@@ -292,7 +301,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     final ingId = ingredientCtrl.text.trim();
     final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
     if (ingId.isEmpty || qty <= 0) {
-      _snack('اختر مكونًا وأدخل كمية صحيحة');
+      _snack('recipe.select_ingredient_and_qty'.tr());
       return;
     }
     final db = ref.read(databaseProvider);
@@ -304,14 +313,14 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
           notes: Value(
               notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim()),
         ));
-    _snack('تم إضافة المكون لوصفة الصنف');
+    _snack('recipe.recipe_item_added'.tr());
     await _load();
   }
 
   Future<void> _deleteRecipeItem(RecipeItem r) async {
     final db = ref.read(databaseProvider);
     await (db.delete(db.recipeItems)..where((t) => t.id.equals(r.id))).go();
-    _snack('تم حذف المكون من الوصفة');
+    _snack('recipe.recipe_item_deleted'.tr());
     await _load();
   }
 
@@ -375,7 +384,8 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'تنبيه: $lowStockCount مكون(مكونات) دون الحد الأدنى للمخزون',
+                    'recipe.low_stock_banner'
+                        .tr(namedArgs: {'count': '$lowStockCount'}),
                     style: const TextStyle(
                         color: Color(0xFFB3261E), fontWeight: FontWeight.w600),
                   ),
@@ -400,7 +410,12 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                       title: Text(ing.name,
                           style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                        'تكلفة الوحدة: ${Money.format(ing.costPerUnit)} ج.م • المخزون: ${ing.currentStock} ${ing.unit}${ing.minStock > 0 && ing.currentStock <= ing.minStock ? ' • تحت الحد الأدنى!' : ''}',
+                        '${'recipe.unit_cost_label'.tr(namedArgs: {
+                              'cost': Money.format(ing.costPerUnit)
+                            })} • ${'stock.current_stock'.tr(namedArgs: {
+                              'currentStock': '${ing.currentStock}',
+                              'unit': ing.unit
+                            })}${ing.minStock > 0 && ing.currentStock <= ing.minStock ? ' • ${'recipe.below_min'.tr()}' : ''}',
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -422,7 +437,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                               (db.delete(db.ingredients)
                                     ..where((t) => t.id.equals(ing.id)))
                                   .go();
-                              _snack('تم حذف المكون');
+                              _snack('recipe.ingredient_deleted'.tr());
                               _load();
                             },
                           ),
@@ -444,10 +459,10 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
           padding: const EdgeInsets.all(12),
           child: DropdownButtonFormField<String?>(
             decoration:
-                const InputDecoration(labelText: 'اختر الصنف لعرض وصفته'),
+                InputDecoration(labelText: 'recipe.select_item_label'.tr()),
             items: [
-              const DropdownMenuItem<String?>(
-                  value: null, child: Text('-- اختر صنفاً --')),
+              DropdownMenuItem<String?>(
+                  value: null, child: Text('recipe.select_placeholder'.tr())),
               for (final m in _menuItems)
                 DropdownMenuItem<String?>(value: m.id, child: Text(m.name)),
             ],
@@ -487,10 +502,12 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  _StatBox('سعر البيع', Money.format(menuItem.price)),
-                  _StatBox('تكلفة المكونات', Money.format(totalCost)),
                   _StatBox(
-                      'الربح المتوقع', Money.format(menuItem.price - totalCost),
+                      'recipe.sale_price'.tr(), Money.format(menuItem.price)),
+                  _StatBox(
+                      'recipe.ingredients_cost'.tr(), Money.format(totalCost)),
+                  _StatBox('recipe.expected_profit'.tr(),
+                      Money.format(menuItem.price - totalCost),
                       color: totalCost <= menuItem.price
                           ? const Color(0xFF2E7D5B)
                           : const Color(0xFFB3261E)),
@@ -512,7 +529,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                       (x) => x.id == r.ingredientId,
                       orElse: () => Ingredient(
                         id: '',
-                        name: 'تم حذفه',
+                        name: 'recipe.deleted'.tr(),
                         unit: '',
                         costPerUnit: 0,
                         currentStock: 0,
@@ -528,7 +545,9 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                       ),
                       title: Text(ing.name),
                       subtitle: Text(
-                        '${r.qty} ${ing.unit} • تكلفة الفرع: ${Money.format(lineCost)}',
+                        '${r.qty} ${ing.unit} • ${'recipe.branch_cost'.tr(namedArgs: {
+                              'cost': Money.format(lineCost)
+                            })}',
                       ),
                       trailing: IconButton(
                         icon:

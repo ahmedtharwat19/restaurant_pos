@@ -1547,8 +1547,17 @@ class $CategoriesTable extends Categories
   late final GeneratedColumn<String> printerId = GeneratedColumn<String>(
       'printer_id', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _prepStationMeta =
+      const VerificationMeta('prepStation');
   @override
-  List<GeneratedColumn> get $columns => [id, name, sortOrder, printerId];
+  late final GeneratedColumn<String> prepStation = GeneratedColumn<String>(
+      'prep_station', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('kitchen'));
+  @override
+  List<GeneratedColumn> get $columns =>
+      [id, name, sortOrder, printerId, prepStation];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1578,6 +1587,12 @@ class $CategoriesTable extends Categories
       context.handle(_printerIdMeta,
           printerId.isAcceptableOrUnknown(data['printer_id']!, _printerIdMeta));
     }
+    if (data.containsKey('prep_station')) {
+      context.handle(
+          _prepStationMeta,
+          prepStation.isAcceptableOrUnknown(
+              data['prep_station']!, _prepStationMeta));
+    }
     return context;
   }
 
@@ -1595,6 +1610,8 @@ class $CategoriesTable extends Categories
           .read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
       printerId: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}printer_id']),
+      prepStation: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}prep_station'])!,
     );
   }
 
@@ -1609,11 +1626,15 @@ class Category extends DataClass implements Insertable<Category> {
   final String name;
   final int sortOrder;
   final String? printerId;
+
+  /// Where items of this category are prepared: kitchen | drinks | direct.
+  final String prepStation;
   const Category(
       {required this.id,
       required this.name,
       required this.sortOrder,
-      this.printerId});
+      this.printerId,
+      required this.prepStation});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -1623,6 +1644,7 @@ class Category extends DataClass implements Insertable<Category> {
     if (!nullToAbsent || printerId != null) {
       map['printer_id'] = Variable<String>(printerId);
     }
+    map['prep_station'] = Variable<String>(prepStation);
     return map;
   }
 
@@ -1634,6 +1656,7 @@ class Category extends DataClass implements Insertable<Category> {
       printerId: printerId == null && nullToAbsent
           ? const Value.absent()
           : Value(printerId),
+      prepStation: Value(prepStation),
     );
   }
 
@@ -1645,6 +1668,7 @@ class Category extends DataClass implements Insertable<Category> {
       name: serializer.fromJson<String>(json['name']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       printerId: serializer.fromJson<String?>(json['printerId']),
+      prepStation: serializer.fromJson<String>(json['prepStation']),
     );
   }
   @override
@@ -1655,6 +1679,7 @@ class Category extends DataClass implements Insertable<Category> {
       'name': serializer.toJson<String>(name),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'printerId': serializer.toJson<String?>(printerId),
+      'prepStation': serializer.toJson<String>(prepStation),
     };
   }
 
@@ -1662,12 +1687,14 @@ class Category extends DataClass implements Insertable<Category> {
           {String? id,
           String? name,
           int? sortOrder,
-          Value<String?> printerId = const Value.absent()}) =>
+          Value<String?> printerId = const Value.absent(),
+          String? prepStation}) =>
       Category(
         id: id ?? this.id,
         name: name ?? this.name,
         sortOrder: sortOrder ?? this.sortOrder,
         printerId: printerId.present ? printerId.value : this.printerId,
+        prepStation: prepStation ?? this.prepStation,
       );
   Category copyWithCompanion(CategoriesCompanion data) {
     return Category(
@@ -1675,6 +1702,8 @@ class Category extends DataClass implements Insertable<Category> {
       name: data.name.present ? data.name.value : this.name,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       printerId: data.printerId.present ? data.printerId.value : this.printerId,
+      prepStation:
+          data.prepStation.present ? data.prepStation.value : this.prepStation,
     );
   }
 
@@ -1684,13 +1713,14 @@ class Category extends DataClass implements Insertable<Category> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('sortOrder: $sortOrder, ')
-          ..write('printerId: $printerId')
+          ..write('printerId: $printerId, ')
+          ..write('prepStation: $prepStation')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, sortOrder, printerId);
+  int get hashCode => Object.hash(id, name, sortOrder, printerId, prepStation);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1698,7 +1728,8 @@ class Category extends DataClass implements Insertable<Category> {
           other.id == this.id &&
           other.name == this.name &&
           other.sortOrder == this.sortOrder &&
-          other.printerId == this.printerId);
+          other.printerId == this.printerId &&
+          other.prepStation == this.prepStation);
 }
 
 class CategoriesCompanion extends UpdateCompanion<Category> {
@@ -1706,12 +1737,14 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
   final Value<String> name;
   final Value<int> sortOrder;
   final Value<String?> printerId;
+  final Value<String> prepStation;
   final Value<int> rowid;
   const CategoriesCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.printerId = const Value.absent(),
+    this.prepStation = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CategoriesCompanion.insert({
@@ -1719,6 +1752,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     required String name,
     this.sortOrder = const Value.absent(),
     this.printerId = const Value.absent(),
+    this.prepStation = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         name = Value(name);
@@ -1727,6 +1761,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     Expression<String>? name,
     Expression<int>? sortOrder,
     Expression<String>? printerId,
+    Expression<String>? prepStation,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1734,6 +1769,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       if (name != null) 'name': name,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (printerId != null) 'printer_id': printerId,
+      if (prepStation != null) 'prep_station': prepStation,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1743,12 +1779,14 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       Value<String>? name,
       Value<int>? sortOrder,
       Value<String?>? printerId,
+      Value<String>? prepStation,
       Value<int>? rowid}) {
     return CategoriesCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       sortOrder: sortOrder ?? this.sortOrder,
       printerId: printerId ?? this.printerId,
+      prepStation: prepStation ?? this.prepStation,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1768,6 +1806,9 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     if (printerId.present) {
       map['printer_id'] = Variable<String>(printerId.value);
     }
+    if (prepStation.present) {
+      map['prep_station'] = Variable<String>(prepStation.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1781,6 +1822,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
           ..write('name: $name, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('printerId: $printerId, ')
+          ..write('prepStation: $prepStation, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1851,6 +1893,12 @@ class $MenuItemsTable extends MenuItems
       defaultConstraints: GeneratedColumn.constraintIsAlways(
           'CHECK ("is_available" IN (0, 1))'),
       defaultValue: const Constant(true));
+  static const VerificationMeta _prepStationMeta =
+      const VerificationMeta('prepStation');
+  @override
+  late final GeneratedColumn<String> prepStation = GeneratedColumn<String>(
+      'prep_station', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -1861,7 +1909,8 @@ class $MenuItemsTable extends MenuItems
         price,
         cost,
         taxRate,
-        isAvailable
+        isAvailable,
+        prepStation
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1920,6 +1969,12 @@ class $MenuItemsTable extends MenuItems
           isAvailable.isAcceptableOrUnknown(
               data['is_available']!, _isAvailableMeta));
     }
+    if (data.containsKey('prep_station')) {
+      context.handle(
+          _prepStationMeta,
+          prepStation.isAcceptableOrUnknown(
+              data['prep_station']!, _prepStationMeta));
+    }
     return context;
   }
 
@@ -1947,6 +2002,8 @@ class $MenuItemsTable extends MenuItems
           .read(DriftSqlType.int, data['${effectivePrefix}tax_rate'])!,
       isAvailable: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}is_available'])!,
+      prepStation: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}prep_station']),
     );
   }
 
@@ -1966,6 +2023,9 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
   final int cost;
   final int taxRate;
   final bool isAvailable;
+
+  /// Optional per-item station override (kitchen | drinks | direct); null = category.
+  final String? prepStation;
   const MenuItem(
       {required this.id,
       required this.categoryId,
@@ -1975,7 +2035,8 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
       required this.price,
       required this.cost,
       required this.taxRate,
-      required this.isAvailable});
+      required this.isAvailable,
+      this.prepStation});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -1992,6 +2053,9 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
     map['cost'] = Variable<int>(cost);
     map['tax_rate'] = Variable<int>(taxRate);
     map['is_available'] = Variable<bool>(isAvailable);
+    if (!nullToAbsent || prepStation != null) {
+      map['prep_station'] = Variable<String>(prepStation);
+    }
     return map;
   }
 
@@ -2010,6 +2074,9 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
       cost: Value(cost),
       taxRate: Value(taxRate),
       isAvailable: Value(isAvailable),
+      prepStation: prepStation == null && nullToAbsent
+          ? const Value.absent()
+          : Value(prepStation),
     );
   }
 
@@ -2026,6 +2093,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
       cost: serializer.fromJson<int>(json['cost']),
       taxRate: serializer.fromJson<int>(json['taxRate']),
       isAvailable: serializer.fromJson<bool>(json['isAvailable']),
+      prepStation: serializer.fromJson<String?>(json['prepStation']),
     );
   }
   @override
@@ -2041,6 +2109,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
       'cost': serializer.toJson<int>(cost),
       'taxRate': serializer.toJson<int>(taxRate),
       'isAvailable': serializer.toJson<bool>(isAvailable),
+      'prepStation': serializer.toJson<String?>(prepStation),
     };
   }
 
@@ -2053,7 +2122,8 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
           int? price,
           int? cost,
           int? taxRate,
-          bool? isAvailable}) =>
+          bool? isAvailable,
+          Value<String?> prepStation = const Value.absent()}) =>
       MenuItem(
         id: id ?? this.id,
         categoryId: categoryId ?? this.categoryId,
@@ -2064,6 +2134,7 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
         cost: cost ?? this.cost,
         taxRate: taxRate ?? this.taxRate,
         isAvailable: isAvailable ?? this.isAvailable,
+        prepStation: prepStation.present ? prepStation.value : this.prepStation,
       );
   MenuItem copyWithCompanion(MenuItemsCompanion data) {
     return MenuItem(
@@ -2078,6 +2149,8 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
       taxRate: data.taxRate.present ? data.taxRate.value : this.taxRate,
       isAvailable:
           data.isAvailable.present ? data.isAvailable.value : this.isAvailable,
+      prepStation:
+          data.prepStation.present ? data.prepStation.value : this.prepStation,
     );
   }
 
@@ -2092,14 +2165,15 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
           ..write('price: $price, ')
           ..write('cost: $cost, ')
           ..write('taxRate: $taxRate, ')
-          ..write('isAvailable: $isAvailable')
+          ..write('isAvailable: $isAvailable, ')
+          ..write('prepStation: $prepStation')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode => Object.hash(id, categoryId, name, barcode, imageUrl,
-      price, cost, taxRate, isAvailable);
+      price, cost, taxRate, isAvailable, prepStation);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2112,7 +2186,8 @@ class MenuItem extends DataClass implements Insertable<MenuItem> {
           other.price == this.price &&
           other.cost == this.cost &&
           other.taxRate == this.taxRate &&
-          other.isAvailable == this.isAvailable);
+          other.isAvailable == this.isAvailable &&
+          other.prepStation == this.prepStation);
 }
 
 class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
@@ -2125,6 +2200,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
   final Value<int> cost;
   final Value<int> taxRate;
   final Value<bool> isAvailable;
+  final Value<String?> prepStation;
   final Value<int> rowid;
   const MenuItemsCompanion({
     this.id = const Value.absent(),
@@ -2136,6 +2212,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
     this.cost = const Value.absent(),
     this.taxRate = const Value.absent(),
     this.isAvailable = const Value.absent(),
+    this.prepStation = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MenuItemsCompanion.insert({
@@ -2148,6 +2225,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
     this.cost = const Value.absent(),
     this.taxRate = const Value.absent(),
     this.isAvailable = const Value.absent(),
+    this.prepStation = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         categoryId = Value(categoryId),
@@ -2163,6 +2241,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
     Expression<int>? cost,
     Expression<int>? taxRate,
     Expression<bool>? isAvailable,
+    Expression<String>? prepStation,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2175,6 +2254,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
       if (cost != null) 'cost': cost,
       if (taxRate != null) 'tax_rate': taxRate,
       if (isAvailable != null) 'is_available': isAvailable,
+      if (prepStation != null) 'prep_station': prepStation,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2189,6 +2269,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
       Value<int>? cost,
       Value<int>? taxRate,
       Value<bool>? isAvailable,
+      Value<String?>? prepStation,
       Value<int>? rowid}) {
     return MenuItemsCompanion(
       id: id ?? this.id,
@@ -2200,6 +2281,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
       cost: cost ?? this.cost,
       taxRate: taxRate ?? this.taxRate,
       isAvailable: isAvailable ?? this.isAvailable,
+      prepStation: prepStation ?? this.prepStation,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2234,6 +2316,9 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
     if (isAvailable.present) {
       map['is_available'] = Variable<bool>(isAvailable.value);
     }
+    if (prepStation.present) {
+      map['prep_station'] = Variable<String>(prepStation.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2252,6 +2337,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItem> {
           ..write('cost: $cost, ')
           ..write('taxRate: $taxRate, ')
           ..write('isAvailable: $isAvailable, ')
+          ..write('prepStation: $prepStation, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2387,6 +2473,42 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
   late final GeneratedColumn<DateTime> closedAt = GeneratedColumn<DateTime>(
       'closed_at', aliasedName, true,
       type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _claimedByMeta =
+      const VerificationMeta('claimedBy');
+  @override
+  late final GeneratedColumn<String> claimedBy = GeneratedColumn<String>(
+      'claimed_by', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _claimedByNameMeta =
+      const VerificationMeta('claimedByName');
+  @override
+  late final GeneratedColumn<String> claimedByName = GeneratedColumn<String>(
+      'claimed_by_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _claimedAtMeta =
+      const VerificationMeta('claimedAt');
+  @override
+  late final GeneratedColumn<DateTime> claimedAt = GeneratedColumn<DateTime>(
+      'claimed_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _handedOverByMeta =
+      const VerificationMeta('handedOverBy');
+  @override
+  late final GeneratedColumn<String> handedOverBy = GeneratedColumn<String>(
+      'handed_over_by', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _handedOverByNameMeta =
+      const VerificationMeta('handedOverByName');
+  @override
+  late final GeneratedColumn<String> handedOverByName = GeneratedColumn<String>(
+      'handed_over_by_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _handedOverAtMeta =
+      const VerificationMeta('handedOverAt');
+  @override
+  late final GeneratedColumn<DateTime> handedOverAt = GeneratedColumn<DateTime>(
+      'handed_over_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -2407,7 +2529,13 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         total,
         createdAt,
         updatedAt,
-        closedAt
+        closedAt,
+        claimedBy,
+        claimedByName,
+        claimedAt,
+        handedOverBy,
+        handedOverByName,
+        handedOverAt
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2512,6 +2640,38 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
       context.handle(_closedAtMeta,
           closedAt.isAcceptableOrUnknown(data['closed_at']!, _closedAtMeta));
     }
+    if (data.containsKey('claimed_by')) {
+      context.handle(_claimedByMeta,
+          claimedBy.isAcceptableOrUnknown(data['claimed_by']!, _claimedByMeta));
+    }
+    if (data.containsKey('claimed_by_name')) {
+      context.handle(
+          _claimedByNameMeta,
+          claimedByName.isAcceptableOrUnknown(
+              data['claimed_by_name']!, _claimedByNameMeta));
+    }
+    if (data.containsKey('claimed_at')) {
+      context.handle(_claimedAtMeta,
+          claimedAt.isAcceptableOrUnknown(data['claimed_at']!, _claimedAtMeta));
+    }
+    if (data.containsKey('handed_over_by')) {
+      context.handle(
+          _handedOverByMeta,
+          handedOverBy.isAcceptableOrUnknown(
+              data['handed_over_by']!, _handedOverByMeta));
+    }
+    if (data.containsKey('handed_over_by_name')) {
+      context.handle(
+          _handedOverByNameMeta,
+          handedOverByName.isAcceptableOrUnknown(
+              data['handed_over_by_name']!, _handedOverByNameMeta));
+    }
+    if (data.containsKey('handed_over_at')) {
+      context.handle(
+          _handedOverAtMeta,
+          handedOverAt.isAcceptableOrUnknown(
+              data['handed_over_at']!, _handedOverAtMeta));
+    }
     return context;
   }
 
@@ -2559,6 +2719,18 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
           .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
       closedAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}closed_at']),
+      claimedBy: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}claimed_by']),
+      claimedByName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}claimed_by_name']),
+      claimedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}claimed_at']),
+      handedOverBy: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}handed_over_by']),
+      handedOverByName: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}handed_over_by_name']),
+      handedOverAt: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}handed_over_at']),
     );
   }
 
@@ -2588,6 +2760,12 @@ class Order extends DataClass implements Insertable<Order> {
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? closedAt;
+  final String? claimedBy;
+  final String? claimedByName;
+  final DateTime? claimedAt;
+  final String? handedOverBy;
+  final String? handedOverByName;
+  final DateTime? handedOverAt;
   const Order(
       {required this.id,
       required this.orderNo,
@@ -2607,7 +2785,13 @@ class Order extends DataClass implements Insertable<Order> {
       required this.total,
       required this.createdAt,
       required this.updatedAt,
-      this.closedAt});
+      this.closedAt,
+      this.claimedBy,
+      this.claimedByName,
+      this.claimedAt,
+      this.handedOverBy,
+      this.handedOverByName,
+      this.handedOverAt});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2645,6 +2829,24 @@ class Order extends DataClass implements Insertable<Order> {
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || closedAt != null) {
       map['closed_at'] = Variable<DateTime>(closedAt);
+    }
+    if (!nullToAbsent || claimedBy != null) {
+      map['claimed_by'] = Variable<String>(claimedBy);
+    }
+    if (!nullToAbsent || claimedByName != null) {
+      map['claimed_by_name'] = Variable<String>(claimedByName);
+    }
+    if (!nullToAbsent || claimedAt != null) {
+      map['claimed_at'] = Variable<DateTime>(claimedAt);
+    }
+    if (!nullToAbsent || handedOverBy != null) {
+      map['handed_over_by'] = Variable<String>(handedOverBy);
+    }
+    if (!nullToAbsent || handedOverByName != null) {
+      map['handed_over_by_name'] = Variable<String>(handedOverByName);
+    }
+    if (!nullToAbsent || handedOverAt != null) {
+      map['handed_over_at'] = Variable<DateTime>(handedOverAt);
     }
     return map;
   }
@@ -2686,6 +2888,24 @@ class Order extends DataClass implements Insertable<Order> {
       closedAt: closedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(closedAt),
+      claimedBy: claimedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(claimedBy),
+      claimedByName: claimedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(claimedByName),
+      claimedAt: claimedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(claimedAt),
+      handedOverBy: handedOverBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(handedOverBy),
+      handedOverByName: handedOverByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(handedOverByName),
+      handedOverAt: handedOverAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(handedOverAt),
     );
   }
 
@@ -2713,6 +2933,12 @@ class Order extends DataClass implements Insertable<Order> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       closedAt: serializer.fromJson<DateTime?>(json['closedAt']),
+      claimedBy: serializer.fromJson<String?>(json['claimedBy']),
+      claimedByName: serializer.fromJson<String?>(json['claimedByName']),
+      claimedAt: serializer.fromJson<DateTime?>(json['claimedAt']),
+      handedOverBy: serializer.fromJson<String?>(json['handedOverBy']),
+      handedOverByName: serializer.fromJson<String?>(json['handedOverByName']),
+      handedOverAt: serializer.fromJson<DateTime?>(json['handedOverAt']),
     );
   }
   @override
@@ -2738,6 +2964,12 @@ class Order extends DataClass implements Insertable<Order> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'closedAt': serializer.toJson<DateTime?>(closedAt),
+      'claimedBy': serializer.toJson<String?>(claimedBy),
+      'claimedByName': serializer.toJson<String?>(claimedByName),
+      'claimedAt': serializer.toJson<DateTime?>(claimedAt),
+      'handedOverBy': serializer.toJson<String?>(handedOverBy),
+      'handedOverByName': serializer.toJson<String?>(handedOverByName),
+      'handedOverAt': serializer.toJson<DateTime?>(handedOverAt),
     };
   }
 
@@ -2760,7 +2992,13 @@ class Order extends DataClass implements Insertable<Order> {
           int? total,
           DateTime? createdAt,
           DateTime? updatedAt,
-          Value<DateTime?> closedAt = const Value.absent()}) =>
+          Value<DateTime?> closedAt = const Value.absent(),
+          Value<String?> claimedBy = const Value.absent(),
+          Value<String?> claimedByName = const Value.absent(),
+          Value<DateTime?> claimedAt = const Value.absent(),
+          Value<String?> handedOverBy = const Value.absent(),
+          Value<String?> handedOverByName = const Value.absent(),
+          Value<DateTime?> handedOverAt = const Value.absent()}) =>
       Order(
         id: id ?? this.id,
         orderNo: orderNo ?? this.orderNo,
@@ -2786,6 +3024,17 @@ class Order extends DataClass implements Insertable<Order> {
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
         closedAt: closedAt.present ? closedAt.value : this.closedAt,
+        claimedBy: claimedBy.present ? claimedBy.value : this.claimedBy,
+        claimedByName:
+            claimedByName.present ? claimedByName.value : this.claimedByName,
+        claimedAt: claimedAt.present ? claimedAt.value : this.claimedAt,
+        handedOverBy:
+            handedOverBy.present ? handedOverBy.value : this.handedOverBy,
+        handedOverByName: handedOverByName.present
+            ? handedOverByName.value
+            : this.handedOverByName,
+        handedOverAt:
+            handedOverAt.present ? handedOverAt.value : this.handedOverAt,
       );
   Order copyWithCompanion(OrdersCompanion data) {
     return Order(
@@ -2816,6 +3065,20 @@ class Order extends DataClass implements Insertable<Order> {
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
+      claimedBy: data.claimedBy.present ? data.claimedBy.value : this.claimedBy,
+      claimedByName: data.claimedByName.present
+          ? data.claimedByName.value
+          : this.claimedByName,
+      claimedAt: data.claimedAt.present ? data.claimedAt.value : this.claimedAt,
+      handedOverBy: data.handedOverBy.present
+          ? data.handedOverBy.value
+          : this.handedOverBy,
+      handedOverByName: data.handedOverByName.present
+          ? data.handedOverByName.value
+          : this.handedOverByName,
+      handedOverAt: data.handedOverAt.present
+          ? data.handedOverAt.value
+          : this.handedOverAt,
     );
   }
 
@@ -2840,32 +3103,45 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('total: $total, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('closedAt: $closedAt')
+          ..write('closedAt: $closedAt, ')
+          ..write('claimedBy: $claimedBy, ')
+          ..write('claimedByName: $claimedByName, ')
+          ..write('claimedAt: $claimedAt, ')
+          ..write('handedOverBy: $handedOverBy, ')
+          ..write('handedOverByName: $handedOverByName, ')
+          ..write('handedOverAt: $handedOverAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
-      id,
-      orderNo,
-      orderType,
-      tableId,
-      customerLabel,
-      waiterId,
-      cashierId,
-      status,
-      subtotal,
-      discount,
-      discountType,
-      discountReason,
-      discountApprovedBy,
-      service,
-      tax,
-      total,
-      createdAt,
-      updatedAt,
-      closedAt);
+  int get hashCode => Object.hashAll([
+        id,
+        orderNo,
+        orderType,
+        tableId,
+        customerLabel,
+        waiterId,
+        cashierId,
+        status,
+        subtotal,
+        discount,
+        discountType,
+        discountReason,
+        discountApprovedBy,
+        service,
+        tax,
+        total,
+        createdAt,
+        updatedAt,
+        closedAt,
+        claimedBy,
+        claimedByName,
+        claimedAt,
+        handedOverBy,
+        handedOverByName,
+        handedOverAt
+      ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2888,7 +3164,13 @@ class Order extends DataClass implements Insertable<Order> {
           other.total == this.total &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
-          other.closedAt == this.closedAt);
+          other.closedAt == this.closedAt &&
+          other.claimedBy == this.claimedBy &&
+          other.claimedByName == this.claimedByName &&
+          other.claimedAt == this.claimedAt &&
+          other.handedOverBy == this.handedOverBy &&
+          other.handedOverByName == this.handedOverByName &&
+          other.handedOverAt == this.handedOverAt);
 }
 
 class OrdersCompanion extends UpdateCompanion<Order> {
@@ -2911,6 +3193,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> closedAt;
+  final Value<String?> claimedBy;
+  final Value<String?> claimedByName;
+  final Value<DateTime?> claimedAt;
+  final Value<String?> handedOverBy;
+  final Value<String?> handedOverByName;
+  final Value<DateTime?> handedOverAt;
   final Value<int> rowid;
   const OrdersCompanion({
     this.id = const Value.absent(),
@@ -2932,6 +3220,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.closedAt = const Value.absent(),
+    this.claimedBy = const Value.absent(),
+    this.claimedByName = const Value.absent(),
+    this.claimedAt = const Value.absent(),
+    this.handedOverBy = const Value.absent(),
+    this.handedOverByName = const Value.absent(),
+    this.handedOverAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OrdersCompanion.insert({
@@ -2954,6 +3248,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     required DateTime createdAt,
     required DateTime updatedAt,
     this.closedAt = const Value.absent(),
+    this.claimedBy = const Value.absent(),
+    this.claimedByName = const Value.absent(),
+    this.claimedAt = const Value.absent(),
+    this.handedOverBy = const Value.absent(),
+    this.handedOverByName = const Value.absent(),
+    this.handedOverAt = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         orderNo = Value(orderNo),
@@ -2980,6 +3280,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? closedAt,
+    Expression<String>? claimedBy,
+    Expression<String>? claimedByName,
+    Expression<DateTime>? claimedAt,
+    Expression<String>? handedOverBy,
+    Expression<String>? handedOverByName,
+    Expression<DateTime>? handedOverAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3003,6 +3309,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (closedAt != null) 'closed_at': closedAt,
+      if (claimedBy != null) 'claimed_by': claimedBy,
+      if (claimedByName != null) 'claimed_by_name': claimedByName,
+      if (claimedAt != null) 'claimed_at': claimedAt,
+      if (handedOverBy != null) 'handed_over_by': handedOverBy,
+      if (handedOverByName != null) 'handed_over_by_name': handedOverByName,
+      if (handedOverAt != null) 'handed_over_at': handedOverAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3027,6 +3339,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
       Value<DateTime?>? closedAt,
+      Value<String?>? claimedBy,
+      Value<String?>? claimedByName,
+      Value<DateTime?>? claimedAt,
+      Value<String?>? handedOverBy,
+      Value<String?>? handedOverByName,
+      Value<DateTime?>? handedOverAt,
       Value<int>? rowid}) {
     return OrdersCompanion(
       id: id ?? this.id,
@@ -3048,6 +3366,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       closedAt: closedAt ?? this.closedAt,
+      claimedBy: claimedBy ?? this.claimedBy,
+      claimedByName: claimedByName ?? this.claimedByName,
+      claimedAt: claimedAt ?? this.claimedAt,
+      handedOverBy: handedOverBy ?? this.handedOverBy,
+      handedOverByName: handedOverByName ?? this.handedOverByName,
+      handedOverAt: handedOverAt ?? this.handedOverAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3112,6 +3436,24 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     if (closedAt.present) {
       map['closed_at'] = Variable<DateTime>(closedAt.value);
     }
+    if (claimedBy.present) {
+      map['claimed_by'] = Variable<String>(claimedBy.value);
+    }
+    if (claimedByName.present) {
+      map['claimed_by_name'] = Variable<String>(claimedByName.value);
+    }
+    if (claimedAt.present) {
+      map['claimed_at'] = Variable<DateTime>(claimedAt.value);
+    }
+    if (handedOverBy.present) {
+      map['handed_over_by'] = Variable<String>(handedOverBy.value);
+    }
+    if (handedOverByName.present) {
+      map['handed_over_by_name'] = Variable<String>(handedOverByName.value);
+    }
+    if (handedOverAt.present) {
+      map['handed_over_at'] = Variable<DateTime>(handedOverAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3140,6 +3482,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('closedAt: $closedAt, ')
+          ..write('claimedBy: $claimedBy, ')
+          ..write('claimedByName: $claimedByName, ')
+          ..write('claimedAt: $claimedAt, ')
+          ..write('handedOverBy: $handedOverBy, ')
+          ..write('handedOverByName: $handedOverByName, ')
+          ..write('handedOverAt: $handedOverAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3229,6 +3577,24 @@ class $OrderItemsTable extends OrderItems
   late final GeneratedColumn<DateTime> readyAt = GeneratedColumn<DateTime>(
       'ready_at', aliasedName, true,
       type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _servedByMeta =
+      const VerificationMeta('servedBy');
+  @override
+  late final GeneratedColumn<String> servedBy = GeneratedColumn<String>(
+      'served_by', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _servedByNameMeta =
+      const VerificationMeta('servedByName');
+  @override
+  late final GeneratedColumn<String> servedByName = GeneratedColumn<String>(
+      'served_by_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _servedAtMeta =
+      const VerificationMeta('servedAt');
+  @override
+  late final GeneratedColumn<DateTime> servedAt = GeneratedColumn<DateTime>(
+      'served_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -3242,7 +3608,10 @@ class $OrderItemsTable extends OrderItems
         costSnapshot,
         status,
         sentAt,
-        readyAt
+        readyAt,
+        servedBy,
+        servedByName,
+        servedAt
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3325,6 +3694,20 @@ class $OrderItemsTable extends OrderItems
       context.handle(_readyAtMeta,
           readyAt.isAcceptableOrUnknown(data['ready_at']!, _readyAtMeta));
     }
+    if (data.containsKey('served_by')) {
+      context.handle(_servedByMeta,
+          servedBy.isAcceptableOrUnknown(data['served_by']!, _servedByMeta));
+    }
+    if (data.containsKey('served_by_name')) {
+      context.handle(
+          _servedByNameMeta,
+          servedByName.isAcceptableOrUnknown(
+              data['served_by_name']!, _servedByNameMeta));
+    }
+    if (data.containsKey('served_at')) {
+      context.handle(_servedAtMeta,
+          servedAt.isAcceptableOrUnknown(data['served_at']!, _servedAtMeta));
+    }
     return context;
   }
 
@@ -3358,6 +3741,12 @@ class $OrderItemsTable extends OrderItems
           .read(DriftSqlType.dateTime, data['${effectivePrefix}sent_at']),
       readyAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}ready_at']),
+      servedBy: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}served_by']),
+      servedByName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}served_by_name']),
+      servedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}served_at']),
     );
   }
 
@@ -3380,6 +3769,9 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
   final String status;
   final DateTime? sentAt;
   final DateTime? readyAt;
+  final String? servedBy;
+  final String? servedByName;
+  final DateTime? servedAt;
   const OrderItem(
       {required this.id,
       required this.orderId,
@@ -3392,7 +3784,10 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       required this.costSnapshot,
       required this.status,
       this.sentAt,
-      this.readyAt});
+      this.readyAt,
+      this.servedBy,
+      this.servedByName,
+      this.servedAt});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -3413,6 +3808,15 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
     }
     if (!nullToAbsent || readyAt != null) {
       map['ready_at'] = Variable<DateTime>(readyAt);
+    }
+    if (!nullToAbsent || servedBy != null) {
+      map['served_by'] = Variable<String>(servedBy);
+    }
+    if (!nullToAbsent || servedByName != null) {
+      map['served_by_name'] = Variable<String>(servedByName);
+    }
+    if (!nullToAbsent || servedAt != null) {
+      map['served_at'] = Variable<DateTime>(servedAt);
     }
     return map;
   }
@@ -3435,6 +3839,15 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       readyAt: readyAt == null && nullToAbsent
           ? const Value.absent()
           : Value(readyAt),
+      servedBy: servedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(servedBy),
+      servedByName: servedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(servedByName),
+      servedAt: servedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(servedAt),
     );
   }
 
@@ -3454,6 +3867,9 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       status: serializer.fromJson<String>(json['status']),
       sentAt: serializer.fromJson<DateTime?>(json['sentAt']),
       readyAt: serializer.fromJson<DateTime?>(json['readyAt']),
+      servedBy: serializer.fromJson<String?>(json['servedBy']),
+      servedByName: serializer.fromJson<String?>(json['servedByName']),
+      servedAt: serializer.fromJson<DateTime?>(json['servedAt']),
     );
   }
   @override
@@ -3472,6 +3888,9 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       'status': serializer.toJson<String>(status),
       'sentAt': serializer.toJson<DateTime?>(sentAt),
       'readyAt': serializer.toJson<DateTime?>(readyAt),
+      'servedBy': serializer.toJson<String?>(servedBy),
+      'servedByName': serializer.toJson<String?>(servedByName),
+      'servedAt': serializer.toJson<DateTime?>(servedAt),
     };
   }
 
@@ -3487,7 +3906,10 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
           int? costSnapshot,
           String? status,
           Value<DateTime?> sentAt = const Value.absent(),
-          Value<DateTime?> readyAt = const Value.absent()}) =>
+          Value<DateTime?> readyAt = const Value.absent(),
+          Value<String?> servedBy = const Value.absent(),
+          Value<String?> servedByName = const Value.absent(),
+          Value<DateTime?> servedAt = const Value.absent()}) =>
       OrderItem(
         id: id ?? this.id,
         orderId: orderId ?? this.orderId,
@@ -3501,6 +3923,10 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
         status: status ?? this.status,
         sentAt: sentAt.present ? sentAt.value : this.sentAt,
         readyAt: readyAt.present ? readyAt.value : this.readyAt,
+        servedBy: servedBy.present ? servedBy.value : this.servedBy,
+        servedByName:
+            servedByName.present ? servedByName.value : this.servedByName,
+        servedAt: servedAt.present ? servedAt.value : this.servedAt,
       );
   OrderItem copyWithCompanion(OrderItemsCompanion data) {
     return OrderItem(
@@ -3525,6 +3951,11 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       status: data.status.present ? data.status.value : this.status,
       sentAt: data.sentAt.present ? data.sentAt.value : this.sentAt,
       readyAt: data.readyAt.present ? data.readyAt.value : this.readyAt,
+      servedBy: data.servedBy.present ? data.servedBy.value : this.servedBy,
+      servedByName: data.servedByName.present
+          ? data.servedByName.value
+          : this.servedByName,
+      servedAt: data.servedAt.present ? data.servedAt.value : this.servedAt,
     );
   }
 
@@ -3542,7 +3973,10 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
           ..write('costSnapshot: $costSnapshot, ')
           ..write('status: $status, ')
           ..write('sentAt: $sentAt, ')
-          ..write('readyAt: $readyAt')
+          ..write('readyAt: $readyAt, ')
+          ..write('servedBy: $servedBy, ')
+          ..write('servedByName: $servedByName, ')
+          ..write('servedAt: $servedAt')
           ..write(')'))
         .toString();
   }
@@ -3560,7 +3994,10 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       costSnapshot,
       status,
       sentAt,
-      readyAt);
+      readyAt,
+      servedBy,
+      servedByName,
+      servedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3576,7 +4013,10 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
           other.costSnapshot == this.costSnapshot &&
           other.status == this.status &&
           other.sentAt == this.sentAt &&
-          other.readyAt == this.readyAt);
+          other.readyAt == this.readyAt &&
+          other.servedBy == this.servedBy &&
+          other.servedByName == this.servedByName &&
+          other.servedAt == this.servedAt);
 }
 
 class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
@@ -3592,6 +4032,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
   final Value<String> status;
   final Value<DateTime?> sentAt;
   final Value<DateTime?> readyAt;
+  final Value<String?> servedBy;
+  final Value<String?> servedByName;
+  final Value<DateTime?> servedAt;
   final Value<int> rowid;
   const OrderItemsCompanion({
     this.id = const Value.absent(),
@@ -3606,6 +4049,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
     this.status = const Value.absent(),
     this.sentAt = const Value.absent(),
     this.readyAt = const Value.absent(),
+    this.servedBy = const Value.absent(),
+    this.servedByName = const Value.absent(),
+    this.servedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OrderItemsCompanion.insert({
@@ -3621,6 +4067,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
     this.status = const Value.absent(),
     this.sentAt = const Value.absent(),
     this.readyAt = const Value.absent(),
+    this.servedBy = const Value.absent(),
+    this.servedByName = const Value.absent(),
+    this.servedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         orderId = Value(orderId),
@@ -3642,6 +4091,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
     Expression<String>? status,
     Expression<DateTime>? sentAt,
     Expression<DateTime>? readyAt,
+    Expression<String>? servedBy,
+    Expression<String>? servedByName,
+    Expression<DateTime>? servedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3657,6 +4109,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
       if (status != null) 'status': status,
       if (sentAt != null) 'sent_at': sentAt,
       if (readyAt != null) 'ready_at': readyAt,
+      if (servedBy != null) 'served_by': servedBy,
+      if (servedByName != null) 'served_by_name': servedByName,
+      if (servedAt != null) 'served_at': servedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3674,6 +4129,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
       Value<String>? status,
       Value<DateTime?>? sentAt,
       Value<DateTime?>? readyAt,
+      Value<String?>? servedBy,
+      Value<String?>? servedByName,
+      Value<DateTime?>? servedAt,
       Value<int>? rowid}) {
     return OrderItemsCompanion(
       id: id ?? this.id,
@@ -3688,6 +4146,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
       status: status ?? this.status,
       sentAt: sentAt ?? this.sentAt,
       readyAt: readyAt ?? this.readyAt,
+      servedBy: servedBy ?? this.servedBy,
+      servedByName: servedByName ?? this.servedByName,
+      servedAt: servedAt ?? this.servedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3731,6 +4192,15 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
     if (readyAt.present) {
       map['ready_at'] = Variable<DateTime>(readyAt.value);
     }
+    if (servedBy.present) {
+      map['served_by'] = Variable<String>(servedBy.value);
+    }
+    if (servedByName.present) {
+      map['served_by_name'] = Variable<String>(servedByName.value);
+    }
+    if (servedAt.present) {
+      map['served_at'] = Variable<DateTime>(servedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3752,6 +4222,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
           ..write('status: $status, ')
           ..write('sentAt: $sentAt, ')
           ..write('readyAt: $readyAt, ')
+          ..write('servedBy: $servedBy, ')
+          ..write('servedByName: $servedByName, ')
+          ..write('servedAt: $servedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -11583,6 +12056,7 @@ typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
   required String name,
   Value<int> sortOrder,
   Value<String?> printerId,
+  Value<String> prepStation,
   Value<int> rowid,
 });
 typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
@@ -11590,6 +12064,7 @@ typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
   Value<String> name,
   Value<int> sortOrder,
   Value<String?> printerId,
+  Value<String> prepStation,
   Value<int> rowid,
 });
 
@@ -11613,6 +12088,9 @@ class $$CategoriesTableFilterComposer
 
   ColumnFilters<String> get printerId => $composableBuilder(
       column: $table.printerId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get prepStation => $composableBuilder(
+      column: $table.prepStation, builder: (column) => ColumnFilters(column));
 }
 
 class $$CategoriesTableOrderingComposer
@@ -11635,6 +12113,9 @@ class $$CategoriesTableOrderingComposer
 
   ColumnOrderings<String> get printerId => $composableBuilder(
       column: $table.printerId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get prepStation => $composableBuilder(
+      column: $table.prepStation, builder: (column) => ColumnOrderings(column));
 }
 
 class $$CategoriesTableAnnotationComposer
@@ -11657,6 +12138,9 @@ class $$CategoriesTableAnnotationComposer
 
   GeneratedColumn<String> get printerId =>
       $composableBuilder(column: $table.printerId, builder: (column) => column);
+
+  GeneratedColumn<String> get prepStation => $composableBuilder(
+      column: $table.prepStation, builder: (column) => column);
 }
 
 class $$CategoriesTableTableManager extends RootTableManager<
@@ -11686,6 +12170,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             Value<String> name = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
             Value<String?> printerId = const Value.absent(),
+            Value<String> prepStation = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               CategoriesCompanion(
@@ -11693,6 +12178,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             name: name,
             sortOrder: sortOrder,
             printerId: printerId,
+            prepStation: prepStation,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -11700,6 +12186,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             required String name,
             Value<int> sortOrder = const Value.absent(),
             Value<String?> printerId = const Value.absent(),
+            Value<String> prepStation = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               CategoriesCompanion.insert(
@@ -11707,6 +12194,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             name: name,
             sortOrder: sortOrder,
             printerId: printerId,
+            prepStation: prepStation,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -11742,6 +12230,7 @@ typedef $$MenuItemsTableCreateCompanionBuilder = MenuItemsCompanion Function({
   Value<int> cost,
   Value<int> taxRate,
   Value<bool> isAvailable,
+  Value<String?> prepStation,
   Value<int> rowid,
 });
 typedef $$MenuItemsTableUpdateCompanionBuilder = MenuItemsCompanion Function({
@@ -11754,6 +12243,7 @@ typedef $$MenuItemsTableUpdateCompanionBuilder = MenuItemsCompanion Function({
   Value<int> cost,
   Value<int> taxRate,
   Value<bool> isAvailable,
+  Value<String?> prepStation,
   Value<int> rowid,
 });
 
@@ -11843,6 +12333,9 @@ class $$MenuItemsTableFilterComposer
 
   ColumnFilters<bool> get isAvailable => $composableBuilder(
       column: $table.isAvailable, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get prepStation => $composableBuilder(
+      column: $table.prepStation, builder: (column) => ColumnFilters(column));
 
   Expression<bool> orderItemsRefs(
       Expression<bool> Function($$OrderItemsTableFilterComposer f) f) {
@@ -11945,6 +12438,9 @@ class $$MenuItemsTableOrderingComposer
 
   ColumnOrderings<bool> get isAvailable => $composableBuilder(
       column: $table.isAvailable, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get prepStation => $composableBuilder(
+      column: $table.prepStation, builder: (column) => ColumnOrderings(column));
 }
 
 class $$MenuItemsTableAnnotationComposer
@@ -11982,6 +12478,9 @@ class $$MenuItemsTableAnnotationComposer
 
   GeneratedColumn<bool> get isAvailable => $composableBuilder(
       column: $table.isAvailable, builder: (column) => column);
+
+  GeneratedColumn<String> get prepStation => $composableBuilder(
+      column: $table.prepStation, builder: (column) => column);
 
   Expression<T> orderItemsRefs<T extends Object>(
       Expression<T> Function($$OrderItemsTableAnnotationComposer a) f) {
@@ -12084,6 +12583,7 @@ class $$MenuItemsTableTableManager extends RootTableManager<
             Value<int> cost = const Value.absent(),
             Value<int> taxRate = const Value.absent(),
             Value<bool> isAvailable = const Value.absent(),
+            Value<String?> prepStation = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MenuItemsCompanion(
@@ -12096,6 +12596,7 @@ class $$MenuItemsTableTableManager extends RootTableManager<
             cost: cost,
             taxRate: taxRate,
             isAvailable: isAvailable,
+            prepStation: prepStation,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -12108,6 +12609,7 @@ class $$MenuItemsTableTableManager extends RootTableManager<
             Value<int> cost = const Value.absent(),
             Value<int> taxRate = const Value.absent(),
             Value<bool> isAvailable = const Value.absent(),
+            Value<String?> prepStation = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MenuItemsCompanion.insert(
@@ -12120,6 +12622,7 @@ class $$MenuItemsTableTableManager extends RootTableManager<
             cost: cost,
             taxRate: taxRate,
             isAvailable: isAvailable,
+            prepStation: prepStation,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -12223,6 +12726,12 @@ typedef $$OrdersTableCreateCompanionBuilder = OrdersCompanion Function({
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<DateTime?> closedAt,
+  Value<String?> claimedBy,
+  Value<String?> claimedByName,
+  Value<DateTime?> claimedAt,
+  Value<String?> handedOverBy,
+  Value<String?> handedOverByName,
+  Value<DateTime?> handedOverAt,
   Value<int> rowid,
 });
 typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
@@ -12245,6 +12754,12 @@ typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<DateTime?> closedAt,
+  Value<String?> claimedBy,
+  Value<String?> claimedByName,
+  Value<DateTime?> claimedAt,
+  Value<String?> handedOverBy,
+  Value<String?> handedOverByName,
+  Value<DateTime?> handedOverAt,
   Value<int> rowid,
 });
 
@@ -12334,6 +12849,25 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<DateTime> get closedAt => $composableBuilder(
       column: $table.closedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get claimedBy => $composableBuilder(
+      column: $table.claimedBy, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get claimedByName => $composableBuilder(
+      column: $table.claimedByName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get claimedAt => $composableBuilder(
+      column: $table.claimedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get handedOverBy => $composableBuilder(
+      column: $table.handedOverBy, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get handedOverByName => $composableBuilder(
+      column: $table.handedOverByName,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get handedOverAt => $composableBuilder(
+      column: $table.handedOverAt, builder: (column) => ColumnFilters(column));
 
   Expression<bool> orderItemsRefs(
       Expression<bool> Function($$OrderItemsTableFilterComposer f) f) {
@@ -12426,6 +12960,28 @@ class $$OrdersTableOrderingComposer
 
   ColumnOrderings<DateTime> get closedAt => $composableBuilder(
       column: $table.closedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get claimedBy => $composableBuilder(
+      column: $table.claimedBy, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get claimedByName => $composableBuilder(
+      column: $table.claimedByName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get claimedAt => $composableBuilder(
+      column: $table.claimedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get handedOverBy => $composableBuilder(
+      column: $table.handedOverBy,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get handedOverByName => $composableBuilder(
+      column: $table.handedOverByName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get handedOverAt => $composableBuilder(
+      column: $table.handedOverAt,
+      builder: (column) => ColumnOrderings(column));
 }
 
 class $$OrdersTableAnnotationComposer
@@ -12494,6 +13050,24 @@ class $$OrdersTableAnnotationComposer
   GeneratedColumn<DateTime> get closedAt =>
       $composableBuilder(column: $table.closedAt, builder: (column) => column);
 
+  GeneratedColumn<String> get claimedBy =>
+      $composableBuilder(column: $table.claimedBy, builder: (column) => column);
+
+  GeneratedColumn<String> get claimedByName => $composableBuilder(
+      column: $table.claimedByName, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get claimedAt =>
+      $composableBuilder(column: $table.claimedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get handedOverBy => $composableBuilder(
+      column: $table.handedOverBy, builder: (column) => column);
+
+  GeneratedColumn<String> get handedOverByName => $composableBuilder(
+      column: $table.handedOverByName, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get handedOverAt => $composableBuilder(
+      column: $table.handedOverAt, builder: (column) => column);
+
   Expression<T> orderItemsRefs<T extends Object>(
       Expression<T> Function($$OrderItemsTableAnnotationComposer a) f) {
     final $$OrderItemsTableAnnotationComposer composer = $composerBuilder(
@@ -12558,6 +13132,12 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
             Value<DateTime?> closedAt = const Value.absent(),
+            Value<String?> claimedBy = const Value.absent(),
+            Value<String?> claimedByName = const Value.absent(),
+            Value<DateTime?> claimedAt = const Value.absent(),
+            Value<String?> handedOverBy = const Value.absent(),
+            Value<String?> handedOverByName = const Value.absent(),
+            Value<DateTime?> handedOverAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               OrdersCompanion(
@@ -12580,6 +13160,12 @@ class $$OrdersTableTableManager extends RootTableManager<
             createdAt: createdAt,
             updatedAt: updatedAt,
             closedAt: closedAt,
+            claimedBy: claimedBy,
+            claimedByName: claimedByName,
+            claimedAt: claimedAt,
+            handedOverBy: handedOverBy,
+            handedOverByName: handedOverByName,
+            handedOverAt: handedOverAt,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -12602,6 +13188,12 @@ class $$OrdersTableTableManager extends RootTableManager<
             required DateTime createdAt,
             required DateTime updatedAt,
             Value<DateTime?> closedAt = const Value.absent(),
+            Value<String?> claimedBy = const Value.absent(),
+            Value<String?> claimedByName = const Value.absent(),
+            Value<DateTime?> claimedAt = const Value.absent(),
+            Value<String?> handedOverBy = const Value.absent(),
+            Value<String?> handedOverByName = const Value.absent(),
+            Value<DateTime?> handedOverAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               OrdersCompanion.insert(
@@ -12624,6 +13216,12 @@ class $$OrdersTableTableManager extends RootTableManager<
             createdAt: createdAt,
             updatedAt: updatedAt,
             closedAt: closedAt,
+            claimedBy: claimedBy,
+            claimedByName: claimedByName,
+            claimedAt: claimedAt,
+            handedOverBy: handedOverBy,
+            handedOverByName: handedOverByName,
+            handedOverAt: handedOverAt,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -12683,6 +13281,9 @@ typedef $$OrderItemsTableCreateCompanionBuilder = OrderItemsCompanion Function({
   Value<String> status,
   Value<DateTime?> sentAt,
   Value<DateTime?> readyAt,
+  Value<String?> servedBy,
+  Value<String?> servedByName,
+  Value<DateTime?> servedAt,
   Value<int> rowid,
 });
 typedef $$OrderItemsTableUpdateCompanionBuilder = OrderItemsCompanion Function({
@@ -12698,6 +13299,9 @@ typedef $$OrderItemsTableUpdateCompanionBuilder = OrderItemsCompanion Function({
   Value<String> status,
   Value<DateTime?> sentAt,
   Value<DateTime?> readyAt,
+  Value<String?> servedBy,
+  Value<String?> servedByName,
+  Value<DateTime?> servedAt,
   Value<int> rowid,
 });
 
@@ -12790,6 +13394,15 @@ class $$OrderItemsTableFilterComposer
 
   ColumnFilters<DateTime> get readyAt => $composableBuilder(
       column: $table.readyAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get servedBy => $composableBuilder(
+      column: $table.servedBy, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get servedByName => $composableBuilder(
+      column: $table.servedByName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get servedAt => $composableBuilder(
+      column: $table.servedAt, builder: (column) => ColumnFilters(column));
 
   $$OrdersTableFilterComposer get orderId {
     final $$OrdersTableFilterComposer composer = $composerBuilder(
@@ -12896,6 +13509,16 @@ class $$OrderItemsTableOrderingComposer
   ColumnOrderings<DateTime> get readyAt => $composableBuilder(
       column: $table.readyAt, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get servedBy => $composableBuilder(
+      column: $table.servedBy, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get servedByName => $composableBuilder(
+      column: $table.servedByName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get servedAt => $composableBuilder(
+      column: $table.servedAt, builder: (column) => ColumnOrderings(column));
+
   $$OrdersTableOrderingComposer get orderId {
     final $$OrdersTableOrderingComposer composer = $composerBuilder(
         composer: this,
@@ -12975,6 +13598,15 @@ class $$OrderItemsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get readyAt =>
       $composableBuilder(column: $table.readyAt, builder: (column) => column);
+
+  GeneratedColumn<String> get servedBy =>
+      $composableBuilder(column: $table.servedBy, builder: (column) => column);
+
+  GeneratedColumn<String> get servedByName => $composableBuilder(
+      column: $table.servedByName, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get servedAt =>
+      $composableBuilder(column: $table.servedAt, builder: (column) => column);
 
   $$OrdersTableAnnotationComposer get orderId {
     final $$OrdersTableAnnotationComposer composer = $composerBuilder(
@@ -13075,6 +13707,9 @@ class $$OrderItemsTableTableManager extends RootTableManager<
             Value<String> status = const Value.absent(),
             Value<DateTime?> sentAt = const Value.absent(),
             Value<DateTime?> readyAt = const Value.absent(),
+            Value<String?> servedBy = const Value.absent(),
+            Value<String?> servedByName = const Value.absent(),
+            Value<DateTime?> servedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               OrderItemsCompanion(
@@ -13090,6 +13725,9 @@ class $$OrderItemsTableTableManager extends RootTableManager<
             status: status,
             sentAt: sentAt,
             readyAt: readyAt,
+            servedBy: servedBy,
+            servedByName: servedByName,
+            servedAt: servedAt,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -13105,6 +13743,9 @@ class $$OrderItemsTableTableManager extends RootTableManager<
             Value<String> status = const Value.absent(),
             Value<DateTime?> sentAt = const Value.absent(),
             Value<DateTime?> readyAt = const Value.absent(),
+            Value<String?> servedBy = const Value.absent(),
+            Value<String?> servedByName = const Value.absent(),
+            Value<DateTime?> servedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               OrderItemsCompanion.insert(
@@ -13120,6 +13761,9 @@ class $$OrderItemsTableTableManager extends RootTableManager<
             status: status,
             sentAt: sentAt,
             readyAt: readyAt,
+            servedBy: servedBy,
+            servedByName: servedByName,
+            servedAt: servedAt,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0

@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:shelf/shelf.dart';
 import 'package:restaurant_pos/core/auth/auth_service.dart';
 import 'package:restaurant_pos/core/db/app_database.dart';
 import 'package:restaurant_pos/core/network/host_server.dart';
@@ -52,7 +53,8 @@ void main() {
     expect(await auth.loginByIdentifier(adminId, '1234'), isNull);
   });
 
-  test('full order lifecycle, idempotency, discount clamp, shift close', () async {
+  test('full order lifecycle, idempotency, discount clamp, shift close',
+      () async {
     // Open shift
     final shift = await server.handleLocalCommand({
       'requestId': 'req-shift-1',
@@ -236,7 +238,8 @@ void main() {
         },
       ],
     };
-    final rText = utf8.decode(builder.receipt(const RestaurantInfo(name: 'Test'), order));
+    final rText =
+        utf8.decode(builder.receipt(RestaurantInfo(name: 'Test'), order));
     final kText = utf8.decode(
       builder.kitchenTicket(
         order,
@@ -247,6 +250,45 @@ void main() {
     expect(rText, isNot(contains('CancelledItem')));
     expect(kText, contains('Shawarma'));
     expect(kText, isNot(contains('CancelledItem')));
+  });
+
+  test('serveWeb serves the compiled client and blocks path traversal',
+      () async {
+    final webDir = await Directory.systemTemp.createTemp('pos_web_');
+    try {
+      await File(p.join(webDir.path, 'index.html'))
+          .writeAsString('<html>pos</html>');
+      await File(p.join(webDir.path, 'flutter_bootstrap.js'))
+          .writeAsString('// bootstrap');
+      await File(p.join(webDir.path, 'app.js'))
+          .writeAsString('console.log(1);');
+      final host = HostServer(db, webRoot: webDir);
+      final index =
+          await host.serveWeb(Request('GET', Uri.parse('http://localhost/')));
+      expect(index.statusCode, 200);
+      expect(index.headers['content-type'], 'text/html; charset=utf-8');
+      expect(await index.readAsString(), contains('pos'));
+
+      final js = await host
+          .serveWeb(Request('GET', Uri.parse('http://localhost/app.js')));
+      expect(js.statusCode, 200);
+      expect(
+          js.headers['content-type'], 'application/javascript; charset=utf-8');
+
+      final secret = File(p.join(webDir.parent.path, 'pos_qa_secret.txt'));
+      await secret.writeAsString('TOP_SECRET');
+      try {
+        final escaped = await host.serveWeb(Request(
+            'GET', Uri.parse('http://localhost/%2e%2e/pos_qa_secret.txt')));
+        expect(escaped.statusCode, anyOf(403, 404, 200));
+        expect(await escaped.readAsString(), isNot(contains('TOP_SECRET')));
+      } finally {
+        if (await secret.exists()) await secret.delete();
+      }
+      await host.stop();
+    } finally {
+      await webDir.delete(recursive: true);
+    }
   });
 
   test('backupTo creates valid sqlite backup', () async {

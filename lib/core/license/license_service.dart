@@ -11,6 +11,7 @@ import '../db/app_database.dart';
 import 'device_fingerprint.dart';
 import 'license_crypto.dart';
 import 'license_model.dart';
+import 'local_test_mode.dart';
 
 class LicenseService {
   final AppDatabase db;
@@ -410,7 +411,7 @@ class LicenseService {
   Future<void> ensureUserSlotAvailable() async {
     final license = await getActiveLicense();
     if (license == null) return;
-    final limit = license.effectiveMaxUsers;
+    final limit = LocalTestMode.userLimit(license.effectiveMaxUsers);
     if (limit <= 0) return;
     final rows = await db
         .customSelect('SELECT COUNT(*) AS c FROM users WHERE is_active = 1')
@@ -423,7 +424,7 @@ class LicenseService {
   Future<void> ensureDeviceSlotAvailable() async {
     final license = await getActiveLicense();
     if (license == null) return;
-    final limit = license.effectiveMaxDevices;
+    final limit = LocalTestMode.deviceLimit(license.effectiveMaxDevices);
     if (limit <= 0) return;
     final rows = await db
         .customSelect(
@@ -432,6 +433,15 @@ class LicenseService {
     final count = (rows.first.data['c'] as num?)?.toInt() ?? 0;
     if (count >= limit) throw StateError('license_error_device_limit');
   }
+
+  /// Limits shown in the manager dashboard; raised only in local QA mode.
+  static int displayedUserLimit(LicenseData? license) =>
+      LocalTestMode.userLimit(license?.effectiveMaxUsers);
+
+  static int displayedDeviceLimit(LicenseData? license) =>
+      LocalTestMode.deviceLimit(license?.effectiveMaxDevices);
+
+  static bool get isLocalTestMode => LocalTestMode.isEnabled;
 
   Future<int?> getRemainingDaysDisplay() async {
     final license = await getActiveLicense();

@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -6,10 +7,10 @@ class AppBrand {
   const AppBrand._();
 
   static const companyName = 'PureSip';
-  static const companyNameAr = 'بيور سيب';
+  static String get companyNameAr => 'brand.company_name_ar'.tr();
   static const logoAsset = 'assets/logo/puresip_logo.svg';
-  static const legalNotice = '© PureSip. All rights reserved.';
-  static const legalNoticeAr = '© PureSip - جميع الحقوق محفوظة';
+  static String get legalNotice => 'brand.legal_notice'.tr();
+  static String get legalNoticeAr => 'brand.legal_notice'.tr();
 
   static const primary = Color(0xFF1F4E5F);
   static const accent = Color(0xFF2E8B8B);
@@ -58,7 +59,7 @@ class AppLogo extends StatelessWidget {
               ),
             ),
             Text(
-              'POS Solutions',
+              'brand.tagline'.tr(),
               style: TextStyle(
                 color: subColor,
                 fontWeight: FontWeight.w500,
@@ -90,7 +91,7 @@ class BrandFooter extends StatelessWidget {
         children: [
           AppLogo(size: 28),
           const SizedBox(width: 8),
-          Text('Restaurant POS',
+          Text('brand.product'.tr(),
               style: TextStyle(fontWeight: FontWeight.w600, color: color)),
         ],
       ),

@@ -3,18 +3,18 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../bootstrap.dart';
 import '../../core/network/protocol.dart';
+import '../../core/network/ui_command.dart';
 import '../../core/network/ws_client.dart';
+import '../../core/session.dart';
 import '../../core/widgets/app_brand.dart';
-import '../accountant/accountant_screen.dart';
-import '../kds/kds_screen.dart';
-import '../manager/manager_screen.dart';
-import '../pos/shift_screen.dart';
-import '../waiter/waiter_screen.dart';
+import '../../core/widgets/language_button.dart';
+import 'auth_gate.dart' if (dart.library.js_interop) 'auth_gate_web.dart';
 
 class PinScreen extends ConsumerStatefulWidget {
-  const PinScreen({super.key});
+  const PinScreen({super.key, this.targetRole});
+
+  final String? targetRole;
 
   @override
   ConsumerState<PinScreen> createState() => _State();
@@ -55,42 +55,47 @@ class _State extends ConsumerState<PinScreen> {
         );
         if (res['error'] != null) {
           if (mounted) {
-            setState(() => _err = 'auth.invalid_credentials'.tr());
+            final err = '${res['error']}';
+            setState(() => _err = err == 'invalid_credentials'
+                ? 'auth.invalid_credentials'.tr()
+                : 'auth.login_error'
+                    .tr(namedArgs: {'error': uiErrorText(err)}));
           }
           return;
         }
         userId = res['id'] as String;
         role = (res['role'] as String?) ?? 'cashier';
       } else {
-        final u = await ref
-            .read(authServiceProvider)
-            .loginByIdentifier(_id.text.trim(), _pin.text);
+        final u = await nativeLogin(ref, _id.text.trim(), _pin.text);
         if (u == null) {
           if (mounted) {
             setState(() => _err = 'auth.invalid_credentials'.tr());
           }
           return;
         }
-        userId = u.id;
+        userId = u.userId;
         role = u.role;
       }
       if (!mounted) return;
       ref.read(currentUserIdProvider.notifier).state = userId;
-      final dest = switch (role) {
-        'manager' => const ManagerScreen(),
-        'accountant' => const AccountantScreen(),
-        'kds' || 'chef' => const KdsScreen(),
-        'waiter' => const WaiterScreen(),
-        _ => const ShiftScreen(),
-      };
-      if (mounted) {
+      ref.read(currentUserRoleProvider.notifier).state = role;
+      Widget? dest;
+      final target = widget.targetRole;
+      if (target != null && canOpenTarget(role, target)) {
+        dest = screenForTarget(target);
+      }
+      dest ??= screenForRole(role);
+      if (dest != null && mounted) {
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => dest),
+          MaterialPageRoute(builder: (_) => dest!),
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _err = 'تعذر تسجيل الدخول: $e');
+      if (mounted) {
+        setState(
+            () => _err = 'auth.login_error'.tr(namedArgs: {'error': '$e'}));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -105,7 +110,10 @@ class _State extends ConsumerState<PinScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
-                  const SizedBox(height: 30),
+                  const Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: LanguageMenuButton(),
+                  ),
                   const Center(child: AppLogo(size: 72, showWordmark: true)),
                   const SizedBox(height: 24),
                   Card(

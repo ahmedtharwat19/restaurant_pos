@@ -7,6 +7,8 @@ import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/app_database.dart';
+import 'market_seed_catalog.dart';
+import 'market_seed_images.dart';
 
 class AuthService {
   AuthService(this.db);
@@ -133,7 +135,7 @@ class AuthService {
         'restaurantAddress': '',
         'restaurantPhone': '',
         'taxNumber': '',
-        'receiptFooter': 'شكراً لزيارتكم - Powered by PureSip',
+        'receiptFooter': 'Thank you for your visit - Powered by PureSip',
         'currency': 'EGP',
       }.entries) {
         await db.into(db.settings).insert(SettingsCompanion.insert(
@@ -158,41 +160,89 @@ class AuthService {
             valueJson: '"inclusive"',
             updatedAt: now,
           ));
-      await db.into(db.categories).insert(CategoriesCompanion.insert(
-            id: 'cat_food',
-            name: 'طعام',
-            sortOrder: const Value(1),
-            printerId: const Value('pr_kitchen'),
-          ));
-      await db.into(db.categories).insert(CategoriesCompanion.insert(
-            id: 'cat_drinks',
-            name: 'مشروبات',
-            sortOrder: const Value(2),
-            printerId: const Value('pr_kitchen'),
-          ));
-      await db.into(db.categories).insert(CategoriesCompanion.insert(
-            id: 'cat_hot_meals',
-            name: 'وجبات ساخنة',
-            sortOrder: const Value(3),
-            printerId: const Value('pr_kitchen'),
-          ));
-      await db.into(db.categories).insert(CategoriesCompanion.insert(
-            id: 'cat_salads',
-            name: 'سلطات',
-            sortOrder: const Value(4),
-            printerId: const Value('pr_kitchen'),
-          ));
+      for (final cat in [
+        ('cat_food', 'Food', 1, 'kitchen'),
+        ('cat_drinks', 'Drinks', 2, 'direct'),
+        ('cat_hot_meals', 'Hot Meals', 3, 'kitchen'),
+        ('cat_salads', 'Salads', 4, 'kitchen'),
+      ]) {
+        await db.into(db.categories).insert(CategoriesCompanion.insert(
+              id: cat.$1,
+              name: cat.$2,
+              sortOrder: Value(cat.$3),
+              printerId: Value(cat.$4 == 'kitchen' ? 'pr_kitchen' : null),
+              prepStation: Value(cat.$4),
+            ));
+      }
+      // Counter snacks/cigarettes/cold drinks go straight to preparation at the
+      // counter (direct); coffee & fresh juices go to the drinks bar — neither
+      // goes to the food chef's KDS or kitchen printer.
+      for (final cat in [
+        ('cat_market', 'Market & Snacks', 5, 'direct'),
+        ('cat_juices', 'Juices', 6, 'drinks'),
+        ('cat_cigarettes', 'Cigarettes', 7, 'direct'),
+        ('cat_coffee', 'Coffee', 8, 'drinks'),
+      ]) {
+        await db.into(db.categories).insert(CategoriesCompanion.insert(
+              id: cat.$1,
+              name: cat.$2,
+              sortOrder: Value(cat.$3),
+              prepStation: Value(cat.$4),
+            ));
+      }
       for (final mi in [
-        ('mi_shawarma', 'cat_food', 'شاورما', 4500, 1800, 'assets/images/shawarma.png'),
-        ('mi_fries', 'cat_food', 'بطاطس', 1200, 500, 'assets/images/fries.png'),
-        ('mi_cola', 'cat_drinks', 'كولا', 800, 300, 'assets/images/cola.png'),
-        // وجبات ساخنة
-        ('mi_grilled_chicken', 'cat_hot_meals', 'دجاج مشوي', 6500, 3200, 'assets/images/grilled_chicken.png'),
-        ('mi_kabsa', 'cat_hot_meals', 'كزة', 5500, 2800, 'assets/images/kabsa.png'),
-        ('mi_falafel_plate', 'cat_hot_meals', 'طبق فلافل', 2500, 900, 'assets/images/falafel_plate.png'),
-        // سلط
-        ('mi_fattoush', 'cat_salads', 'فتوش', 1800, 700, 'assets/images/fattoush.png'),
-        ('mi_caesar', 'cat_salads', 'سيزر دجاج', 3200, 1500, 'assets/images/caesar.png'),
+        (
+          'mi_shawarma',
+          'cat_food',
+          'Shawarma',
+          4500,
+          1800,
+          'assets/images/shawarma.png'
+        ),
+        ('mi_fries', 'cat_food', 'Fries', 1200, 500, 'assets/images/fries.png'),
+        ('mi_cola', 'cat_drinks', 'Cola', 800, 300, 'assets/images/cola.png'),
+        // Hot meals
+        (
+          'mi_grilled_chicken',
+          'cat_hot_meals',
+          'Grilled Chicken',
+          6500,
+          3200,
+          'assets/images/grilled_chicken.png'
+        ),
+        (
+          'mi_kabsa',
+          'cat_hot_meals',
+          'Kabsa',
+          5500,
+          2800,
+          'assets/images/kabsa.png'
+        ),
+        (
+          'mi_falafel_plate',
+          'cat_hot_meals',
+          'Falafel Plate',
+          2500,
+          900,
+          'assets/images/falafel_plate.png'
+        ),
+        // Salads
+        (
+          'mi_fattoush',
+          'cat_salads',
+          'Fattoush',
+          1800,
+          700,
+          'assets/images/fattoush.png'
+        ),
+        (
+          'mi_caesar',
+          'cat_salads',
+          'Caesar Chicken',
+          3200,
+          1500,
+          'assets/images/caesar.png'
+        ),
       ]) {
         await db.into(db.menuItems).insert(MenuItemsCompanion.insert(
               id: mi.$1,
@@ -204,18 +254,32 @@ class AuthService {
               taxRate: const Value(1400),
             ));
       }
-      // مكونات مع تكلفة وحدة ومخزون أولي (بالجرام / وحدة)
+      for (final m in kMarketSeedCatalog) {
+        await db.into(db.menuItems).insert(MenuItemsCompanion.insert(
+              id: m.id,
+              categoryId: m.categoryId,
+              name: m.nameEn,
+              barcode: Value(m.barcode),
+              price: m.price,
+              cost: Value(m.cost),
+              imageUrl: Value(kMarketSeedImages[m.id]),
+              taxRate: const Value(1400),
+              isAvailable: const Value(true),
+              prepStation: Value(m.id == 'mk_beyti_juice' ? 'direct' : null),
+            ));
+      }
+      // Ingredients with unit cost and initial stock (g / ml / pcs)
       for (final ing in [
-        ('ing_bread', 'خبز عربي', ' Stück', 150, 500, 50),
-        ('ing_chicken_breast', 'صدر دجاج', 'جرام', 400, 2000, 200),
-        ('ing_rice', 'أرز', 'جرام', 120, 3000, 300),
-        ('ing_ground_meat', 'لحم مفروم', 'جرام', 600, 1500, 150),
-        ('ing_tomato', 'طماطم', 'جرام', 80, 1000, 100),
-        ('ing_cucumber', 'خيار', 'جرام', 90, 1000, 100),
-        ('ing_lettuce', 'خس', 'جرام', 100, 500, 50),
-        ('ing_oil', 'زيت طهي', 'مل', 200, 2000, 200),
-        ('ing_falafel_mix', 'خلطة فلافل', ' Stück', 200, 300, 30),
-        ('ing_caesar_dressing', 'صلصة سيزر', 'مل', 150, 500, 50),
+        ('ing_bread', 'Arabic Bread', 'pcs', 150, 500, 50),
+        ('ing_chicken_breast', 'Chicken Breast', 'g', 400, 2000, 200),
+        ('ing_rice', 'Rice', 'g', 120, 3000, 300),
+        ('ing_ground_meat', 'Ground Beef', 'g', 600, 1500, 150),
+        ('ing_tomato', 'Tomatoes', 'g', 80, 1000, 100),
+        ('ing_cucumber', 'Cucumber', 'g', 90, 1000, 100),
+        ('ing_lettuce', 'Lettuce', 'g', 100, 500, 50),
+        ('ing_oil', 'Cooking Oil', 'ml', 200, 2000, 200),
+        ('ing_falafel_mix', 'Falafel Mix', 'pcs', 200, 300, 30),
+        ('ing_caesar_dressing', 'Caesar Dressing', 'ml', 150, 500, 50),
       ]) {
         await db.into(db.ingredients).insert(IngredientsCompanion.insert(
               id: ing.$1,
@@ -270,20 +334,20 @@ class AuthService {
       for (var i = 1; i <= 5; i++) {
         await db.into(db.diningTables).insert(DiningTablesCompanion.insert(
               id: 'T0$i',
-              name: 'طاولة $i',
+              name: 'Table $i',
               capacity: const Value(4),
             ));
       }
       await db.into(db.printers).insert(PrintersCompanion.insert(
             id: 'pr_kitchen',
-            name: 'طابعة المطبخ',
+            name: 'Kitchen Printer',
             type: 'network',
             address: const Value('192.168.1.100:9100'),
             ownerDeviceId: 'host',
           ));
       await db.into(db.printers).insert(PrintersCompanion.insert(
             id: 'pr_cashier',
-            name: 'طابعة الكاشير',
+            name: 'Cashier Printer',
             type: 'network',
             address: const Value('192.168.1.101:9100'),
             ownerDeviceId: 'host',
@@ -323,7 +387,8 @@ class AuthService {
     if (u.lockedUntil != null && u.lockedUntil!.isAfter(DateTime.now())) {
       return null;
     }
-    if (!(await verifyPin(u.pinHash, u.pinSalt.isEmpty ? userId : u.pinSalt, pin))) {
+    if (!(await verifyPin(
+        u.pinHash, u.pinSalt.isEmpty ? userId : u.pinSalt, pin))) {
       final fails = u.failedAttempts + 1;
       await (db.update(db.users)..where((t) => t.id.equals(userId))).write(
         UsersCompanion(
@@ -350,6 +415,5 @@ final bootstrapStatusProvider = FutureProvider<bool>((ref) async {
   return auth.hasAnyAdmin();
 });
 
-final authServiceProvider = Provider<AuthService>((ref) =>
-    AuthService(ref.watch(databaseProvider)));
-
+final authServiceProvider =
+    Provider<AuthService>((ref) => AuthService(ref.watch(databaseProvider)));

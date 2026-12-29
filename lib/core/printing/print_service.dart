@@ -18,6 +18,9 @@ class PrintService {
   Future<void> enqueueReceipt(String orderId, String printerId) async =>
       _enqueue(orderId, printerId, 'receipt');
 
+  Future<void> enqueueProforma(String orderId, String printerId) async =>
+      _enqueue(orderId, printerId, 'proforma');
+
   Future<void> enqueueKitchen(
     String orderId,
     String printerId, {
@@ -31,8 +34,9 @@ class PrintService {
     String kind, {
     List<String> itemIds = const [],
   }) async {
+    final jobId = const Uuid().v4();
     await db.into(db.printQueue).insert(PrintQueueCompanion.insert(
-          id: const Uuid().v4(),
+          id: jobId,
           orderId: Value(orderId),
           printerId: printerId,
           kind: kind,
@@ -40,12 +44,14 @@ class PrintService {
           status: 'pending',
           createdAt: DateTime.now(),
         ));
-    await processQueue();
+    await processQueue(jobId: jobId);
   }
 
-  Future<void> processQueue() async {
+  Future<void> processQueue({String? jobId}) async {
     final jobs = await (db.select(db.printQueue)
-          ..where((t) => t.status.equals('pending')))
+          ..where((t) => jobId == null
+              ? t.status.equals('pending')
+              : t.status.equals('pending') & t.id.equals(jobId)))
         .get();
     for (final job in jobs) {
       try {
@@ -113,11 +119,19 @@ class PrintService {
         items = items.where((i) => ids.contains(i.id)).toList();
       }
     }
+    String? tableName;
+    if (o.tableId != null) {
+      final tRow = await (db.select(db.diningTables)
+            ..where((t) => t.id.equals(o.tableId!)))
+          .getSingleOrNull();
+      tableName = tRow?.name;
+    }
     final order = <String, dynamic>{
       'orderNo': o.orderNo,
       'orderType': o.orderType,
       'tableId': o.tableId,
       'customerLabel': o.customerLabel,
+      'createdAt': o.createdAt.toIso8601String(),
       'subtotal': o.subtotal,
       'discount': o.discount,
       'service': o.service,
@@ -134,6 +148,9 @@ class PrintService {
           .toList(),
     };
     final b = ReceiptBuilder();
+    if (job.kind == 'proforma') {
+      return b.proforma(info, order, tableName: tableName);
+    }
     final pays = await (db.select(db.payments)
           ..where((t) => t.orderId.equals(o.id)))
         .get();

@@ -145,7 +145,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Text('backup.existing_backups'.tr(),
                         style: Theme.of(context)
                             .textTheme

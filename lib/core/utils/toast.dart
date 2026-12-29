@@ -6,14 +6,19 @@ class AppToast {
       {required String message,
       ToastificationType type = ToastificationType.info,
       Duration duration = const Duration(seconds: 3)}) {
-    toastification.show(
-      context: context,
-      title: Text(message),
-      autoCloseDuration: duration,
-      type: type,
-      alignment: Alignment.bottomCenter,
-      showProgressBar: false,
-    );
+    try {
+      toastification.show(
+        context: context,
+        title: Text(message),
+        autoCloseDuration: duration,
+        type: type,
+        alignment: Alignment.bottomCenter,
+        showProgressBar: false,
+      );
+    } catch (_) {
+      final m = ScaffoldMessenger.maybeOf(context);
+      m?.showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   static void success(BuildContext context, String message,

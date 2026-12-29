@@ -26,8 +26,8 @@ void main() {
     await _insertUser(db, auth, 'cashier-1', 'Cashier', 'cashier');
     await _insertUser(db, auth, 'accountant-1', 'Accountant', 'accountant');
     await _insertUser(db, auth, 'kds-1', 'KDS', 'kds');
-    await _insertDevice(db, 'dev-cashier', 'Cashier Device', 'cashier',
-        'cashier-token');
+    await _insertDevice(
+        db, 'dev-cashier', 'Cashier Device', 'cashier', 'cashier-token');
     await _insertDevice(db, 'dev-accountant', 'Accountant Device', 'accountant',
         'accountant-token');
     await _insertDevice(db, 'dev-kds', 'KDS Device', 'kds', 'kds-token');
@@ -57,10 +57,12 @@ void main() {
         name: 'Cashier', role: 'cashier');
     await kds.connect('127.0.0.1', port, 'dev-kds', 'kds-token',
         name: 'KDS', role: 'kds');
-    await accountant.connect('127.0.0.1', port, 'dev-accountant',
-        'accountant-token', name: 'Accountant', role: 'accountant');
+    await accountant.connect(
+        '127.0.0.1', port, 'dev-accountant', 'accountant-token',
+        name: 'Accountant', role: 'accountant');
 
-    await _waitUntil(() => cashier.authenticated.value &&
+    await _waitUntil(() =>
+        cashier.authenticated.value &&
         kds.authenticated.value &&
         accountant.authenticated.value);
 
@@ -78,12 +80,35 @@ void main() {
             orElse: () => fail('Accountant did not receive ORDER_CREATED'))
         .timeout(const Duration(seconds: 5));
 
-    final shift = await cashier.sendCommand(
-      Msg.command(Cmd.openShift, 'req-shift-1', 'dev-cashier', 'cashier-1',
-          {'id': 'sh-1', 'openingCash': 10000}),
-      'req-shift-1',
+    // Cashiers are no longer allowed to open shifts (RBAC manager-only).
+    final cashierShift = await cashier.sendCommand(
+      Msg.command(Cmd.openShift, 'req-shift-cashier', 'dev-cashier',
+          'cashier-1', {'id': 'sh-cashier', 'openingCash': 10000}),
+      'req-shift-cashier',
     );
-    expect(shift['error'], isNull, reason: 'open shift: ${shift['error']}');
+    expect(cashierShift['error'], 'forbidden');
+
+    // Transactions are rejected before a manager opens a shift.
+    final earlyOrder = await cashier.sendCommand(
+      Msg.command(
+          Cmd.createOrder, 'req-ord-early', 'dev-cashier', 'cashier-1', {
+        'orderType': 'takeaway',
+        'items': [
+          {'menuItemId': 'mi_cola', 'qty': 1},
+        ],
+      }),
+      'req-ord-early',
+    );
+    expect(earlyOrder['error'], isNotNull);
+
+    // Manager opens the shift; cashier can now transact into it.
+    final shift = await server.handleLocalCommand({
+      'requestId': 'req-shift-1',
+      'userId': 'admin-1',
+      'type': Cmd.openShift,
+      'payload': {'id': 'sh-1', 'openingCash': 10000},
+    });
+    expect(shift['id'], 'sh-1');
 
     final order = await cashier.sendCommand(
       Msg.command(Cmd.createOrder, 'req-ord-1', 'dev-cashier', 'cashier-1', {
@@ -116,7 +141,10 @@ void main() {
       return v != null &&
           (v['openOrders'] as List).any((o) => o['id'] == 'ord-test-1');
     });
-    expect(SnapshotData.fromJson(accountant.snapshot.value!).openOrders.single['id'],
+    expect(
+        SnapshotData.fromJson(accountant.snapshot.value!)
+            .openOrders
+            .single['id'],
         'ord-test-1');
 
     // Payment must also reach the accountant's paid-orders/refunds view.
@@ -142,8 +170,8 @@ void main() {
     await _waitUntil(() {
       final v = accountant.snapshot.value;
       return v != null &&
-          (v['payments'] as List)
-              .any((p) => p['orderId'] == 'ord-test-1' && p['amount'] == 5700) &&
+          (v['payments'] as List).any(
+              (p) => p['orderId'] == 'ord-test-1' && p['amount'] == 5700) &&
           (v['paidOrders'] as List).any((o) => o['id'] == 'ord-test-1');
     });
     final afterPay = SnapshotData.fromJson(accountant.snapshot.value!);

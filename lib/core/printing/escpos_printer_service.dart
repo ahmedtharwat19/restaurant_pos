@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'receipt_builder.dart';
@@ -52,7 +53,8 @@ class EscPosPrinterService {
   }
 
   /// Request Android printer-related permissions (USB, Bluetooth).
-  static Future<Map<Permission, PermissionStatus>> requestAndroidPermissions() async {
+  static Future<Map<Permission, PermissionStatus>>
+      requestAndroidPermissions() async {
     if (!Platform.isAndroid) return {};
     return await [
       Permission.bluetoothScan,
@@ -86,9 +88,11 @@ class EscPosPrinterService {
     bytes.addAll([0x1B, 0x40]); // initialize
     bytes.addAll([0x1B, 0x61, 1]); // center
     bytes.addAll([0x1B, 0x45, 1]); // bold on
-    bytes.addAll(utf8.encode('PureSip POS - Test Print\n'));
-    bytes.addAll(utf8.encode('Printer: $printerName\n'));
-    bytes.addAll(utf8.encode('Date: ${DateTime.now()}\n'));
+    bytes.addAll(utf8.encode('${'print.test_title'.tr()}\n'));
+    bytes.addAll(utf8.encode(
+        '${'print.test_printer'.tr(namedArgs: {'name': printerName})}\n'));
+    bytes.addAll(utf8.encode(
+        '${'print.test_date'.tr(namedArgs: {'date': '${DateTime.now()}'})}\n'));
     bytes.addAll([0x1B, 0x45, 0]); // bold off
     bytes.addAll([0x1B, 0x64, 2]); // feed 2 lines
     bytes.addAll([0x1D, 0x56, 0]); // full cut

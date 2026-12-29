@@ -7,17 +7,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../bootstrap.dart';
+import '../../core/localization/entity_names.dart';
 import '../../core/network/protocol.dart';
+import '../../core/network/snapshot.dart';
+import '../../core/network/ui_command.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/status_labels.dart';
 import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
+import '../../core/widgets/language_button.dart';
+import '../../core/widgets/menu_item_image.dart';
+import '../../core/widgets/session_actions.dart';
+import '../manager/manager_screen.dart';
 import '../manager/pending_devices_screen.dart';
+import '../manager/restaurant_settings_screen.dart';
+import 'proforma_dialog.dart';
 import 'receipt_slide_dialog.dart';
 import 'shift_screen.dart';
 import 'tables_screen.dart';
+import 'takeaway_handover_screen.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
-  const PosScreen({super.key});
+  const PosScreen({super.key, this.tableId});
+  final String? tableId;
 
   @override
   ConsumerState<PosScreen> createState() => _PosScreenState();
@@ -31,6 +43,7 @@ class _CartLine {
     required this.taxRateBp,
     required this.costSnapshot,
     this.modifiers = const {},
+    this.prepStation = 'kitchen',
   });
 
   final String menuItemId;
@@ -42,6 +55,9 @@ class _CartLine {
   int qty = 1;
   String? notes;
   int sentQty = 0; // qty already sent to host for current order
+  String? itemId; // server orderItem id once persisted
+  String status = 'pending'; // live kitchen status of the sent line
+  String prepStation; // kitchen | drinks | direct
 
   int get unsentQty => qty - sentQty;
   int get modifierAdjustment => modifiers.values.fold<int>(0, (s, a) => s + a);
@@ -60,23 +76,52 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   String? _activeOrderId;
   String? _activeOrderNo;
   String? _activeOrderStatus = 'open';
+  String? _initialTableId;
+  String _discountType = 'fixed';
   final List<_CartLine> _cart = [];
   bool _busy = false;
   String? _error;
   int _taxRateBp = 1400;
   int _servicePctBp = 0;
   bool _serviceTaxable = true;
+  String _taxMode = 'inclusive';
   Map<String, dynamic>? _shift;
   bool _shiftLoading = false;
+  String? _receiptPrinterId;
+  ValueNotifier<Map<String, dynamic>?>? _liveSnap;
+  Map<String, String> _stationByMenuItem = {};
+  static const Set<String> _validStations = {'kitchen', 'drinks', 'direct'};
+
+  Future<Map<String, String>> _loadPrepStations() async {
+    final db = ref.read(databaseProvider);
+    final cats = await (db.select(db.categories)).get();
+    final items = await (db.select(db.menuItems)).get();
+    final catMap = {for (final c in cats) c.id: c.prepStation};
+    return {
+      for (final i in items)
+        i.id: (i.prepStation != null && _validStations.contains(i.prepStation))
+            ? i.prepStation!
+            : (_validStations.contains(catMap[i.categoryId])
+                ? catMap[i.categoryId]!
+                : 'kitchen'),
+    };
+  }
+
 
   @override
   void initState() {
     super.initState();
+    _initialTableId = widget.tableId;
+    _liveSnap = liveSnapshot(ref.read(wsClientProvider));
+    _liveSnap?.addListener(_onLiveSnapshot);
     _loadSettings();
+    _loadShift();
+    _selectInitialTable();
   }
 
   @override
   void dispose() {
+    _liveSnap?.removeListener(_onLiveSnapshot);
     _search.dispose();
     _customerLabel.dispose();
     _discountCtrl.dispose();
@@ -104,36 +149,73 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final tax = await intSetting('defaultTaxRate', 1400);
     final svc = await intSetting('servicePct', 0);
     final svcTaxable = await boolSetting('serviceTaxable', true);
+    final taxMode = await (db.select(db.settings)
+          ..where((t) => t.key.equals('taxMode')))
+        .getSingleOrNull();
+    final mode = taxMode == null
+        ? 'inclusive'
+        : (jsonDecode(taxMode.valueJson) as String? ?? 'inclusive');
     if (mounted) {
       setState(() {
         _taxRateBp = tax;
         _servicePctBp = svc;
         _serviceTaxable = svcTaxable;
+        _taxMode = mode;
       });
+    }
+    final cpRow = await (db.select(db.settings)
+          ..where((t) => t.key.equals('cashierPrinterId')))
+        .getSingleOrNull();
+    if (mounted && cpRow != null) {
+      setState(
+          () => _receiptPrinterId = jsonDecode(cpRow.valueJson) as String?);
     }
     _loadShift();
   }
 
   Future<void> _loadShift() async {
+    if (_shiftLoading) return;
     final db = ref.read(databaseProvider);
-    final userId = ref.read(currentUserIdProvider);
-    if (userId == null) return;
-    setState(() => _shiftLoading = true);
-    final rows = await (db.select(db.shifts)
-          ..where((t) => t.cashierId.equals(userId) & t.closedAt.isNull()))
-        .get();
-    if (mounted) {
-      setState(() {
-        _shift = rows.isEmpty
-            ? null
-            : {
-                'id': rows.first.id,
-                'openingCash': rows.first.openingCash,
-                'openedAt': rows.first.openedAt,
-              };
-        _shiftLoading = false;
-      });
+    if (mounted) setState(() => _shiftLoading = true);
+    try {
+      final rows = await (db.select(db.shifts)
+            ..where((t) => t.closedAt.isNull())
+            ..orderBy([(t) => OrderingTerm.desc(t.openedAt)]))
+          .get();
+      Map<String, dynamic>? found;
+      for (final sh in rows) {
+        final opener = await (db.select(db.users)
+              ..where((t) => t.id.equals(sh.cashierId)))
+            .getSingleOrNull();
+        if (opener?.role == 'manager') {
+          found = {
+            'id': sh.id,
+            'openingCash': sh.openingCash,
+            'openedAt': sh.openedAt,
+          };
+          break;
+        }
+      }
+      if (mounted) {
+        setState(() => _shift = found);
+      }
+    } finally {
+      if (mounted) setState(() => _shiftLoading = false);
     }
+  }
+
+  Future<void> _selectInitialTable() async {
+    if (_initialTableId == null || _selectedTableId != null) return;
+    final db = ref.read(databaseProvider);
+    final t = await (db.select(db.diningTables)
+          ..where((t) => t.id.equals(_initialTableId!)))
+        .getSingleOrNull();
+    if (!mounted || t == null) return;
+    setState(() {
+      _selectedTableId = t.id;
+      _selectedTableName = t.name;
+      _orderType = 'dine_in';
+    });
   }
 
   Future<void> _closeShift() async {
@@ -147,7 +229,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         title: Text('shift.close_title'.tr()),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('pos.opening_cash_pos'
-              .tr(args: [Money.format(_shift!['openingCash'] as int)])),
+              .tr(namedArgs: {'0': Money.format(_shift!['openingCash'] as int)})),
           const SizedBox(height: 12),
           TextField(
             controller: amountCtrl,
@@ -188,9 +270,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           builder: (ctx) => AlertDialog(
             title: Text('shift.shift_closed'.tr()),
             content: Text(
-              'المتوقع: ${Money.format(res['expectedCash'] as int)} ج.م\n'
-              'الفعلي: ${Money.format(res['actualCash'] as int)} ج.م\n'
-              'الفرق: ${Money.format(res['difference'] as int)} ج.م',
+              'shift.shift_closed_detail'.tr(namedArgs: {
+                'expected': Money.format(res['expectedCash'] as int),
+                'actual': Money.format(res['actualCash'] as int),
+                'difference': Money.format(res['difference'] as int),
+              }),
             ),
             actions: [
               FilledButton(
@@ -208,6 +292,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   int get _subtotal => _cart.fold(0, (s, l) => s + l.lineTotal);
   int get _discount {
+    if (_discountType == 'complimentary') return _subtotal;
     final v = Money.parseOrNull(_discountCtrl.text.trim()) ?? 0;
     if (v < 0) return 0;
     return v > _subtotal ? _subtotal : v;
@@ -217,10 +302,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   int get _gross => _subtotal - _discount + _service;
   int get _tax {
     final taxableGross = _serviceTaxable ? _gross : _subtotal - _discount;
+    if (_taxMode == 'exclusive') {
+      return (taxableGross * _taxRateBp) ~/ 10000;
+    }
     return taxableGross - ((taxableGross * 10000) ~/ (10000 + _taxRateBp));
   }
 
-  int get _total => _gross;
+  int get _total => _taxMode == 'exclusive' ? _gross + _tax : _gross;
   bool get _hasUnsentItems => _cart.any((l) => l.unsentQty > 0);
 
   Future<int> _ingredientCostForMenuItem(String menuItemId) async {
@@ -252,6 +340,16 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       if (result == null) return; // user cancelled
       selectedMods = result;
     }
+    if (_stationByMenuItem.isEmpty) {
+      final stations = await _loadPrepStations();
+      if (!mounted) return;
+      _stationByMenuItem = stations;
+    }
+    if (_stationByMenuItem.isEmpty) {
+      final stations = await _loadPrepStations();
+      if (!mounted) return;
+      _stationByMenuItem = stations;
+    }
     setState(() {
       _error = null;
       final existing = _cart.where((l) =>
@@ -277,6 +375,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 taxRateBp: item.taxRate,
                 costSnapshot: cost,
                 modifiers: selectedMods,
+                prepStation: _stationByMenuItem[item.id] ?? 'kitchen',
               ));
             }
           });
@@ -319,7 +418,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${mg.name} ${mg.isRequired ? '(إجباري)' : '(اختياري)'}',
+                    '${mg.name} ${mg.isRequired ? 'pos.modifier_required'.tr() : 'pos.modifier_optional'.tr()}',
                     style: const TextStyle(
                         fontWeight: FontWeight.w700, fontSize: 16),
                   ),
@@ -329,7 +428,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                     return ListTile(
                       leading: Checkbox(
                           value: isSel,
-                          onChanged: mg.isRequired && selected.length <= 1
+                          onChanged: mg.isRequired && isSel && selected.length <= 1
                               ? null
                               : (_) {
                                   setModalState(() {
@@ -346,7 +445,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       title: Text(o.name),
                       subtitle: o.priceAdjustment != 0
                           ? Text(
-                              '${o.priceAdjustment > 0 ? '+' : ''}${Money.format(o.priceAdjustment)} ج.م',
+                              'finance.amount_egp'.tr(namedArgs: {
+                                'amount':
+                                    '${o.priceAdjustment > 0 ? '+' : ''}${Money.format(o.priceAdjustment)}'
+                              }),
                               style: const TextStyle(fontSize: 12),
                             )
                           : null,
@@ -408,7 +510,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('pos.note_label'.tr(args: [line.name])),
+        title: Text('pos.note_label'.tr(namedArgs: {
+          '0': itemDisplayName(line.menuItemId, line.name, ctx.locale.languageCode)
+        })),
         content: TextField(
           controller: ctrl,
           autofocus: true,
@@ -453,7 +557,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final ws = ref.read(wsClientProvider);
     final userId = ref.read(currentUserIdProvider);
     if (ws == null || userId == null) {
-      setState(() => _error = 'لم يتم تسجيل الدخول أو الاتصال بالخادم');
+      setState(() => _error = 'pos.shift_not_logged'.tr());
       return null;
     }
     final reqId = const Uuid().v4();
@@ -468,7 +572,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       reqId,
     );
     if (res is Map && res['error'] != null) {
-      setState(() => _error = '${res['error']}');
+      setState(() => _error = uiErrorText(res['error']));
       return null;
     }
     return Map<String, dynamic>.from(res as Map);
@@ -489,7 +593,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _orderType = 'takeaway';
       _error = null;
     });
-    _showSnack('طلب جديد — أضف الأصناف');
+    _showSnack('pos.new_order_hint'.tr());
   }
 
   Future<void> _showOpenOrders() async {
@@ -498,26 +602,59 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       if (res == null) return;
       final orders = (res['orders'] as List?) ?? [];
       if (orders.isEmpty) {
-        _showSnack('لا توجد طلبات مفتوحة');
+        _showSnack('pos.no_open_orders'.tr());
         return;
       }
+      if (!mounted) return;
+      final db = ref.read(databaseProvider);
+      final tableRows = await db.select(db.diningTables).get();
+      final tableNames = {for (final t in tableRows) t.id: t.name};
       if (!mounted) return;
       await showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('الطلبات المفتوحة'),
+          title: Text('pos.open_orders'.tr()),
           content: SizedBox(
             width: 400,
             height: 300,
             child: ListView.builder(
               itemCount: orders.length,
               itemBuilder: (ctx, i) {
+                final lang = ctx.locale.languageCode;
                 final o = orders[i] as Map<String, dynamic>;
                 final items = (o['items'] as List?) ?? [];
+                final tid = o['tableId']?.toString();
+                final tableLabel = tid == null
+                    ? null
+                    : tableDisplayName(tid, tableNames[tid] ?? tid, lang);
+                final itemLabels = [
+                  for (final raw in items)
+                    if (raw is Map)
+                      itemDisplayName('${raw['menuItemId'] ?? ''}',
+                          '${raw['name'] ?? ''}', lang),
+                ].join(', ');
+                final orderKind = tableLabel ??
+                    (o['orderType'] == 'takeaway'
+                        ? 'order.takeaway'.tr()
+                        : 'order.dine_in'.tr());
                 return ListTile(
-                  title: Text('${o['orderNo']} — ${o['orderType']}'),
-                  subtitle: Text(
-                      '${items.length} أصناف — ${Money.format(o['total'] as int)}'),
+                  title: Text('${o['orderNo']} — $orderKind',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('pos.open_order_subtitle'.tr(namedArgs: {
+                        'count': '${items.length}',
+                        'total': Money.format(o['total'] as int)
+                      })),
+                      if (itemLabels.isNotEmpty)
+                        Text(itemLabels,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12, color: Colors.grey.shade700)),
+                    ],
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     _loadOpenOrder(o);
@@ -529,53 +666,187 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('إغلاق')),
+                child: Text('common.close'.tr())),
           ],
         ),
       );
     } catch (e) {
-      _showSnack('خطأ: $e');
+      _showSnack('pos.error_prefix'.tr(namedArgs: {'error': '$e'}));
     }
   }
 
-  void _loadOpenOrder(Map<String, dynamic> o) {
+  Future<void> _loadOpenOrder(Map<String, dynamic> o,
+      {String? tableName}) async {
+    final tableId = o['tableId'] as String?;
+    var resolvedTableName = tableName;
+    if (resolvedTableName == null && tableId != null) {
+      final db = ref.read(databaseProvider);
+      final tRow = await (db.select(db.diningTables)
+            ..where((t) => t.id.equals(tableId)))
+          .getSingleOrNull();
+      resolvedTableName = tRow?.name;
+    }
+    final stations = await _loadPrepStations();
+    if (!mounted) return;
     setState(() {
+      _stationByMenuItem = stations;
       _cart.clear();
       _activeOrderId = o['id'] as String?;
       _activeOrderNo = o['orderNo'] as String?;
-      _activeOrderStatus = 'open';
-      _selectedTableId = o['tableId'] as String?;
+      _activeOrderStatus = (o['status'] as String?) ?? 'open';
+      _selectedTableId = tableId;
+      _selectedTableName = resolvedTableName;
       _orderType = o['orderType'] as String? ?? 'takeaway';
       final items = (o['items'] as List?) ?? [];
       for (final it in items) {
-        final m = it as Map<String, dynamic>;
+        final m = Map<String, dynamic>.from(it as Map);
+        if (m['status'] == 'cancelled') continue;
         final line = _CartLine(
           menuItemId: m['menuItemId'] as String,
           name: m['name'] as String? ?? m['menuItemId'] as String,
           price: m['price'] as int,
-          taxRateBp: 1400,
+          taxRateBp: m['taxRateBp'] as int? ?? 1400,
           costSnapshot: m['costSnapshot'] as int? ?? 0,
+          prepStation: (m['prepStation'] as String?) ??
+              stations[m['menuItemId']] ??
+              'kitchen',
         );
         line.qty = m['qty'] as int;
         line.sentQty = m['sentQty'] as int? ?? m['qty'] as int;
         line.notes = m['notes'] as String?;
+        line.itemId = m['id'] as String?;
+        line.status = (m['status'] as String?) ?? 'pending';
         _cart.add(line);
       }
       _error = null;
     });
-    _showSnack('تم تحميل الطلب ${o['orderNo']}');
+    _showSnack(
+        'pos.order_loaded'.tr(namedArgs: {'orderNo': '${o['orderNo']}'}));
   }
+
+  /// Keeps the open order's sent lines and their kitchen statuses in sync with
+  /// live server snapshots (waiter additions / KDS ready & served updates)
+  /// without touching unsent lines the cashier is currently building.
+  void _onLiveSnapshot() {
+    final v = _liveSnap?.value;
+    if (v != null && mounted && v.containsKey('openShift')) {
+      final serverShift = v['openShift'] is Map
+          ? Map<String, dynamic>.from(v['openShift'] as Map)
+          : null;
+      if (serverShift?['id'] != _shift?['id']) {
+        _loadShift();
+      }
+    }
+    final oid = _activeOrderId;
+    if (oid == null || v == null || !mounted) return;
+    final snap = SnapshotData.fromJson(v);
+    Map<String, dynamic>? match;
+    for (final o in snap.openOrders) {
+      if (o['id']?.toString() == oid) {
+        match = o;
+        break;
+      }
+    }
+    if (match == null) return;
+    final matchedOrder = match;
+    final rawItems = [
+      for (final e in (match['items'] as List? ?? const []))
+        Map<String, dynamic>.from(e as Map),
+    ].where((it) => it['status'] != 'cancelled').toList();
+
+    setState(() {
+      final knownIds = <String>{
+        for (final l in _cart)
+          if (l.itemId != null) l.itemId!,
+      };
+      final used = <int>{};
+      for (final l in _cart) {
+        if (l.sentQty <= 0) continue;
+        Map<String, dynamic>? found;
+        for (var i = 0; i < rawItems.length; i++) {
+          if (used.contains(i)) continue;
+          final it = rawItems[i];
+          if (l.itemId != null && it['id']?.toString() == l.itemId) {
+            found = it;
+            used.add(i);
+            break;
+          }
+          if (l.itemId == null && it['menuItemId'] == l.menuItemId) {
+            found = it;
+            used.add(i);
+            break;
+          }
+        }
+        if (found != null) {
+          l.itemId ??= found['id']?.toString();
+          l.status = (found['status'] as String?) ?? 'pending';
+          if (!_hasUnsentItems) {
+            l.qty = (found['qty'] as num?)?.toInt() ?? l.qty;
+            l.sentQty = l.qty;
+          }
+        }
+      }
+      if (!_hasUnsentItems) {
+        final serverIds = {
+          for (final it in rawItems) it['id']?.toString(),
+        };
+        _cart.removeWhere((l) =>
+            l.sentQty > 0 && l.itemId != null && !serverIds.contains(l.itemId));
+      }
+      if (!_hasUnsentItems) {
+        for (final it in rawItems) {
+          final id = it['id']?.toString();
+          if (id != null && knownIds.contains(id)) continue;
+          final alreadyByMenu = _cart.any((l) =>
+              l.itemId == null &&
+              l.menuItemId == it['menuItemId'] &&
+              l.qty == it['qty']);
+          if (alreadyByMenu) continue;
+          final line = _CartLine(
+            prepStation: (it['prepStation'] as String?) ??
+                _stationByMenuItem['${it['menuItemId']}'] ??
+                'kitchen',
+            menuItemId: '${it['menuItemId']}',
+            name: '${it['name']}',
+            price: (it['price'] as num?)?.toInt() ?? 0,
+            taxRateBp: (it['taxRateBp'] as num?)?.toInt() ?? 1400,
+            costSnapshot: 0,
+          );
+          line.qty = (it['qty'] as num?)?.toInt() ?? 1;
+          line.sentQty = line.qty;
+          line.notes = it['notes'] as String?;
+          line.itemId = id;
+          line.status = (it['status'] as String?) ?? 'pending';
+          _cart.add(line);
+        }
+      }
+      final tid = matchedOrder['tableId']?.toString();
+      if (tid != null) {
+        for (final t in snap.tables) {
+          if (t['id']?.toString() == tid) {
+            _selectedTableName = '${t['name']}';
+            break;
+          }
+        }
+      }
+    });
+  }
+
   Future<void> _sendOrder() async {
+    if (_shift == null) {
+      _showSnack('shift.manager_shift_required'.tr());
+      return;
+    }
     if (_cart.isEmpty) {
-      setState(() => _error = 'أضف أصنافًا إلى الطلب أولاً');
+      setState(() => _error = 'pos.add_items'.tr());
       return;
     }
     if (_orderType == 'dine_in' && _selectedTableId == null) {
-      setState(() => _error = 'اختر الطاولة أولاً');
+      setState(() => _error = 'pos.select_table'.tr());
       return;
     }
     if (!_hasUnsentItems && _activeOrderId != null) {
-      setState(() => _error = 'لا توجد أصناف جديدة للإرسال');
+      setState(() => _error = 'pos.no_new_items'.tr());
       return;
     }
     setState(() {
@@ -611,7 +882,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         });
         if (res == null) return;
         _applyOrderResponse(res, markAllSent: true);
-        _showSnack('تم إرسال الطلب ${_activeOrderNo ?? ''} إلى المطبخ');
+        final sentStations = _cart.map((l) => l.prepStation).toSet();
+        final msgKey =
+            sentStations.isNotEmpty && sentStations.every((s) => s == 'direct')
+                ? 'pos.order_sent_ready'
+                : sentStations.contains('direct')
+                    ? 'pos.order_sent_mixed'
+                    : 'pos.order_sent';
+        _showSnack(msgKey.tr(namedArgs: {'orderNo': _activeOrderNo ?? ''}));
       } else {
         final newItems = <Map<String, dynamic>>[];
         for (final l in _cart) {
@@ -638,7 +916,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         });
         if (res == null) return;
         _applyOrderResponse(res, markAllSent: true);
-        _showSnack('تمت إضافة الأصناف الجديدة للطلب');
+        _showSnack('pos.items_added'.tr());
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -652,16 +930,34 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _activeOrderNo = res['orderNo'] as String? ?? _activeOrderNo;
       _activeOrderStatus = res['status'] as String? ?? _activeOrderStatus;
       if (markAllSent) {
+        final rItems = [
+          for (final e in (res['items'] as List? ?? const []))
+            Map<String, dynamic>.from(e as Map),
+        ];
+        final used = <int>{};
         for (final l in _cart) {
           l.sentQty = l.qty;
+          for (var i = 0; i < rItems.length; i++) {
+            if (used.contains(i)) continue;
+            if (rItems[i]['menuItemId'] == l.menuItemId) {
+              l.itemId = rItems[i]['id']?.toString() ?? l.itemId;
+              l.status = (rItems[i]['status'] as String?) ?? l.status;
+              used.add(i);
+              break;
+            }
+          }
         }
       }
     });
   }
 
   Future<void> _applyDiscount() async {
+    if (_shift == null) {
+      _showSnack('shift.manager_shift_required'.tr());
+      return;
+    }
     if (_activeOrderId == null) {
-      setState(() => _error = 'أرسل الطلب أولاً قبل تطبيق الخصم');
+      setState(() => _error = 'pos.send_first'.tr());
       return;
     }
     setState(() {
@@ -671,12 +967,93 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     try {
       final res = await _sendCommand(Cmd.applyDiscount, {
         'orderId': _activeOrderId,
-        'discount': _discount,
-        'discountType': 'fixed',
+        'discount': _discountType == 'complimentary' ? _subtotal : _discount,
+        'discountType': _discountType,
       });
       if (res == null) return;
       _applyOrderResponse(res);
-      _showSnack('تم تطبيق الخصم');
+      _showSnack('pos.discount_applied'.tr());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _voidItem(_CartLine line) async {
+    if (_shift == null) {
+      _showSnack('shift.manager_shift_required'.tr());
+      return;
+    }
+    if (line.itemId == null) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('pos.void_item'.tr()),
+        content: Text('pos.void_confirm'.tr(namedArgs: {
+          'name': line.name,
+        })),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('common.cancel'.tr())),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('pos.void'.tr()),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    setState(() => _busy = true);
+    try {
+      final res = await _sendCommand(Cmd.voidItem, {
+        'itemId': line.itemId,
+      });
+      if (res == null) return;
+      _applyOrderResponse(res);
+      _showSnack('pos.item_voided'.tr());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelOrder() async {
+    if (_shift == null) {
+      _showSnack('shift.manager_shift_required'.tr());
+      return;
+    }
+    if (_activeOrderId == null) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('pos.cancel_order'.tr()),
+        content: Text('pos.cancel_confirm'.tr(namedArgs: {
+          'orderNo': _activeOrderNo ?? '',
+        })),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('common.cancel'.tr())),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('pos.cancel'.tr()),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    setState(() => _busy = true);
+    try {
+      final res = await _sendCommand(Cmd.cancelOrder, {
+        'orderId': _activeOrderId,
+      });
+      if (res == null) return;
+      _applyOrderResponse(res);
+      setState(() {
+        _activeOrderId = null;
+        _activeOrderNo = null;
+        _activeOrderStatus = 'cancelled';
+      });
+      _showSnack('pos.order_cancelled'.tr());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -685,27 +1062,32 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   Future<void> _testPrint() async {
     final printSvc = ref.read(printServiceProvider);
     if (printSvc == null) {
-      _showSnack('خدمة الطباعة غير متوفرة');
+      _showSnack('order_history.print_service_unavailable'.tr());
       return;
     }
-    // Use a demo order for test print
-    final db = ref.read(databaseProvider);
-    final orders = await (db.select(db.orders)..limit(1)).get();
-    if (orders.isEmpty) {
-      _showSnack('لا توجد طلبات للطباعة التجريبية');
+    if (_activeOrderId == null) {
+      _showSnack('pos.test_print_no_orders'.tr());
       return;
     }
-    await printSvc.enqueueReceipt(orders.first.id, 'receipt_printer');
-    _showSnack('تم إرسال اختبار الطباعة');
+    if (_receiptPrinterId == null) {
+      _showSnack('pos.no_receipt_printer'.tr());
+      return;
+    }
+    await printSvc.enqueueReceipt(_activeOrderId!, _receiptPrinterId!);
+    _showSnack('pos.test_print_sent'.tr());
   }
 
   Future<void> _payOrder() async {
+    if (_shift == null) {
+      _showSnack('shift.manager_shift_required'.tr());
+      return;
+    }
     if (_activeOrderId == null) {
-      setState(() => _error = 'أرسل الطلب أولاً ثم قم بالدفع');
+      setState(() => _error = 'pos.pay_first'.tr());
       return;
     }
     if (_hasUnsentItems) {
-      setState(() => _error = 'يوجد أصناف غير مُرسلة. أرسلها قبل الدفع.');
+      setState(() => _error = 'pos.unsent_items'.tr());
       return;
     }
     final payments = await showDialog<List<Map<String, dynamic>>>(
@@ -718,12 +1100,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _error = null;
     });
     try {
-      // ensure discount synced
-      await _sendCommand(Cmd.applyDiscount, {
-        'orderId': _activeOrderId,
-        'discount': _discount,
-        'discountType': 'fixed',
-      });
+      if (_discount > 0) {
+        final discRes = await _sendCommand(Cmd.applyDiscount, {
+          'orderId': _activeOrderId,
+          'discount': _discount,
+          'discountType': 'fixed',
+        });
+        if (discRes == null) return;
+      }
       final res = await _sendCommand(Cmd.payOrder, {
         'orderId': _activeOrderId,
         'payments': payments
@@ -745,11 +1129,6 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           change: Money.format(change),
           orderId: _activeOrderId,
         );
-        // enqueue itemized thermal receipt print
-        final printSvc = ref.read(printServiceProvider);
-        if (printSvc != null && _activeOrderId != null) {
-          await printSvc.enqueueReceipt(_activeOrderId!, 'receipt_printer');
-        }
       }
       _clearCart();
     } finally {
@@ -782,7 +1161,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   children: [
                     for (final t in tables)
                       ChoiceChip(
-                        label: Text('${t.name} (${_tableStatusAr(t.status)})'),
+                        label: Text(
+                          '${tableDisplayName(t.id, t.name, ctx.locale.languageCode)} (${_tableStatusAr(t.status)})',
+                        ),
                         selected: t.id == _selectedTableId,
                         onSelected: (_) => Navigator.pop(ctx, t),
                       ),
@@ -797,11 +1178,105 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       ),
     );
     if (picked != null) {
+      await _selectTableAndLoadOrder(picked.id, picked.name);
+    }
+  }
+
+  Future<void> _selectTableAndLoadOrder(
+      String tableId, String tableName) async {
+    final res = await _sendCommand(Cmd.getOpenOrders, {});
+    if (!mounted) return;
+    Map<String, dynamic>? existing;
+    for (final raw in (res?['orders'] as List? ?? const [])) {
+      if (raw is Map && raw['tableId']?.toString() == tableId) {
+        existing = Map<String, dynamic>.from(raw);
+        break;
+      }
+    }
+    final differentTarget = _activeOrderId != null &&
+        (existing == null || existing['id'] != _activeOrderId);
+    if (differentTarget && _hasUnsentItems) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('pos.select_table'.tr()),
+          content: Text('pos.unsent_items'.tr()),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('common.cancel'.tr()),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text('common.ok'.tr()),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    _orderType = 'dine_in';
+    if (existing != null) {
+      await _loadOpenOrder(existing, tableName: tableName);
+    } else {
       setState(() {
-        _selectedTableId = picked.id;
-        _selectedTableName = picked.name;
+        _cart.clear();
+        _activeOrderId = null;
+        _activeOrderNo = null;
+        _activeOrderStatus = null;
+        _discountCtrl.text = '0';
+        _customerLabel.clear();
+        _selectedTableId = tableId;
+        _selectedTableName = tableName;
+        _orderType = 'dine_in';
+        _error = null;
       });
     }
+  }
+
+  Future<void> _showProforma() async {
+    if (_activeOrderId == null) {
+      AppToast.warning(context, 'proforma.no_order'.tr());
+      return;
+    }
+    Map<String, dynamic>? order;
+    final res = await _sendCommand(Cmd.getOpenOrders, {});
+    for (final raw in (res?['orders'] as List? ?? const [])) {
+      if (raw is Map && raw['id'] == _activeOrderId) {
+        order = Map<String, dynamic>.from(raw);
+        break;
+      }
+    }
+    if (!mounted) return;
+    order ??= {
+      'id': _activeOrderId,
+      'orderNo': _activeOrderNo,
+      'orderType': _orderType,
+      'tableId': _selectedTableId,
+      'subtotal': _subtotal,
+      'discount': _discount,
+      'service': _service,
+      'tax': _tax,
+      'total': _total,
+      'items': [
+        for (final l in _cart)
+          {
+            'id': l.itemId,
+            'menuItemId': l.menuItemId,
+            'name': l.name,
+            'price': l.price,
+            'qty': l.qty,
+            'notes': l.notes,
+            'status': l.sentQty > 0 ? l.status : 'pending',
+          },
+      ],
+    };
+    await ProformaDialog.showForOrder(
+      context,
+      ref,
+      order: order,
+      tableName: _selectedTableName,
+    );
   }
 
   Future<void> _showTableOpsBottomSheet() async {
@@ -809,13 +1284,17 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final ws = ref.read(wsClientProvider);
     final userId = ref.read(currentUserIdProvider);
     if (ws == null || userId == null) {
-      _showSnack('سجّل الدخول أولاً');
+      _showSnack('auth.login_first'.tr());
       return;
     }
     final tables = await (db.select(db.diningTables)
           ..orderBy([(t) => OrderingTerm.asc(t.name)]))
         .get();
     if (!mounted) return;
+    final lang = context.locale.languageCode;
+    final currentTableLabel = _selectedTableId == null
+        ? ''
+        : tableDisplayName(_selectedTableId!, _selectedTableName ?? '', lang);
     final result = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => Padding(
@@ -846,8 +1325,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             if (_selectedTableId != null)
               ListTile(
                 leading: const Icon(Icons.check_circle),
-                title: Text(
-                    'pos.current_table'.tr(args: [_selectedTableName ?? ''])),
+                title: Text('pos.current_table'.tr(namedArgs: {'0': currentTableLabel})),
                 onTap: () => Navigator.pop(ctx),
               ),
           ],
@@ -872,8 +1350,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       for (final t in tables)
                         if (t.id != _selectedTableId)
                           ChoiceChip(
-                            label:
-                                Text('${t.name} (${_tableStatusAr(t.status)})'),
+                            label: Text(
+                              '${tableDisplayName(t.id, t.name, ctx.locale.languageCode)} (${_tableStatusAr(t.status)})',
+                            ),
                             selected: false,
                             onSelected: (_) => Navigator.pop(ctx, t),
                           ),
@@ -894,11 +1373,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           'toTableId': picked.id,
         });
         if (res != null) {
+          if (!mounted) return;
           setState(() {
             _selectedTableId = picked.id;
             _selectedTableName = picked.name;
           });
-          _showSnack('تم نقل الطلب إلى ${picked.name}');
+          _showSnack('pos.order_moved'.tr(namedArgs: {
+            'tableName': tableDisplayName(
+                picked.id, picked.name, context.locale.languageCode)
+          }));
         }
       }
     } else if (result == 'merge') {
@@ -918,8 +1401,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       for (final t in tables)
                         if (t.id != _selectedTableId)
                           ChoiceChip(
-                            label:
-                                Text('${t.name} (${_tableStatusAr(t.status)})'),
+                            label: Text(
+                              '${tableDisplayName(t.id, t.name, ctx.locale.languageCode)} (${_tableStatusAr(t.status)})',
+                            ),
                             selected: false,
                             onSelected: (_) => Navigator.pop(ctx, t),
                           ),
@@ -942,7 +1426,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             _selectedTableName =
                 tables.firstWhere((t) => t.id == _selectedTableId).name;
           });
-          _showSnack('تم دمج الطاولات');
+          _showSnack('pos.tables_merged'.tr());
         }
       }
     } else if (result == 'split') {
@@ -962,8 +1446,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       for (final t in tables)
                         if (t.id != _selectedTableId)
                           ChoiceChip(
-                            label:
-                                Text('${t.name} (${_tableStatusAr(t.status)})'),
+                            label: Text(
+                              '${tableDisplayName(t.id, t.name, ctx.locale.languageCode)} (${_tableStatusAr(t.status)})',
+                            ),
                             selected: false,
                             onSelected: (_) => Navigator.pop(ctx, t),
                           ),
@@ -987,7 +1472,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           'itemIds': itemIds,
         });
         if (res != null) {
-          _showSnack('تم تقسيم الفاتورة إلى طلب جديد');
+          _showSnack('pos.bill_split'.tr());
         }
       }
     }
@@ -1012,19 +1497,25 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   itemCount: _cart.length,
                   itemBuilder: (context, i) {
                     final line = _cart[i];
-                    final isSel = selected.contains(line.menuItemId);
+                    final isSel = selected.contains(line.itemId ?? line.menuItemId);
                     return CheckboxListTile(
-                      title: Text(line.name),
+                      title: Text(itemDisplayName(
+                          line.menuItemId, line.name, ctx.locale.languageCode)),
                       subtitle: Text(
-                          '×${line.qty} • ${Money.format(line.lineTotal)} ج.م'),
+                          '×${line.qty} • ${'finance.amount_egp'.tr(namedArgs: {
+                            'amount': Money.format(line.lineTotal)
+                          })}'),
                       value: isSel,
-                      onChanged: (_) => setModalState(() {
-                        if (isSel) {
-                          selected.remove(line.menuItemId);
-                        } else {
-                          selected.add(line.menuItemId);
-                        }
-                      }),
+                      enabled: line.itemId != null,
+                      onChanged: line.itemId == null
+                          ? null
+                          : (_) => setModalState(() {
+                              if (isSel) {
+                                selected.remove(line.itemId);
+                              } else {
+                                selected.add(line.itemId!);
+                              }
+                            }),
                       controlAffinity: ListTileControlAffinity.leading,
                     );
                   },
@@ -1068,268 +1559,290 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     print('[POS_SCREEN] build');
     final db = ref.watch(databaseProvider);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F6F8),
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        titleSpacing: 16,
-        title: Row(
-          children: [
-            const AppLogo(size: 36),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'pos.goto_pos'.tr(),
-                  style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 18,
-                      color: Color(0xFF1A2B3C)),
+    return PopScope(
+      canPop: true,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF4F6F8),
+        appBar: AppBar(
+          elevation: 0,
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          titleSpacing: 16,
+          title: Row(
+            children: [
+              const AppLogo(size: 36),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'pos.goto_pos'.tr(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                          color: Color(0xFF1A2B3C)),
+                    ),
+                    Text(
+                      _activeOrderNo != null
+                          ? '${'pos.order_no'.tr(namedArgs: {
+                                  'orderNo': _activeOrderNo ?? ''
+                                })} • ${statusAr(_activeOrderStatus ?? 'open')}'
+                          : 'pos.new_order'.tr(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                  ],
                 ),
-                Text(
-                  _activeOrderNo != null
-                       ? 'طلب $_activeOrderNo • ${_statusAr(_activeOrderStatus ?? 'open')}'
-                      : 'طلب جديد',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'حالة الطاولات',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const TablesScreen())),
-            icon: const Icon(Icons.table_restaurant_outlined),
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: 'اختبار الطابعة',
-            onPressed: _testPrint,
-            icon: const Icon(Icons.print),
-          ),
-          IconButton(
-            tooltip: 'عمليات الطاولات',
-            onPressed: _activeOrderId == null ? null : _showTableOpsBottomSheet,
-            icon: const Icon(Icons.swap_horiz),
-          ),
-          if (_shiftLoading)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else if (_shift != null)
-            FilledButton.tonalIcon(
-              onPressed: _busy ? null : _closeShift,
-              icon: const Icon(Icons.lock_open, size: 18),
-              label: Text('shift.close_shift'.tr()),
-              style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFFDECEA),
-                  foregroundColor: const Color(0xFFB3261E)),
-            )
-          else
-            OutlinedButton.icon(
+          actions: [
+            IconButton(
+              tooltip: 'pos.table_status'.tr(),
               onPressed: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const ShiftScreen())),
-              icon: const Icon(Icons.access_time, size: 18),
-              label: Text('shift.open_shift'.tr()),
+                  MaterialPageRoute(builder: (_) => const TablesScreen())),
+              icon: const Icon(Icons.table_restaurant_outlined),
             ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: FilledButton.tonalIcon(
+            TextButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const TakeawayHandoverScreen()),
+              ),
+              icon: const Icon(Icons.takeout_dining_outlined),
+              label: Text('handover.title'.tr()),
+              style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF1A2B3C)),
+            ),
+            IconButton(
+              tooltip: 'pos.test_printer'.tr(),
+              onPressed: _testPrint,
+              icon: const Icon(Icons.print),
+            ),
+            IconButton(
+              tooltip: 'pos.table_ops'.tr(),
+              onPressed:
+                  _activeOrderId == null ? null : _showTableOpsBottomSheet,
+              icon: const Icon(Icons.swap_horiz),
+            ),
+            if (ref.watch(currentUserRoleProvider) == 'manager') ...[
+              if (!_shiftLoading && _shift != null)
+                IconButton(
+                  tooltip: 'shift.close_shift'.tr(),
+                  onPressed: _busy ? null : _closeShift,
+                  icon: const Icon(Icons.lock_open, color: Color(0xFFB3261E)),
+                )
+              else
+                IconButton(
+                  tooltip: 'shift.open_shift'.tr(),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ShiftScreen()),
+                  ).then((_) {
+                    if (mounted) _loadShift();
+                  }),
+                  icon: const Icon(Icons.access_time),
+                ),
+              IconButton(
+                tooltip: 'manager.dashboard_title'.tr(),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ManagerScreen()),
+                ).then((_) {
+                  if (mounted) _loadShift();
+                }),
+                icon: const Icon(Icons.dashboard_outlined),
+              ),
+            ],
+            if (ref.watch(currentUserRoleProvider) == 'manager')
+              IconButton(
+                tooltip: 'settings.title'.tr(),
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const RestaurantSettingsScreen())),
+                icon: const Icon(Icons.settings_outlined),
+              ),
+            const LanguageMenuButton(),
+            IconButton(
+              tooltip: 'pos.devices'.tr(),
               onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
                       builder: (_) => const PendingDevicesScreen())),
-              icon: const Icon(Icons.devices_outlined, size: 18),
-              label: Text('pos.devices'.tr()),
+              icon: const Icon(Icons.devices_outlined),
             ),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (_error != null)
-            Material(
-              color: const Color(0xFFFFECEC),
-              child: Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                child: Row(children: [
-                  const Icon(Icons.error_outline,
-                      color: Color(0xFFB3261E), size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: Text(_error!,
-                          style: const TextStyle(color: Color(0xFFB3261E)))),
-                  IconButton(
-                      onPressed: () => setState(() => _error = null),
-                      icon: const Icon(Icons.close,
-                          size: 18, color: Color(0xFFB3261E)))
-                ]),
+            const SessionActions(),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: Column(
+          children: [
+            if (_error != null)
+              Material(
+                color: const Color(0xFFFFECEC),
+                child: Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(children: [
+                    const Icon(Icons.error_outline,
+                        color: Color(0xFFB3261E), size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: Text(_error!,
+                            style: const TextStyle(color: Color(0xFFB3261E)))),
+                    IconButton(
+                        onPressed: () => setState(() => _error = null),
+                        icon: const Icon(Icons.close,
+                            size: 18, color: Color(0xFFB3261E)))
+                  ]),
+                ),
               ),
-            ),
-          if (_shift != null)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF3E0),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFB26A00)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.access_time,
-                      color: Color(0xFFB26A00), size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cartWidth = constraints.maxWidth >= 1280
+                        ? 400.0
+                        : (constraints.maxWidth * 0.34)
+                            .clamp(280.0, 380.0)
+                            .toDouble();
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('shift.shift_open_status'.tr(),
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700, fontSize: 14)),
-                        const SizedBox(height: 2),
-                        Text(
-                            'الافتتاحي: ${Money.format(_shift!['openingCash'] as int)} ج.م • فتحت في ${_shift!['openedAt']}',
-                            style: TextStyle(
-                                fontSize: 12, color: Colors.grey.shade700)),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              buildTopFilters(db),
+                              const SizedBox(height: 10),
+                              buildCategoryBar(db),
+                              const SizedBox(height: 10),
+                              Expanded(child: buildMenuGrid(db)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        SizedBox(
+                          width: cartWidth,
+                          child: buildCartPanel(),
+                        ),
                       ],
-                    ),
-                  ),
-                  Text('shift.close_from_above'.tr(),
-                      style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFFB26A00),
-                          fontWeight: FontWeight.w600)),
-                ],
+                    );
+                  },
+                ),
               ),
             ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // LEFT: menu
-                  Expanded(
-                    flex: 7,
-                    child: Column(
-                      children: [
-                        _buildTopFilters(db),
-                        const SizedBox(height: 10),
-                        _buildCategoryBar(db),
-                        const SizedBox(height: 10),
-                        Expanded(child: _buildMenuGrid(db)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  // RIGHT: cart
-                  SizedBox(
-                    width: 420,
-                    child: _buildCartPanel(),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildTopFilters(AppDatabase db) {
+  Widget buildTopFilters(AppDatabase db) {
+    final lang = context.locale.languageCode;
+    final tableLabel = _selectedTableId == null
+        ? null
+        : tableDisplayName(_selectedTableId!, _selectedTableName ?? '', lang);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: const Color(0xFFE6E9EE))),
-      child: Row(
-        children: [
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(
-                  value: 'dine_in',
-                  label: Text('pos.dine_in'.tr()),
-                  icon: Icon(Icons.table_restaurant_outlined)),
-              ButtonSegment(
-                  value: 'takeaway',
-                  label: Text('pos.takeaway'.tr()),
-                  icon: Icon(Icons.shopping_bag_outlined)),
-            ],
-            selected: {_orderType},
-            onSelectionChanged: _activeOrderId != null
-                ? null
-                : (s) => setState(() {
-                      _orderType = s.first;
-                      _error = null;
-                    }),
-          ),
-          const SizedBox(width: 12),
-          if (_orderType == 'dine_in')
-            OutlinedButton.icon(
-              onPressed: _activeOrderId == null ? _pickTable : null,
-              icon: const Icon(Icons.event_seat_outlined),
-              label: Text(_selectedTableName ?? 'اختر الطاولة'),
-            )
-          else
+      child: LayoutBuilder(builder: (context, constraints) {
+        final maxW = constraints.maxWidth;
+        final inputWidth = maxW < 260 ? maxW : 260.0;
+        final tableBtnMaxW = (maxW - 8).clamp(120.0, 280.0).toDouble();
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                    value: 'dine_in',
+                    label: Text('pos.dine_in'.tr(),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    icon: Icon(Icons.table_restaurant_outlined)),
+                ButtonSegment(
+                    value: 'takeaway',
+                    label: Text('pos.takeaway'.tr(),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    icon: Icon(Icons.shopping_bag_outlined)),
+              ],
+              selected: {_orderType},
+              onSelectionChanged: _activeOrderId != null
+                  ? null
+                  : (s) => setState(() {
+                        _orderType = s.first;
+                        _error = null;
+                      }),
+            ),
+            if (_orderType == 'dine_in')
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: tableBtnMaxW),
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _pickTable,
+                  icon: const Icon(Icons.event_seat_outlined),
+                  label: Text(tableLabel ?? 'pos.table_not_selected'.tr(),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              )
+            else
+              SizedBox(
+                width: inputWidth,
+                child: TextField(
+                  controller: _customerLabel,
+                  enabled: _activeOrderId == null,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'pos.customer_name'.tr(),
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
+                ),
+              ),
             SizedBox(
-              width: 220,
+              width: inputWidth,
               child: TextField(
-                controller: _customerLabel,
-                enabled: _activeOrderId == null,
-                decoration: const InputDecoration(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
                   isDense: true,
-                  labelText: 'اسم العميل (اختياري)',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.person_outline),
+                  hintText: 'pos.search_hint'.tr(),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _search.clear();
+                            setState(() {});
+                          }),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFB),
                 ),
               ),
             ),
-          const Spacer(),
-          SizedBox(
-            width: 280,
-            child: TextField(
-              controller: _search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'بحث عن صنف...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _search.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _search.clear();
-                          setState(() {});
-                        }),
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                filled: true,
-                fillColor: const Color(0xFFF8FAFB),
-              ),
-            ),
-          ),
-        ],
-      ),
+          ],
+        );
+      }),
     );
   }
 
-  Widget _buildCategoryBar(AppDatabase db) {
+  Widget buildCategoryBar(AppDatabase db) {
+    final lang = context.locale.languageCode;
     return SizedBox(
       height: 46,
       child: StreamBuilder<List<Category>>(
@@ -1353,7 +1866,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
                   child: ChoiceChip(
-                    label: Text(c.name),
+                    label: Text(categoryDisplayName(c.id, c.name, lang)),
                     selected: _selectedCategoryId == c.id,
                     onSelected: (_) =>
                         setState(() => _selectedCategoryId = c.id),
@@ -1366,7 +1879,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     );
   }
 
-  Widget _buildMenuGrid(AppDatabase db) {
+  Widget buildMenuGrid(AppDatabase db) {
+    final lang = context.locale.languageCode;
     final q = _search.text.trim().toLowerCase();
     return StreamBuilder<List<MenuItem>>(
       stream: (db.select(db.menuItems)
@@ -1380,21 +1894,25 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               items.where((i) => i.categoryId == _selectedCategoryId).toList();
         }
         if (q.isNotEmpty) {
-          items = items.where((i) => i.name.toLowerCase().contains(q)).toList();
+          items = items
+              .where((i) =>
+                  i.name.toLowerCase().contains(q) ||
+                  itemDisplayName(i.id, i.name, lang).toLowerCase().contains(q))
+              .toList();
         }
         if (items.isEmpty) {
           return _EmptyState(
             icon: Icons.restaurant_menu_outlined,
-            title: 'لا توجد أصناف',
+            title: 'pos.no_items_title'.tr(),
             subtitle: q.isEmpty
-                ? 'أضف الأصناف من الإعدادات لبدء البيع'
-                : 'لا توجد نتائج مطابقة للبحث',
+                ? 'pos.no_items_sub_default'.tr()
+                : 'pos.no_items_sub_search'.tr(),
           );
         }
         return GridView.builder(
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 220,
-            mainAxisExtent: 170,
+            mainAxisExtent: 184,
             crossAxisSpacing: 10,
             mainAxisSpacing: 10,
           ),
@@ -1412,7 +1930,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     );
   }
 
-  Widget _buildCartPanel() {
+  Widget buildCartPanel() {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1437,6 +1955,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text('pos.current_order'.tr(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style:
                           TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 ),
@@ -1444,7 +1964,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   TextButton.icon(
                     onPressed: _busy ? null : _clearCart,
                     icon: const Icon(Icons.delete_outline, size: 18),
-                    label: Text('pos.clear_cart'.tr()),
+                    label: Text('pos.clear_cart'.tr(),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                     style: TextButton.styleFrom(
                         foregroundColor: Colors.red.shade700),
                   ),
@@ -1460,7 +1981,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   color: const Color(0xFFEAF6EE),
                   borderRadius: BorderRadius.circular(10)),
               child: Text(
-                  'الطلب مفتوح: ${_activeOrderNo ?? ''} • يمكنك إضافة أصناف ثم الإرسال',
+                  'pos.order_open'
+                      .tr(namedArgs: {'orderNo': _activeOrderNo ?? ''}),
                   style: const TextStyle(
                       color: Color(0xFF1E6F43),
                       fontSize: 12,
@@ -1468,26 +1990,28 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             ),
           Expanded(
             child: _cart.isEmpty
-                ? const _EmptyState(
+                ? _EmptyState(
                     icon: Icons.shopping_cart_outlined,
-                    title: 'السلة فارغة',
-                    subtitle: 'اختر الأصناف من القائمة لإضافتها',
+                    title: 'pos.empty_cart_title'.tr(),
+                    subtitle: 'pos.empty_cart_sub'.tr(),
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.all(12),
                     itemCount: _cart.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (context, i) => _buildCartLine(_cart[i]),
+                    itemBuilder: (context, i) => buildCartLine(_cart[i]),
                   ),
           ),
-          _buildTotalsAndActions(),
+          buildTotalsAndActions(),
         ],
       ),
     );
   }
 
-  Widget _buildCartLine(_CartLine line) {
+  Widget buildCartLine(_CartLine line) {
     final locked = line.sentQty >= line.qty;
+    final displayName = itemDisplayName(
+        line.menuItemId, line.name, context.locale.languageCode);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -1500,26 +2024,70 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 Row(
                   children: [
                     Expanded(
-                        child: Text(line.name,
+                        child: Text(displayName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style:
                                 const TextStyle(fontWeight: FontWeight.w600))),
                     if (line.sentQty > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                            color: const Color(0xFFE8F1F4),
-                            borderRadius: BorderRadius.circular(6)),
-                        child: Text('pos.line_sent'.tr(),
-                            style: TextStyle(
-                                fontSize: 10, color: Color(0xFF1F4E5F))),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                              color: const Color(0xFFE8F1F4),
+                              borderRadius: BorderRadius.circular(6)),
+                          child: Text(itemStatusLabel(line.status),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 10,
+                                  color: Color(0xFF1F4E5F),
+                                  fontWeight: FontWeight.w700)),
+                        ),
                       ),
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text('${Money.format(line.price)} ج.م',
-                    style:
-                        TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                Row(
+                  children: [
+                    Text(
+                        'finance.amount_egp'
+                            .tr(namedArgs: {'amount': Money.format(line.price)}),
+                        style: TextStyle(
+                            fontSize: 12, color: Colors.grey.shade600)),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: line.prepStation == 'direct'
+                            ? const Color(0xFFE6F5EC)
+                            : line.prepStation == 'drinks'
+                                ? const Color(0xFFE3F2FD)
+                                : const Color(0xFFFFF3E0),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        (line.prepStation == 'direct'
+                                ? 'pos.station_direct'
+                                : line.prepStation == 'drinks'
+                                    ? 'pos.station_drinks'
+                                    : 'pos.station_kitchen')
+                            .tr(),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: line.prepStation == 'direct'
+                              ? const Color(0xFF2E7D32)
+                              : line.prepStation == 'drinks'
+                                  ? const Color(0xFF1565C0)
+                                  : const Color(0xFFE65100),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 if (line.modifiers.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Wrap(
@@ -1534,7 +2102,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                             color: const Color(0xFFF3E9F2),
                             borderRadius: BorderRadius.circular(6)),
                         child: Text(
-                          'تعديل: $optName${Money.format(e.value)}',
+                          'pos.price_adjustment'.tr(namedArgs: {
+                            'sign': optName,
+                            'amount': Money.format(e.value)
+                          }),
                           style: const TextStyle(
                               fontSize: 10,
                               color: Color(0xFFAD1457),
@@ -1553,22 +2124,26 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                         style: TextStyle(
                             fontSize: 11, color: Colors.orange.shade800)),
                   ),
-                Row(
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     InkWell(
                       onTap: () => _editNotes(line),
                       child: Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                            line.notes == null ? '+ ملاحظة' : 'تعديل الملاحظة',
+                            line.notes == null
+                                ? 'pos.add_note'.tr()
+                                : 'pos.edit_note'.tr(),
                             style: const TextStyle(
                                 fontSize: 11,
                                 color: Color(0xFF1F4E5F),
                                 fontWeight: FontWeight.w600)),
                       ),
                     ),
-                    if (line.sentQty == 0) ...[
-                      const SizedBox(width: 12),
+                    if (line.sentQty == 0)
                       InkWell(
                         onTap: () => _removeLine(line),
                         child: Padding(
@@ -1580,7 +2155,18 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                   fontWeight: FontWeight.w600)),
                         ),
                       ),
-                    ]
+                    if (line.sentQty > 0 && line.itemId != null)
+                      InkWell(
+                        onTap: () => _voidItem(line),
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 4),
+                          child: Text('pos.void_line'.tr(),
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFFB3261E),
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ),
                   ],
                 )
               ],
@@ -1610,10 +2196,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           SizedBox(
-            width: 72,
+            width: 64,
             child: Text(Money.format(line.lineTotal),
+                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.end,
                 style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
@@ -1622,7 +2209,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     );
   }
 
-  Widget _buildTotalsAndActions() {
+  Widget buildTotalsAndActions() {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: const BoxDecoration(
@@ -1632,22 +2219,60 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       ),
       child: Column(
         children: [
-          _totalRow('الإجمالي الفرعي', Money.format(_subtotal)),
+          totalRow('pos.subtotal'.tr(), Money.format(_subtotal)),
           const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
-                child: Text('${'pos.discount'.tr()} ج.م',
+                child: Text('pos.discount'.tr(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: Color(0xFF5A6A7A))),
               ),
+              const SizedBox(width: 6),
               SizedBox(
                 width: 110,
+                height: 36,
+                child: DropdownButton<String>(
+                  value: _discountType,
+                  isDense: true,
+                  items: [
+                    DropdownMenuItem(
+                        value: 'fixed',
+                        child: Text('pos.discount_fixed'.tr(),
+                            overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(
+                        value: 'percent',
+                        child: Text('pos.discount_percent'.tr(),
+                            overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(
+                        value: 'complimentary',
+                        child: Text('pos.discount_complimentary'.tr(),
+                            overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: _busy || _activeOrderId == null
+                      ? null
+                      : (v) {
+                          if (v == null) return;
+                          setState(() => _discountType = v);
+                          if (v == 'complimentary') {
+                            _discountCtrl.text = Money.format(_subtotal);
+                          } else if (_discountType == 'complimentary') {
+                            _discountCtrl.text = '0';
+                          }
+                        },
+                ),
+              ),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 96,
                 height: 36,
                 child: TextField(
                   controller: _discountCtrl,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textAlign: TextAlign.center,
+                  enabled: _discountType != 'complimentary',
                   decoration: const InputDecoration(
                       isDense: true,
                       border: OutlineInputBorder(),
@@ -1657,30 +2282,43 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   onChanged: (_) => setState(() {}),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 36),
+                ),
                 onPressed:
                     (_busy || _activeOrderId == null) ? null : _applyDiscount,
-                child: Text('pos.apply'.tr()),
+                child: Text('pos.apply'.tr(),
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ],
           ),
-          if (_service > 0) _totalRow('الخدمة', Money.format(_service)),
-          _totalRow('الضريبة (مشمولة)', Money.format(_tax), muted: true),
+          if (_service > 0)
+            totalRow('pos.service'.tr(), Money.format(_service)),
+          totalRow('pos.tax_included'.tr(), Money.format(_tax), muted: true),
           const Divider(height: 18),
           Row(
             children: [
               Expanded(
                   child: Text('pos.grand_total'.tr(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 18, fontWeight: FontWeight.w800))),
-              Text(
-                  'finance.amount_egp'
-                      .tr(namedArgs: {'amount': Money.format(_total)}),
-                  style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1F4E5F))),
+              Flexible(
+                child: Text(
+                    'finance.amount_egp'
+                        .tr(namedArgs: {'amount': Money.format(_total)}),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1F4E5F))),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -1690,7 +2328,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _busy ? null : _newOrder,
                   icon: const Icon(Icons.add_circle_outline),
-                  label: const Text('طلب جديد'),
+                  label: Text('pos.new_order'.tr(),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   style:
                       OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
                 ),
@@ -1700,7 +2339,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _busy ? null : _showOpenOrders,
                   icon: const Icon(Icons.list_alt_outlined),
-                  label: const Text('الطلبات المفتوحة'),
+                  label: Text('pos.open_orders'.tr(),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   style:
                       OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
                 ),
@@ -1714,9 +2354,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 child: OutlinedButton.icon(
                   onPressed: (_busy || _cart.isEmpty) ? null : _sendOrder,
                   icon: const Icon(Icons.send_outlined),
-                  label: Text(_activeOrderId == null
-                      ? 'إرسال للمطبخ'
-                      : 'إرسال الإضافات'),
+                  label: Text(
+                      _activeOrderId == null
+                          ? 'pos.send_order'.tr()
+                          : 'pos.send_additions'.tr(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                   style:
                       OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                 ),
@@ -1733,13 +2376,39 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.payments_outlined),
-                  label: Text('pos.pay'.tr()),
+                  label: Text('pos.pay'.tr(),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 48),
                       backgroundColor: const Color(0xFF1F4E5F)),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: (_busy || _activeOrderId == null) ? null : _cancelOrder,
+              icon: const Icon(Icons.cancel_outlined),
+              label: Text('pos.cancel_order'.tr(),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 42),
+                foregroundColor: const Color(0xFFB3261E),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _showProforma,
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text('proforma.button'.tr(),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
@@ -1751,7 +2420,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     );
   }
 
-  Widget _totalRow(String label, String value, {bool muted = false}) {
+  Widget totalRow(String label, String value, {bool muted = false}) {
     final style = TextStyle(
         color: muted ? const Color(0xFF7A8794) : const Color(0xFF334155),
         fontSize: muted ? 12 : 13);
@@ -1766,7 +2435,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     );
   }
 
-  String _statusAr(String s) => switch (s) {
+  String statusAr(String s) => switch (s) {
         'open' => 'pos.order_status_open'.tr(),
         'paid' => 'pos.order_status_paid'.tr(),
         'cancelled' => 'pos.order_status_cancelled'.tr(),
@@ -1797,20 +2466,17 @@ class _MenuItemCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(10)),
               child: SizedBox(
                 height: 80,
                 width: double.infinity,
-                child: item.imageUrl != null && item.imageUrl!.isNotEmpty
-                    ? Image.asset(
-                        item.imageUrl!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const Icon(Icons.restaurant,
-                                color: Color(0xFF1F4E5F), size: 32),
-                      )
-                    : const Icon(Icons.restaurant,
-                        color: Color(0xFF1F4E5F), size: 32),
+                child: MenuItemImage(
+                  imageUrl: item.imageUrl,
+                  fit: BoxFit.cover,
+                  borderRadius: BorderRadius.zero,
+                  iconSize: 32,
+                ),
               ),
             ),
             const Spacer(),
@@ -1819,7 +2485,9 @@ class _MenuItemCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(item.name,
+                  Text(
+                      itemDisplayName(
+                          item.id, item.name, context.locale.languageCode),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1912,7 +2580,9 @@ class _PaymentDialogState extends State<_PaymentDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('pos.total_required'.tr(namedArgs: {'total': Money.format(widget.total)}),
+            Text(
+                'pos.total_required'
+                    .tr(namedArgs: {'total': Money.format(widget.total)}),
                 style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
@@ -1976,7 +2646,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
               );
             }),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 onPressed: _addRow,
                 icon: const Icon(Icons.add),
@@ -2007,10 +2677,12 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                 children: [
                   Text(
                     _remaining > 0
-                        ? 'pos.remaining'.tr(namedArgs: {'remaining': Money.format(_remaining)})
+                        ? 'pos.remaining'.tr(
+                            namedArgs: {'remaining': Money.format(_remaining)})
                         : _remaining < 0
-                            ? 'pos.change_for_customer'.tr(
-                                namedArgs: {'change': Money.format(-_remaining)})
+                            ? 'pos.change_for_customer'.tr(namedArgs: {
+                                'change': Money.format(-_remaining)
+                              })
                             : 'pos.covered'.tr(),
                     style: TextStyle(
                       fontWeight: FontWeight.w800,

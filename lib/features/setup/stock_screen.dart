@@ -69,7 +69,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
         'payload': {
           'ingredientId': ingredientId,
           'delta': delta,
-          'reason': type == 'in' ? 'إضافة مخزون' : 'صرف مخزون',
+          'reason': type == 'in' ? 'stock.add'.tr() : 'stock.deduct'.tr(),
         },
       }),
       reqId,
@@ -89,12 +89,12 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('stock.edit_stock'.tr(args: [ing['name']])),
+        title: Text('stock.edit_stock'.tr(namedArgs: {'0': ing['name']})),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('stock.current_stock'
-                .tr(args: [ing['currentStock'], ing['unit']])),
+                .tr(namedArgs: {'0': ing['currentStock'], '1': ing['unit']})),
             const SizedBox(height: 12),
             TextField(
               controller: ctrl,

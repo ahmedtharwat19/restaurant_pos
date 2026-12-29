@@ -10,18 +10,24 @@ class LanguageScreen extends StatelessWidget {
     // ignore: avoid_print
     print('[LANGUAGE] build');
     return Scaffold(
-        appBar: AppBar(title: Row(children: [const AppLogo(size: 32), const SizedBox(width: 10), Text('language.title'.tr())])),
-        body: ListView(children: [
-          _tile(context, L10n.arabic, 'language.arabic'.tr()),
-          _tile(context, L10n.english, 'language.english'.tr()),
-        ]),
-      );
+      appBar: AppBar(
+          title: Row(children: [
+        const AppLogo(size: 32),
+        const SizedBox(width: 10),
+        Text('language.title'.tr())
+      ])),
+      body: ListView(children: [
+        _tile(context, L10n.arabic, 'language.arabic'.tr()),
+        _tile(context, L10n.english, 'language.english'.tr()),
+      ]),
+    );
   }
+
   Widget _tile(BuildContext context, Locale locale, String label) => ListTile(
         title: Text(label),
         trailing: context.locale == locale
             ? const Icon(Icons.check_circle, color: Colors.green)
             : null,
-        onTap: () => context.setLocale(locale),
+        onTap: () => L10n.applyUserLocale(context, locale),
       );
 }

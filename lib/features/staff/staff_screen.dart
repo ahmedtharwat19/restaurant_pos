@@ -130,6 +130,10 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                         child: Text('staff.role_kds'.tr()),
                       ),
                       DropdownMenuItem(
+                        value: 'handover',
+                        child: Text('staff.role_handover'.tr()),
+                      ),
+                      DropdownMenuItem(
                         value: 'accountant',
                         child: Text('staff.role_accountant'.tr()),
                       ),
@@ -232,7 +236,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
     if (existing == null) {
       try {
         await LicenseService(db).ensureUserSlotAvailable();
-      }       on StateError catch (e) {
+      } on StateError catch (e) {
         if (mounted) {
           AppToast.error(context, e.message.tr());
         }
@@ -296,6 +300,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
         'waiter' => 'staff.role_waiter'.tr(),
         'kds' => 'staff.role_kds'.tr(),
         'chef' => 'staff.role_chef'.tr(),
+        'handover' => 'staff.role_handover'.tr(),
         'accountant' => 'staff.role_accountant'.tr(),
         _ => role,
       };
@@ -339,7 +344,8 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
             child: StreamBuilder<List<User>>(
               stream: (db.select(
                 db.users,
-              )..orderBy([(t) => OrderingTerm.asc(t.name)])).watch(),
+              )..orderBy([(t) => OrderingTerm.asc(t.name)]))
+                  .watch(),
               builder: (context, snap) {
                 var users = snap.data ?? const <User>[];
                 if (_q.isNotEmpty) {

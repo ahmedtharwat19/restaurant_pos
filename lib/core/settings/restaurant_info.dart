@@ -1,19 +1,27 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 import '../db/app_database.dart';
 
 /// Restaurant data stored in settings table (editable by manager).
 class RestaurantInfo {
-  const RestaurantInfo({
+  RestaurantInfo({
     this.name = '',
     this.address = '',
     this.phone = '',
     this.taxNumber = '',
-    this.receiptFooter = 'شكرا لزيارتكم',
+    String? receiptFooter,
     this.currency = 'EGP',
-  });
+  }) : receiptFooter = receiptFooter ?? _defaultFooter;
+
+  static String get _defaultFooter {
+    const key = 'settings.default_receipt_footer';
+    // `.trExists()` avoids the "key not found" warning in unit tests that
+    // call core helpers before EasyLocalization has loaded its assets.
+    return key.trExists() ? key.tr() : 'Thank you for visiting';
+  }
 
   final String name, address, phone, taxNumber, receiptFooter, currency;
 
@@ -31,7 +39,7 @@ class RestaurantInfo {
       address: await get('restaurantAddress', ''),
       phone: await get('restaurantPhone', ''),
       taxNumber: await get('taxNumber', ''),
-      receiptFooter: await get('receiptFooter', 'شكرا لزيارتكم'),
+      receiptFooter: await get('receiptFooter', _defaultFooter),
       currency: await get('currency', 'EGP'),
     );
   }

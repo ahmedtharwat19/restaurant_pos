@@ -60,6 +60,9 @@ class Categories extends Table {
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   TextColumn get printerId => text().nullable()();
 
+  /// Where items of this category are prepared: kitchen | drinks | direct.
+  TextColumn get prepStation => text().withDefault(const Constant('kitchen'))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -74,6 +77,9 @@ class MenuItems extends Table {
   IntColumn get cost => integer().withDefault(const Constant(0))();
   IntColumn get taxRate => integer().withDefault(const Constant(1400))(); // bp
   BoolColumn get isAvailable => boolean().withDefault(const Constant(true))();
+
+  /// Optional per-item station override (kitchen | drinks | direct); null = category.
+  TextColumn get prepStation => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -101,6 +107,13 @@ class Orders extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get closedAt => dateTime().nullable()();
+  // Takeaway handover coordination & audit (all nullable — additive v9).
+  TextColumn get claimedBy => text().nullable()();
+  TextColumn get claimedByName => text().nullable()();
+  DateTimeColumn get claimedAt => dateTime().nullable()();
+  TextColumn get handedOverBy => text().nullable()();
+  TextColumn get handedOverByName => text().nullable()();
+  DateTimeColumn get handedOverAt => dateTime().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -115,10 +128,14 @@ class OrderItems extends Table {
   IntColumn get taxRateSnapshot => integer()(); // bp
   IntColumn get qty => integer()();
   TextColumn get notes => text().nullable()();
-  IntColumn get costSnapshot => integer().withDefault(const Constant(0))(); // تكلفة المكونات لهذا العنصر وقت البيع
+  IntColumn get costSnapshot => integer()
+      .withDefault(const Constant(0))(); // تكلفة المكونات لهذا العنصر وقت البيع
   TextColumn get status => text().withDefault(const Constant('pending'))();
   DateTimeColumn get sentAt => dateTime().nullable()();
   DateTimeColumn get readyAt => dateTime().nullable()();
+  TextColumn get servedBy => text().nullable()();
+  TextColumn get servedByName => text().nullable()();
+  DateTimeColumn get servedAt => dateTime().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -282,10 +299,14 @@ class AppMetaTable extends Table {
 class Ingredients extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();
-  TextColumn get unit => text().withDefault(const Constant('جرام'))(); // جرام, قطعة, ملليلتر
-  IntColumn get costPerUnit => integer().withDefault(const Constant(0))(); // بالقرش لكل وحدة
-  IntColumn get currentStock => integer().withDefault(const Constant(0))(); // المخزون الحالي بالوحدة
-  IntColumn get minStock => integer().withDefault(const Constant(0))(); // حد التنبيه
+  TextColumn get unit =>
+      text().withDefault(const Constant('جرام'))(); // جرام, قطعة, ملليلتر
+  IntColumn get costPerUnit =>
+      integer().withDefault(const Constant(0))(); // بالقرش لكل وحدة
+  IntColumn get currentStock =>
+      integer().withDefault(const Constant(0))(); // المخزون الحالي بالوحدة
+  IntColumn get minStock =>
+      integer().withDefault(const Constant(0))(); // حد التنبيه
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -310,8 +331,10 @@ class RecipeItems extends Table {
 
 class AuditLogs extends Table {
   TextColumn get id => text()();
-  TextColumn get action => text()(); // discount, void, refund, price_change, settings_update, create_order, close_shift, etc.
-  TextColumn get entityType => text()(); // order, item, menu_item, setting, shift
+  TextColumn get action =>
+      text()(); // discount, void, refund, price_change, settings_update, create_order, close_shift, etc.
+  TextColumn get entityType =>
+      text()(); // order, item, menu_item, setting, shift
   TextColumn get entityId => text().nullable()();
   TextColumn get userId => text()();
   TextColumn get userName => text().nullable()();
@@ -344,7 +367,8 @@ class ModifierOptions extends Table {
   TextColumn get id => text()();
   TextColumn get groupId => text().references(ModifierGroups, #id)();
   TextColumn get name => text()(); // مثال: كبير، صغير، إضافة جبنة، بدون بصل
-  IntColumn get priceAdjustment => integer().withDefault(const Constant(0))(); // بالقرش، يمكن أن يكون سالبًا
+  IntColumn get priceAdjustment =>
+      integer().withDefault(const Constant(0))(); // بالقرش، يمكن أن يكون سالبًا
   BoolColumn get isDefault => boolean().withDefault(const Constant(false))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
@@ -365,7 +389,8 @@ class OrderItemModifiers extends Table {
   TextColumn get id => text()();
   TextColumn get orderItemId => text().references(OrderItems, #id)();
   TextColumn get modifierOptionId => text().references(ModifierOptions, #id)();
-  IntColumn get priceAdjustment => integer().withDefault(const Constant(0))(); // بالقرش وقت الإضافة
+  IntColumn get priceAdjustment =>
+      integer().withDefault(const Constant(0))(); // بالقرش وقت الإضافة
 
   @override
   Set<Column> get primaryKey => {id};

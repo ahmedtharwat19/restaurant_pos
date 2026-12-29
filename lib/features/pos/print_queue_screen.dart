@@ -99,11 +99,16 @@ class _PrintQueueScreenState extends ConsumerState<PrintQueueScreen> {
                           children: [
                             Text(
                               'print_queue.status'
-                                  .tr(args: [j['status'], j['retries']]),
+                                  .tr(namedArgs: {
+                                    '0': j['status'],
+                                    '1': j['retries'],
+                                  }),
                             ),
                             if (j['orderId'] != null)
                               Text(
-                                'print_queue.order'.tr(args: [j['orderId']]),
+                                'print_queue.order'.tr(namedArgs: {
+                                  '0': j['orderId'],
+                                }),
                                 style: const TextStyle(fontSize: 11),
                               ),
                           ],

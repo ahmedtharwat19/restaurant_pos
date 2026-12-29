@@ -302,10 +302,10 @@ class _MobileScannerScreenState extends ConsumerState<MobileScannerScreen>
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      'mobile_scanner.price'.tr(args: [
-                                        Money.format(
+                                      'mobile_scanner.price'.tr(namedArgs: {
+                                        '0': Money.format(
                                             _lookupResult!['price'] as int)
-                                      ]),
+                                      }),
                                       style: const TextStyle(fontSize: 14),
                                     ),
                                     if (_lookupResult!['barcode'] != null)

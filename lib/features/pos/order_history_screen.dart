@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap.dart';
+import '../../core/localization/entity_names.dart';
 import '../../core/utils/money.dart';
 import '../../core/utils/toast.dart';
 
@@ -34,22 +35,40 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
     final printers = await (db.select(db.printers)
           ..where((t) => t.type.equals('network')))
         .get();
+    final tables = await db.select(db.diningTables).get();
+    final tableNames = {for (final t in tables) t.id: t.name};
+    final allItems = await db.select(db.orderItems).get();
     if (!mounted) return;
     setState(() {
-      _orders = orders.map((o) => {
-        'id': o.id,
-        'orderNo': o.orderNo,
-        'orderType': o.orderType,
-        'tableId': o.tableId,
-        'total': o.total,
-        'createdAt': o.createdAt,
-        'status': o.status,
+      _orders = orders.map((o) {
+        final items = [
+          for (final it in allItems)
+            if (it.orderId == o.id && it.status != 'cancelled')
+              {
+                'menuItemId': it.menuItemId,
+                'name': it.nameSnapshot,
+                'qty': it.qty,
+              },
+        ];
+        return {
+          'id': o.id,
+          'orderNo': o.orderNo,
+          'orderType': o.orderType,
+          'tableId': o.tableId,
+          'tableName': o.tableId == null ? null : tableNames[o.tableId],
+          'total': o.total,
+          'createdAt': o.createdAt,
+          'status': o.status,
+          'items': items,
+        };
       }).toList();
-      _printers = printers.map((p) => {
-        'id': p.id,
-        'name': p.name,
-        'address': p.address,
-      }).toList();
+      _printers = printers
+          .map((p) => {
+                'id': p.id,
+                'name': p.name,
+                'address': p.address,
+              })
+          .toList();
       _loading = false;
     });
   }
@@ -59,11 +78,38 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
       AppToast.warning(context, 'order_history.no_printer'.tr());
       return;
     }
-    final printerId = _printers.first['id'] as String;
     final printSvc = ref.read(printServiceProvider);
     if (printSvc == null) {
       AppToast.error(context, 'order_history.print_service_unavailable'.tr());
       return;
+    }
+    String? printerId;
+    if (_printers.length == 1) {
+      printerId = _printers.first['id'] as String;
+    } else {
+      printerId = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('order_history.select_printer'.tr()),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final p in _printers)
+                ListTile(
+                  title: Text(p['name'] as String),
+                  subtitle: Text(p['address'] as String? ?? ''),
+                  onTap: () => Navigator.pop(ctx, p['id'] as String),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('common.cancel'.tr())),
+          ],
+        ),
+      );
+      if (printerId == null) return;
     }
     try {
       await printSvc.enqueueReceipt(orderId, printerId);
@@ -77,6 +123,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.locale.languageCode;
     if (_loading) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
@@ -84,7 +131,11 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text('order_history.title'.tr()),
+        title: Text(
+          'order_history.title'.tr(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -108,11 +159,25 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                 final total = Money.format(o['total'] as int);
                 final created = (o['createdAt'] as DateTime);
                 final table = o['tableId'] as String?;
+                final tableLabel = table == null
+                    ? null
+                    : tableDisplayName(
+                        table,
+                        (o['tableName'] as String?) ?? '',
+                        lang,
+                      );
+                final items = (o['items'] as List? ?? const []);
                 return Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   child: ListTile(
                     leading: const Icon(Icons.receipt, color: Colors.blueGrey),
-                    title: Text('${'order_history.order_no'.tr()}: ${o['orderNo']}'),
+                    title: Text(
+                      '${'order_history.order_no'.tr()}: ${o['orderNo']}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    isThreeLine: true,
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -121,13 +186,27 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                           '${created.hour.toString().padLeft(2, '0')}:${created.minute.toString().padLeft(2, '0')}',
                           style: const TextStyle(fontSize: 12),
                         ),
-                        if (table != null)
+                        if (tableLabel != null && tableLabel.isNotEmpty)
                           Text(
-                            '${'order_history.table'.tr()}: $table',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                            '${'order_history.table'.tr()}: $tableLabel',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w500),
+                          ),
+                        if (items.isNotEmpty)
+                          Text(
+                            [
+                              for (final raw in items)
+                                if (raw is Map)
+                                  '${itemDisplayName('${raw['menuItemId'] ?? ''}', '${raw['name'] ?? ''}', lang)} × ${raw['qty'] ?? 1}',
+                            ].join(', '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
                           ),
                         Text(
-                          '${'order_history.total'.tr()}: $total EGP',
+                          '${'order_history.total'.tr()}: ${'finance.amount_egp'.tr(namedArgs: {
+                                'amount': total
+                              })}',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
@@ -136,15 +215,10 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                         ),
                       ],
                     ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextButton.icon(
-                          icon: const Icon(Icons.print, size: 18),
-                          label: Text('order_history.reprint'.tr()),
-                          onPressed: () => _reprint(o['id'] as String),
-                        ),
-                      ],
+                    trailing: IconButton(
+                      tooltip: 'order_history.reprint'.tr(),
+                      icon: const Icon(Icons.print, size: 20),
+                      onPressed: () => _reprint(o['id'] as String),
                     ),
                   ),
                 );

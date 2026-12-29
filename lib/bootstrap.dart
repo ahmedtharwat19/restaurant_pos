@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,7 +24,14 @@ final hostServerProvider = Provider<HostServer?>((ref) => null);
 final printServiceProvider = Provider<PrintService?>((ref) => null);
 
 class LocalClient {
-  LocalClient(this.server);
+  LocalClient(this.server) {
+    server.onSnapshotBuilt = (snap) {
+      snapshot.value = snap;
+    };
+    server.buildSnapshot().then((snap) {
+      snapshot.value ??= snap;
+    }).catchError((_) {});
+  }
   final HostServer server;
   final ValueNotifier<Map<String, dynamic>?> snapshot = ValueNotifier(null);
 
@@ -41,18 +49,20 @@ class LocalClient {
     } catch (e) {
       final raw = '$e';
       final friendly = raw.contains('forbidden')
-          ? 'ليس لديك صلاحية'
-          : raw.contains('already has open shift')
-              ? 'يوجد وردية مفتوحة بالفعل'
-              : raw.contains('no open shift')
-                  ? 'لا توجد وردية مفتوحة'
-                  : raw.contains('payments required')
-                      ? 'بيانات الدفع مطلوبة'
-                      : raw.contains('pairing code expired')
-                          ? 'انتهت صلاحية كود الربط'
-                          : raw.contains('invalid pairing code')
-                              ? 'كود الربط غير صحيح'
-                              : raw.replaceFirst('Bad state: ', '');
+          ? 'error.no_permission'.tr()
+          : raw.contains('manager shift required')
+              ? 'shift.manager_shift_required'.tr()
+              : raw.contains('already has open shift')
+                  ? 'shift.already_open'.tr()
+                  : raw.contains('no open shift')
+                      ? 'shift.no_open_shift'.tr()
+                      : raw.contains('payments required')
+                          ? 'error.payments_required'.tr()
+                          : raw.contains('pairing code expired')
+                              ? 'error.pairing_expired'.tr()
+                              : raw.contains('invalid pairing code')
+                                  ? 'error.pairing_invalid'.tr()
+                                  : raw.replaceFirst('Bad state: ', '');
       return {'error': friendly};
     }
   }

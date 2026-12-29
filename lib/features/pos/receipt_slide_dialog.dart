@@ -208,10 +208,10 @@ class _ReceiptSlideDialogState extends State<ReceiptSlideDialog>
                                     ),
                                   ),
                                   const SizedBox(height: 14),
-                                  const Text(
-                                    'PureSip POS Solutions',
+                                  Text(
+                                    'brand.tagline'.tr(),
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       color: Color(0xFF8A9AA4),
                                       fontSize: 10,
                                     ),

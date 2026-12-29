@@ -1,39 +1,51 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../bootstrap.dart';
 import '../../core/widgets/app_brand.dart';
+import '../../core/widgets/language_button.dart';
 import '../auth/pin_screen.dart';
 import 'connect_host_screen.dart';
 
-/// First run on Host = Bootstrap (restaurant name + first Admin + PIN).
-/// NO default user / PIN ever.
-class SetupScreen extends StatelessWidget {
+class SetupScreen extends ConsumerWidget {
   const SetupScreen({super.key});
 
   IconData _iconFor(String roleId) {
-    if (roleId == 'cashier_host') return Icons.point_of_sale;
+    if (roleId == 'cashier_host' || roleId == 'cashier') {
+      return Icons.point_of_sale;
+    }
     if (roleId == 'kds') return Icons.kitchen_outlined;
     if (roleId == 'waiter') return Icons.room_service_outlined;
     if (roleId == 'manager') return Icons.admin_panel_settings_outlined;
+    if (roleId == 'handover') return Icons.takeout_dining_outlined;
     return Icons.calculate_outlined;
   }
 
   String _descFor(String roleId) {
-    if (roleId == 'cashier_host') return 'setup.desc_cashier_host'.tr();
+    if (roleId == 'cashier_host' || roleId == 'cashier') {
+      return 'setup.desc_cashier_host'.tr();
+    }
     if (roleId == 'kds') return 'setup.desc_kds'.tr();
     if (roleId == 'waiter') return 'setup.desc_waiter'.tr();
     if (roleId == 'manager') return 'setup.desc_manager'.tr();
+    if (roleId == 'handover') return 'manager.takeaway_handover_subtitle'.tr();
     return 'setup.desc_accountant'.tr();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isHost = ref.watch(hostServerProvider) != null;
     final roles = [
-      {'id': 'cashier_host', 'name': 'setup.role_cashier_host'.tr()},
+      {
+        'id': isHost ? 'cashier_host' : 'cashier',
+        'name': (isHost ? 'setup.role_cashier_host' : 'staff.role_cashier').tr()
+      },
       {'id': 'kds', 'name': 'setup.role_kds'.tr()},
       {'id': 'waiter', 'name': 'setup.role_waiter'.tr()},
       {'id': 'manager', 'name': 'setup.role_manager'.tr()},
+      {'id': 'handover', 'name': 'handover.title'.tr()},
       {'id': 'accountant', 'name': 'setup.role_accountant'.tr()},
     ];
     return Scaffold(
@@ -44,7 +56,10 @@ class SetupScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                const SizedBox(height: 20),
+                const Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: LanguageMenuButton(),
+                ),
                 const Center(child: AppLogo(size: 72, showWordmark: true)),
                 const SizedBox(height: 28),
                 Text(
@@ -70,17 +85,24 @@ class SetupScreen extends StatelessWidget {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(14),
                           onTap: () async {
+                            final id = r['id'] as String;
+                            if (isHost) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PinScreen(targetRole: id),
+                                ),
+                              );
+                              return;
+                            }
                             final prefs = await SharedPreferences.getInstance();
-                            await prefs.setString(
-                                'device_role', r['id'] as String);
+                            await prefs.setString('device_role', id);
                             if (context.mounted) {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) =>
-                                      (r['id'] as String) == 'cashier_host'
-                                          ? const PinScreen()
-                                          : const ConnectHostScreen(),
+                                      ConnectHostScreen(targetRole: id),
                                 ),
                               );
                             }
@@ -158,7 +180,9 @@ class SetupScreen extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'setup.client_waiting'.tr(),
+                          isHost
+                              ? 'setup.host_local_hint'.tr()
+                              : 'setup.client_waiting'.tr(),
                           style: TextStyle(
                               color: Colors.grey.shade800, fontSize: 12),
                         ),

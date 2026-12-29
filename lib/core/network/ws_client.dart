@@ -9,7 +9,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'outbox.dart';
 
 class WsClient {
-  final ValueNotifier<Map<String,dynamic>?> snapshot = ValueNotifier(null);
+  final ValueNotifier<Map<String, dynamic>?> snapshot = ValueNotifier(null);
   WsClient(this.outbox);
   final Outbox outbox;
 
@@ -25,12 +25,14 @@ class WsClient {
   int _retry = 0;
   bool _revoked = false;
   bool _disposed = false;
+  bool _repairMode = false;
   bool pendingApproval = false;
 
   final Map<String, Completer<Map<String, dynamic>>> _pending = {};
   final ValueNotifier<bool> authenticated = ValueNotifier(false);
   final ValueNotifier<String?> pairingCode = ValueNotifier(null);
   final ValueNotifier<DateTime?> pairingExpiry = ValueNotifier(null);
+  final ValueNotifier<bool> tokenRejected = ValueNotifier(false);
   String? _name, _role;
   final _ctrl = StreamController<Map<String, dynamic>>.broadcast();
 
@@ -53,6 +55,8 @@ class WsClient {
     authenticated.dispose();
     pairingCode.dispose();
     pairingExpiry.dispose();
+    tokenRejected.dispose();
+    snapshot.dispose();
   }
 
   Future<void> connect(
@@ -62,33 +66,54 @@ class WsClient {
     String token, {
     String? name,
     String? role,
+    bool repair = false,
   }) async {
     _reconnectTimer?.cancel();
     await _sub?.cancel();
+    _sub = null;
     try {
       await _ch?.sink.close();
     } catch (_) {}
+    _ch = null;
 
     _revoked = false;
+    tokenRejected.value = false;
     _host = host;
     _port = port;
     _deviceId = deviceId;
     _token = token;
+    if (repair) _repairMode = true;
+    if (token.isNotEmpty && !repair) _repairMode = false;
     _name = name ?? _name;
     _role = role ?? _role;
 
     final ch = WebSocketChannel.connect(Uri.parse('ws://$host:$port/ws'));
     _ch = ch;
-    await ch.ready;
+    try {
+      await ch.ready;
+    } catch (e) {
+      if (identical(_ch, ch)) {
+        _ch = null;
+        _scheduleReconnect();
+      }
+      return;
+    }
+    if (_disposed || !identical(_ch, ch)) {
+      try {
+        await ch.sink.close();
+      } catch (_) {}
+      return;
+    }
 
     ch.sink.add(jsonEncode({
       'kind': 'hello',
       'deviceId': deviceId,
-      'token': token,
+      'token': _token ?? '',
       'lastEventId': lastEventId,
       'pairingCode': pairingCode.value,
       'name': _name,
       'role': _role,
+      if (_repairMode) 'repair': true,
     }));
 
     _sub = ch.stream.listen(
@@ -111,6 +136,16 @@ class WsClient {
     await outbox.flush(sendRaw);
   }
 
+  Future<void> repairPairing() async {
+    if (_host == null || _deviceId == null || _disposed) return;
+    _reconnectTimer?.cancel();
+    tokenRejected.value = false;
+    _retry = 0;
+    _repairMode = true;
+    await connect(_host!, _port, _deviceId!, '',
+        name: _name, role: _role, repair: true);
+  }
+
   Future<void> _onMessage(WebSocketChannel ch, String raw) async {
     if (_disposed || !identical(_ch, ch)) return;
     final m = jsonDecode(raw) as Map<String, dynamic>;
@@ -118,13 +153,13 @@ class WsClient {
       try {
         ch.sink.add(jsonEncode({'kind': 'pong'}));
       } catch (_) {}
-      clockOffset =
-          DateTime.parse(m['serverTime'] as String).difference(DateTime.now().toUtc());
+      clockOffset = DateTime.parse(m['serverTime'] as String)
+          .difference(DateTime.now().toUtc());
       return;
     }
     if (m['serverTime'] != null) {
-      clockOffset =
-          DateTime.parse(m['serverTime'] as String).difference(DateTime.now().toUtc());
+      clockOffset = DateTime.parse(m['serverTime'] as String)
+          .difference(DateTime.now().toUtc());
     }
     if (m['eventId'] is int) lastEventId = m['eventId'] as int;
     if (m['kind'] == 'ack') {
@@ -145,35 +180,70 @@ class WsClient {
       }
       return;
     }
+    if (m['kind'] == 'token_rejected') {
+      authenticated.value = false;
+      pairingCode.value = null;
+      tokenRejected.value = true;
+      _reconnectTimer?.cancel();
+      return;
+    }
     if (m['type'] == 'DEVICE_REVOKED') {
       _token = null;
       _revoked = true;
+      _repairMode = false;
       authenticated.value = false;
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('device_token');
+      if (_deviceId != null) {
+        await prefs.remove('device_token_$_deviceId');
+      }
     }
     if (m['kind'] == 'pending') {
       pendingApproval = true;
       authenticated.value = false;
+      tokenRejected.value = false;
       pairingCode.value = m['pairingCode'] as String?;
       pairingExpiry.value = DateTime.now()
           .add(Duration(minutes: (m['expiresInMinutes'] as int?) ?? 5));
     }
     if (m['kind'] == 'approved') {
-      _token = m['token'] as String;
+      final newToken = m['token'] as String;
+      _token = newToken;
+      _repairMode = false;
+      _revoked = false;
       pendingApproval = false;
+      tokenRejected.value = false;
       pairingCode.value = null;
       pairingExpiry.value = null;
+      authenticated.value = false;
+      _retry = 0;
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('device_token', _token!);
-      await prefs.setString('device_id', _deviceId!);
+      await prefs.setString('device_token', newToken);
+      if (_deviceId != null) {
+        await prefs.setString('device_id', _deviceId!);
+        await prefs.setString('device_token_$_deviceId', newToken);
+      }
       try {
         await ch.sink.close();
       } catch (_) {}
+      if (!_ctrl.isClosed) _ctrl.add(m);
+      unawaited(
+          Future<void>.delayed(const Duration(milliseconds: 250), () async {
+        if (_disposed || _revoked || _host == null || _deviceId == null) return;
+        try {
+          await connect(_host!, _port, _deviceId!, _token ?? '',
+              name: _name, role: _role);
+        } catch (e) {
+          log('ws post-approve reconnect failed', error: e);
+          _scheduleReconnect();
+        }
+      }));
       return;
     }
     if (m['kind'] == 'welcome') {
       pendingApproval = false;
+      _repairMode = false;
+      tokenRejected.value = false;
       authenticated.value = true;
       pairingCode.value = null;
       pairingExpiry.value = null;
@@ -186,19 +256,30 @@ class WsClient {
   }
 
   void _scheduleReconnect() {
-    if (_revoked || _disposed || _host == null || _deviceId == null) return;
+    if (_revoked ||
+        _disposed ||
+        tokenRejected.value ||
+        _host == null ||
+        _deviceId == null) {
+      return;
+    }
     _reconnectTimer?.cancel();
     _retry++;
-    final seconds = _retry >= 6 ? 60 : (1 << _retry);
+    final seconds = _retry >= 6 ? 60 : (1 << (_retry - 1));
     _reconnectTimer = Timer(Duration(seconds: seconds), () async {
-      if (_revoked || _disposed) return;
+      if (_revoked || _disposed || tokenRejected.value) return;
       try {
-        await connect(_host!, _port, _deviceId!, _token ?? '');
+        await connect(_host!, _port, _deviceId!, _token ?? '',
+            name: _name, role: _role);
       } catch (e) {
         log('ws reconnect failed', error: e);
         _scheduleReconnect();
       }
     });
+  }
+
+  void logoutSession() {
+    sendRaw(jsonEncode({'kind': 'logout'}));
   }
 
   void sendRaw(String msg) {
