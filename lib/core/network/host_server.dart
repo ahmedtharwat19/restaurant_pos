@@ -1806,7 +1806,7 @@ class HostServer {
                   .write(
                 OrdersCompanion(
                   tableId: Value(primaryTableId),
-                  updatedAt: Value(DateTime.now()),
+                updatedAt: Value(DateTime.now()),
                 ),
               );
               mergedOrderIds.add(ord.id);
@@ -2296,7 +2296,7 @@ class HostServer {
                 maxSelection: Value(max),
                 isRequired: Value(required),
                 isActive: Value(active),
-                updatedAt: Value(DateTime.now()),
+                updatedAt: DateTime.now(),
               ));
           return {
             'id': id,

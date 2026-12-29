@@ -4,11 +4,11 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/localization/entity_names.dart';
 import '../../core/network/protocol.dart';
 import '../../core/network/snapshot.dart';
 import '../../core/network/ui_command.dart';
 import '../../core/session.dart';
+import '../../core/utils/money.dart';
 import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 import '../../core/widgets/language_button.dart';
@@ -188,9 +188,9 @@ class _ModifierGroupsScreenState extends ConsumerState<ModifierGroupsScreen> {
               child: Text('common.cancel'.tr())),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('common.delete'.tr()),
             style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFFB3261E)),
+            child: Text('common.delete'.tr()),
           ),
         ],
       ),
@@ -218,9 +218,9 @@ class _ModifierGroupsScreenState extends ConsumerState<ModifierGroupsScreen> {
               child: Text('common.cancel'.tr())),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('common.delete'.tr()),
             style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFFB3261E)),
+            child: Text('common.delete'.tr()),
           ),
         ],
       ),
@@ -286,7 +286,6 @@ class _ModifierGroupsScreenState extends ConsumerState<ModifierGroupsScreen> {
   @override
   Widget build(BuildContext context) {
     final canEdit = ref.watch(currentUserRoleProvider) == 'manager';
-    final lang = context.locale.languageCode;
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
@@ -395,7 +394,7 @@ class _ModifierGroupsScreenState extends ConsumerState<ModifierGroupsScreen> {
                                   ),
                                 ),
                                 subtitle: Text(
-                                  '${g['minSelection']}–${g['maxSelection']} ${g['isRequired'] == true ? 'modifier.required'.tr() : 'modifier.optional'.tr()} • ${optCount} خيارات • ${linkedCount} أصناف',
+                                  '${g['minSelection']}–${g['maxSelection']} ${g['isRequired'] == true ? 'modifier.required'.tr() : 'modifier.optional'.tr()} • $optCount خيارات • $linkedCount أصناف',
                                   style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                                 ),
                                 trailing: Row(
@@ -508,7 +507,7 @@ class _ModifierGroupsScreenState extends ConsumerState<ModifierGroupsScreen> {
                                               title: Text('${l['itemName']}'),
                                               trailing: canEdit
                                                   ? IconButton(
-                                                      icon: const Icon(Icons.unlink, size: 18, color: Colors.red),
+                                                       icon: const Icon(Icons.link_off, size: 18, color: Colors.red),
                                                       tooltip: 'modifier.unlink'.tr(),
                                                       onPressed: () => _unlinkFromMenuItem(l['menuItemId']),
                                                     )
