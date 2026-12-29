@@ -652,7 +652,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                fontSize: 12, color: Colors.grey.shade700)),
+                                fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ],
                   ),
                   onTap: () {
@@ -1562,11 +1562,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     return PopScope(
       canPop: true,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF4F6F8),
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         appBar: AppBar(
           elevation: 0,
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          surfaceTintColor: Theme.of(context).colorScheme.surface,
           titleSpacing: 16,
           title: Row(
             children: [
@@ -1584,7 +1584,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 18,
-                          color: Color(0xFF1A2B3C)),
+                          color: Theme.of(context).colorScheme.onSurface),
                     ),
                     Text(
                       _activeOrderNo != null
@@ -1595,7 +1595,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
-                          TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -1618,7 +1618,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               icon: const Icon(Icons.takeout_dining_outlined),
               label: Text('handover.title'.tr()),
               style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF1A2B3C)),
+                  foregroundColor: Theme.of(context).colorScheme.onSurface),
             ),
             IconButton(
               tooltip: 'pos.test_printer'.tr(),
@@ -1754,9 +1754,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE6E9EE))),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
       child: LayoutBuilder(builder: (context, constraints) {
         final maxW = constraints.maxWidth;
         final inputWidth = maxW < 260 ? maxW : 260.0;
@@ -1831,7 +1831,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10)),
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFB),
+                  fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                 ),
               ),
             ),
@@ -1933,9 +1933,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   Widget buildCartPanel() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE6E9EE)),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         boxShadow: const [
           BoxShadow(
               color: Color(0x08000000), blurRadius: 12, offset: Offset(0, 4))
@@ -1945,9 +1945,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: Color(0xFFECEFF3))),
-            ),
+             decoration: BoxDecoration(
+               border: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+             ),
             child: Row(
               children: [
                 const Icon(Icons.receipt_long_outlined,
@@ -2055,7 +2055,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                         'finance.amount_egp'
                             .tr(namedArgs: {'amount': Money.format(line.price)}),
                         style: TextStyle(
-                            fontSize: 12, color: Colors.grey.shade600)),
+                            fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -2175,9 +2175,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           const SizedBox(width: 8),
           Container(
             decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xFFDDE3EA)),
+              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
               borderRadius: BorderRadius.circular(10),
-              color: const Color(0xFFFAFBFC),
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -2212,10 +2212,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   Widget buildTotalsAndActions() {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: const BoxDecoration(
-        color: Color(0xFFFBFCFD),
-        border: Border(top: BorderSide(color: Color(0xFFECEFF3))),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
+       decoration: BoxDecoration(
+         color: Theme.of(context).colorScheme.surfaceContainerHighest,
+         border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+         borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
       ),
       child: Column(
         children: [
@@ -2227,7 +2227,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 child: Text('pos.discount'.tr(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Color(0xFF5A6A7A))),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
               ),
               const SizedBox(width: 6),
               SizedBox(
@@ -2370,11 +2370,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   onPressed:
                       (_busy || _activeOrderId == null) ? null : _payOrder,
                   icon: _busy
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
+                       ? SizedBox(
+                           width: 18,
+                           height: 18,
+                           child: CircularProgressIndicator(
+                               strokeWidth: 2, color: Theme.of(context).colorScheme.surface))
                       : const Icon(Icons.payments_outlined),
                   label: Text('pos.pay'.tr(),
                       maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -2413,7 +2413,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           const SizedBox(height: 8),
           Text(
             'pos.prices_include_tax'.tr(),
-            style: TextStyle(fontSize: 10, color: Color(0xFF7A8794)),
+            style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -2422,7 +2422,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   Widget totalRow(String label, String value, {bool muted = false}) {
     final style = TextStyle(
-        color: muted ? const Color(0xFF7A8794) : const Color(0xFF334155),
+        color: muted ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.onSurface,
         fontSize: muted ? 12 : 13);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -2458,9 +2458,9 @@ class _MenuItemCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       child: Ink(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE3E8EE)),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2490,10 +2490,10 @@ class _MenuItemCard extends StatelessWidget {
                           item.id, item.name, context.locale.languageCode),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                          color: Color(0xFF1E2D3D))),
+                       style: TextStyle(
+                           fontWeight: FontWeight.w700,
+                           fontSize: 14,
+                           color: Theme.of(context).colorScheme.onSurface)),
                   const SizedBox(height: 6),
                   Text(price,
                       style: const TextStyle(
@@ -2525,7 +2525,7 @@ class _QtyBtn extends StatelessWidget {
           child: Icon(icon,
               size: 16,
               color: onTap == null
-                  ? Colors.grey.shade400
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
                   : const Color(0xFF1F4E5F))),
     );
   }
@@ -2691,7 +2691,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                           ? const Color(0xFFB3261E)
                           : _remaining < 0
                               ? const Color(0xFF2E7D5B)
-                              : const Color(0xFF556274),
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   if (_remaining < 0)
@@ -2758,15 +2758,15 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: Colors.grey.shade400),
+            Icon(icon, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(height: 10),
             Text(title,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, color: Color(0xFF556274))),
+                 style: TextStyle(
+                     fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 4),
             Text(subtitle,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
           ],
         ),
       ),
