@@ -16,6 +16,7 @@ import '../../core/widgets/menu_item_image.dart';
 import '../../core/widgets/session_actions.dart';
 import '../pos/proforma_dialog.dart';
 import '../pos/takeaway_handover_screen.dart';
+import '../manager/modifier_groups_screen.dart';
 
 class WaiterScreen extends ConsumerStatefulWidget {
   const WaiterScreen({super.key});
@@ -362,6 +363,15 @@ class _WaiterState extends ConsumerState<WaiterScreen> {
           ),
           const LanguageMenuButton(),
           const SessionActions(),
+          if (ref.watch(currentUserRoleProvider) == 'manager')
+            IconButton(
+              tooltip: 'modifier.title'.tr(),
+              icon: const Icon(Icons.tune),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const ModifierGroupsScreen())),
+            ),
           const SizedBox(width: 6),
         ],
       ),

@@ -15,6 +15,7 @@ import '../../core/widgets/language_button.dart';
 import '../../core/widgets/menu_item_image.dart';
 import '../../core/widgets/session_actions.dart';
 import '../manager/menu_items_screen.dart';
+import '../manager/modifier_groups_screen.dart';
 import '../manager/restaurant_settings_screen.dart';
 import 'proforma_dialog.dart';
 import 'tables_screen.dart';
@@ -353,6 +354,15 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
                   MaterialPageRoute(builder: (_) => const TablesScreen())),
               icon: const Icon(Icons.add_business_outlined, size: 18),
               label: Text('tables.add_table'.tr()),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact),
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(
+                      builder: (_) => const ModifierGroupsScreen())),
+              icon: const Icon(Icons.tune, size: 18),
+              label: Text('modifier.title'.tr()),
             ),
           ],
         ),
