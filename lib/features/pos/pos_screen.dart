@@ -2231,7 +2231,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               ),
               const SizedBox(width: 6),
               SizedBox(
-                width: 110,
+                width: 160,
                 height: 36,
                 child: DropdownButton<String>(
                   value: _discountType,
