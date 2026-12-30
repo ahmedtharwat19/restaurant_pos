@@ -30,8 +30,11 @@ class HostServer {
   HttpServer? _server;
   Timer? _pingTimer;
   Timer? _backupTimer;
+  Timer? _printTimer;
+  bool _retryingPrints = false;
   final Map<WebSocketChannel, ({String deviceId, String userId})> _authed =
       {}; // channel -> (deviceId, userId)
+  final Map<WebSocketChannel, String> _authedRoles = {};
   final Map<String, String> _deviceUser =
       {}; // deviceId -> userId bound at login
   final Map<WebSocketChannel, DateTime> _lastSeen = {};
@@ -57,6 +60,7 @@ class HostServer {
 
   void _cleanupChannel(WebSocketChannel ch) {
     _authed.remove(ch);
+    _authedRoles.remove(ch);
     _lastSeen.remove(ch);
     _pendingChannels.remove(ch);
     _queues.remove(ch);
@@ -111,6 +115,10 @@ class HostServer {
       }
     });
     _startAutoBackup();
+    _printTimer?.cancel();
+    _printTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      unawaited(_retryPendingPrints());
+    });
   }
 
   /// Serves the compiled Flutter web client from the same port so additional
@@ -184,6 +192,8 @@ class HostServer {
     _pingTimer = null;
     _backupTimer?.cancel();
     _backupTimer = null;
+    _printTimer?.cancel();
+    _printTimer = null;
     for (final ch in _lastSeen.keys.toList()) {
       try {
         await ch.sink.close();
@@ -203,7 +213,14 @@ class HostServer {
 
   void _startAutoBackup() {
     _backupTimer?.cancel();
-    // نسخ احتياطي كل 24 ساعة، أول نسخة بعد دقيقة من التشغيل للتأكد من جاهزية القرص
+    Timer(Duration(minutes: 1), () async {
+      if (_server == null) return;
+      try {
+        await _autoBackup();
+      } catch (e) {
+        log('startup backup failed: $e');
+      }
+    });
     _backupTimer = Timer.periodic(const Duration(hours: 24), (_) async {
       try {
         await _autoBackup();
@@ -212,6 +229,34 @@ class HostServer {
       }
     });
   }
+
+  Future<void> _retryPendingPrints() async {
+    if (_retryingPrints || _server == null) return;
+    _retryingPrints = true;
+    try {
+      final jobs = await (db.select(db.printQueue)
+            ..where((t) => t.status.equals('pending') & t.retries.isBiggerThanValue(0)))
+          .get();
+      if (jobs.isEmpty) return;
+      final ps = PrintService(
+        db,
+        onFailed: (jobId, err) => _emitPrinterAlert(jobId, err),
+      );
+      for (final j in jobs) {
+        await ps.processQueue(jobId: j.id);
+      }
+    } catch (e) {
+      log('print retry failed: $e');
+    } finally {
+      _retryingPrints = false;
+    }
+  }
+
+  void _emitPrinterAlert(String jobId, String err) => broadcast(jsonEncode({
+        'kind': 'event',
+        'type': Evt.printerAlert,
+        'payload': {'jobId': jobId, 'error': err},
+      }));
 
   Future<void> _autoBackup() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -302,6 +347,7 @@ class HostServer {
     final deviceId = authInfo.deviceId;
     if (m['kind'] == 'logout') {
       _authed[ch] = (deviceId: deviceId, userId: '');
+      _authedRoles[ch] = '';
       _deviceUser.remove(deviceId);
       return;
     }
@@ -414,6 +460,7 @@ class HostServer {
     broadcast(
       Msg.event(_eventForCommand(type), capturedEventId!, result),
       eventId: capturedEventId,
+      eventType: _eventForCommand(type),
     );
     ch.sink.add(jsonEncode({
       'kind': 'ack',
@@ -451,6 +498,7 @@ class HostServer {
     // No ProcessedRequests record: never persist a payload containing a PIN.
     final deviceId = _authed[ch]!.deviceId;
     _authed[ch] = (deviceId: deviceId, userId: user.id);
+    _authedRoles[ch] = user.role;
     _deviceUser[deviceId] = user.id;
     ch.sink.add(jsonEncode({
       'kind': 'ack',
@@ -599,11 +647,16 @@ class HostServer {
     );
   }
 
-  /// Deduct ingredients from inventory based on recipe items (BOM) for all
-  /// non-cancelled order items in the given order. Includes modifier qty impact
-  /// (modifiers apply per unit of the item).
-  /// Runs inside a transaction so concurrent cashiers cannot over-sell stock.
-  /// Throws [StateError] if any ingredient has insufficient stock.
+  Future<void> _releaseTableIfIdle(String? tableId) async {
+    if (tableId == null || tableId.isEmpty) return;
+    final open = await (db.select(db.orders)
+          ..where((t) => t.tableId.equals(tableId) & t.status.equals('open')))
+        .get();
+    if (open.isNotEmpty) return;
+    await (db.update(db.diningTables)..where((t) => t.id.equals(tableId)))
+        .write(const DiningTablesCompanion(status: Value('available')));
+  }
+
   Future<void> _deductIngredientsForOrder(String orderId) async {
     await db.transaction(() async {
       final items = await (db.select(db.orderItems)
@@ -1104,6 +1157,7 @@ class HostServer {
               updatedAt: Value(DateTime.now()),
             ),
           );
+          await _releaseTableIfIdle(o.tableId);
           return _fullOrder(oid);
         }
       case Cmd.payOrder:
@@ -1159,15 +1213,7 @@ class HostServer {
           );
           final full = await _fullOrder(oid);
           full['change'] = paid - o.total;
-          // dining table becomes available again after payment
-          final tableId = o.tableId;
-          if (tableId != null && tableId.isNotEmpty) {
-            await (db.update(db.diningTables)
-                  ..where((t) => t.id.equals(tableId)))
-                .write(DiningTablesCompanion(
-              status: const Value('available'),
-            ));
-          }
+          await _releaseTableIfIdle(o.tableId);
           return full;
         }
       case Cmd.setTableStatus:
@@ -1748,25 +1794,20 @@ class HostServer {
                 ..where((t) => t.id.equals(toTableId)))
               .getSingleOrNull();
           if (toTable == null) throw StateError('target table not found');
-          if (fromTableId != null && fromTableId.isNotEmpty) {
-            final otherOpen = await (db.select(db.orders)
-                  ..where((t) => t.tableId.equals(fromTableId) & t.status.equals('open')))
-                .get();
-            if (otherOpen.isEmpty) {
-              await (db.update(db.diningTables)
-                    ..where((t) => t.id.equals(fromTableId)))
-                  .write(DiningTablesCompanion(status: Value('available')));
-            }
-          }
-          await (db.update(db.diningTables)
-                ..where((t) => t.id.equals(toTableId)))
-              .write(DiningTablesCompanion(status: Value('occupied')));
           await (db.update(db.orders)..where((t) => t.id.equals(oid))).write(
             OrdersCompanion(
               tableId: Value(toTableId),
               updatedAt: Value(DateTime.now()),
             ),
           );
+          if (fromTableId != null &&
+              fromTableId.isNotEmpty &&
+              fromTableId != toTableId) {
+            await _releaseTableIfIdle(fromTableId);
+          }
+          await (db.update(db.diningTables)
+                ..where((t) => t.id.equals(toTableId)))
+              .write(DiningTablesCompanion(status: Value('occupied')));
           await _audit(
             action: 'move_table',
             entityType: 'order',
@@ -1999,6 +2040,14 @@ class HostServer {
           if (amount > pay.amount - already) {
             throw StateError('refund exceeds remaining payment amount');
           }
+          final orderRefunds = await (db.select(db.refunds)
+                ..where((t) => t.orderId.equals(orderId)))
+              .get();
+          final refundedOnOrder =
+              orderRefunds.fold<int>(0, (a, r) => a + r.amount);
+          if (amount > order.total - refundedOnOrder) {
+            throw StateError('refund exceeds order total');
+          }
           final shiftId = await _resolveExpenseShift(pl['shiftId'], userId);
           final id = pl['id'] as String? ?? const Uuid().v4();
           await db.into(db.refunds).insert(RefundsCompanion.insert(
@@ -2171,8 +2220,11 @@ class HostServer {
                 ..where((t) => t.id.equals(ingredientId)))
               .getSingleOrNull();
           if (ing == null) throw StateError('ingredient not found');
-          final newStock =
-              (ing.currentStock - delta) < 0 ? 0 : (ing.currentStock - delta);
+          if (ing.currentStock < delta) {
+            throw StateError(
+                'insufficient_stock:${ing.name}:need_$delta:have_${ing.currentStock}');
+          }
+          final newStock = ing.currentStock - delta;
           await (db.update(db.ingredients)
                 ..where((t) => t.id.equals(ingredientId)))
               .write(IngredientsCompanion(
@@ -2863,14 +2915,7 @@ class HostServer {
               ..where((t) => t.isActive.equals(true)))
             .get();
         if (printers.isEmpty || result['id'] == null) return;
-        final ps = PrintService(
-          db,
-          onFailed: (jobId, err) => broadcast(jsonEncode({
-            'kind': 'event',
-            'type': Evt.printerAlert,
-            'payload': {'jobId': jobId, 'error': err},
-          })),
-        );
+        final ps = PrintService(db, onFailed: _emitPrinterAlert);
         if (type == Cmd.printProforma) {
           final jobId = result['proformaJobId'] as String?;
           if (jobId != null) await ps.processQueue(jobId: jobId);
@@ -3031,7 +3076,8 @@ class HostServer {
           );
     });
     if (duplicate) return entity;
-    broadcast(Msg.event(_eventForCommand(type), evId!, entity), eventId: evId);
+    broadcast(Msg.event(_eventForCommand(type), evId!, entity),
+        eventId: evId, eventType: _eventForCommand(type));
     unawaited(_pushSnapshot());
     unawaited(_enqueuePrints(type, entity));
     return entity;
@@ -3160,6 +3206,7 @@ class HostServer {
       if (bu != null && bu.isActive) restoredUserId = bu.id;
     }
     _authed[ch] = (deviceId: dev.id, userId: restoredUserId);
+    _authedRoles[ch] = (await _roleForUser(restoredUserId)) ?? '';
     ch.sink.add(jsonEncode({
       'kind': 'welcome',
       'serverTime': DateTime.now().toUtc().toIso8601String(),
@@ -3172,6 +3219,16 @@ class HostServer {
     int lastEventId, {
     bool force = false,
   }) async {
+    final role = _authedRoles[ch] ??
+        (await _roleForUser(_authed[ch]?.userId ?? '')) ?? '';
+    if (role.isEmpty) {
+      ch.sink.add(jsonEncode({
+        'kind': 'sync_complete',
+        'lastEventId': lastEventId,
+      }));
+      return;
+    }
+    _authedRoles[ch] = role;
     final sent = _syncSent[ch] ?? 0;
     final from =
         force ? lastEventId : (lastEventId > sent ? lastEventId : sent);
@@ -3179,28 +3236,44 @@ class HostServer {
           ..where((t) => t.id.isBiggerThanValue(from))
           ..orderBy([(t) => OrderingTerm.asc(t.id)]))
         .get();
+    var lastSent = from;
     for (final e in rows) {
+      if (!_canSeeEvent(e.type, role)) continue;
       try {
         ch.sink.add(Msg.event(
           e.type,
           e.id,
           jsonDecode(e.payloadJson) as Map<String, dynamic>,
         ));
+        lastSent = e.id;
       } catch (err) {
         log('sync skip ${e.id}', error: err);
       }
     }
-    if (rows.isNotEmpty) _syncSent[ch] = rows.last.id;
+    _syncSent[ch] = lastSent;
     ch.sink.add(jsonEncode({
       'kind': 'sync_complete',
-      'lastEventId': rows.isEmpty ? from : rows.last.id,
+      'lastEventId': lastSent,
     }));
     await _pushSnapshot();
   }
 
-  void broadcast(String msg, {int? eventId}) {
+  static bool _canSeeEvent(String eventType, String? role) {
+    if (eventType == Evt.refundCreated || eventType == Evt.expenseUpdated) {
+      return role == 'manager' || role == 'accountant';
+    }
+    return true;
+  }
+
+  void broadcast(String msg, {int? eventId, String? eventType}) {
     final dead = <WebSocketChannel>[];
     for (final ch in _authed.keys.toList()) {
+      final userId = _authed[ch]?.userId ?? '';
+      if (userId.isEmpty ||
+          (eventType != null &&
+              !_canSeeEvent(eventType, _authedRoles[ch] ?? ''))) {
+        continue;
+      }
       try {
         ch.sink.add(msg);
         if (eventId != null) _syncSent[ch] = eventId;
@@ -3426,9 +3499,10 @@ class HostServer {
       log('onSnapshotBuilt listener failed', error: e);
     }
     final dead = <WebSocketChannel>[];
-    for (final entry in _authed.entries) {
+    for (final entry in _authed.entries.toList()) {
       final ch = entry.key;
-      final role = await _roleForUser(entry.value.userId);
+      if (entry.value.userId.isEmpty) continue;
+      final role = _authedRoles[ch] ?? await _roleForUser(entry.value.userId);
       final scoped = scopeSnapshot(snap, role);
       try {
         ch.sink.add(jsonEncode({'kind': 'snapshot', ...scoped}));

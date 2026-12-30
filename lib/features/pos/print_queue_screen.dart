@@ -107,7 +107,7 @@ class _PrintQueueScreenState extends ConsumerState<PrintQueueScreen> {
                             if (j['orderId'] != null)
                               Text(
                                 'print_queue.order'.tr(namedArgs: {
-                                  '0': j['orderId'],
+                                  'orderId': '${j['orderId']}',
                                 }),
                                 style: const TextStyle(fontSize: 11),
                               ),

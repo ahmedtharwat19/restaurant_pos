@@ -89,7 +89,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('stock.edit_stock'.tr(namedArgs: {'0': ing['name']})),
+        title: Text('stock.edit_stock'.tr(namedArgs: {'name': '${ing['name']}'})),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

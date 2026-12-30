@@ -48,6 +48,7 @@ class _State extends ConsumerState<RestaurantSettingsScreen> {
 
   String? _cashierPrinterId;
   String? _kitchenPrinterId;
+  String _thermalEncoding = 'CP1256';
 
   @override
   void initState() {
@@ -138,6 +139,8 @@ class _State extends ConsumerState<RestaurantSettingsScreen> {
         s['serviceTaxable'] is bool ? s['serviceTaxable'] as bool : true;
     _cashierPrinterId = s['cashierPrinterId']?.toString();
     _kitchenPrinterId = s['kitchenPrinterId']?.toString();
+    final enc = s['thermalArabicCodePage'];
+    if (enc == 'CP1256' || enc == 'utf8') _thermalEncoding = enc as String;
     _loadedOnce = true;
   }
 
@@ -227,7 +230,10 @@ class _State extends ConsumerState<RestaurantSettingsScreen> {
         'valueJson': jsonEncode(_kitchenPrinterId),
       });
     }
-    if (entries.isEmpty) return;
+    entries.add({
+      'key': 'thermalArabicCodePage',
+      'valueJson': jsonEncode(_thermalEncoding),
+    });
     await _run(() => sendUiCommand(ref, Cmd.updateSettings, {
           'entries': entries,
         }));
@@ -539,6 +545,26 @@ class _State extends ConsumerState<RestaurantSettingsScreen> {
                   ],
                   onChanged: canEdit
                       ? (v) => setState(() => _kitchenPrinterId = v)
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('enc_$_thermalEncoding'),
+                  initialValue: _thermalEncoding,
+                  isExpanded: true,
+                  decoration: _dec('settings.thermal_encoding'.tr(),
+                      Icons.text_fields_outlined),
+                  items: [
+                    DropdownMenuItem(
+                        value: 'CP1256',
+                        child: Text('settings.thermal_cp1256'.tr())),
+                    DropdownMenuItem(
+                        value: 'utf8',
+                        child: Text('settings.thermal_utf8'.tr())),
+                  ],
+                  onChanged: canEdit
+                      ? (v) =>
+                          setState(() => _thermalEncoding = v ?? 'CP1256')
                       : null,
                 ),
                 const SizedBox(height: 14),

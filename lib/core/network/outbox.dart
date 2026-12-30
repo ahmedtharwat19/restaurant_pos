@@ -39,7 +39,8 @@ class Outbox {
 
   /// يعيد الإرسال بلا سقف ثابت؛ الخادم يمنع التكرار عبر ProcessedRequests.
   /// التأخير يتضاعف حتى دقيقة حتى لا نغرق الخادم أثناء الانقطاع.
-  Future<void> flush(void Function(String) send) => _serialized(() async {
+  Future<void> flush(void Function(String) send, {bool force = false}) =>
+      _serialized(() async {
         final p = await SharedPreferences.getInstance();
         final m =
             Map<String, String>.from(jsonDecode(p.getString(_k) ?? '{}') as Map);
@@ -49,7 +50,7 @@ class Outbox {
           final last = p.getInt('last_attempt_${e.key}') ?? 0;
           final step = attempts > 6 ? 6 : attempts;
           final backoffMs = 1000 << step;
-          if (now - last < backoffMs) continue;
+          if (!force && now - last < backoffMs) continue;
           await p.setInt('attempts_${e.key}', attempts + 1);
           await p.setInt('last_attempt_${e.key}', now);
           send(e.value);

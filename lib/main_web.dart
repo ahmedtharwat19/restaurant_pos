@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'core/localization/app_localizations.dart';
+import 'core/utils/theme_mode.dart';
 import 'core/localization/l10n.dart';
 import 'core/network/outbox.dart';
 import 'core/network/ws_client.dart';
@@ -33,9 +34,16 @@ class _WebApp extends ConsumerWidget {
         supportedLocales: context.supportedLocales,
         debugShowCheckedModeBanner: false,
         locale: context.locale,
+        themeMode: ref.watch(themeModeProvider),
         theme: ThemeData(
           useMaterial3: true,
           colorSchemeSeed: const Color(0xFF1F4E5F),
+          brightness: Brightness.light,
+        ),
+        darkTheme: ThemeData(
+          useMaterial3: true,
+          colorSchemeSeed: const Color(0xFF1F4E5F),
+          brightness: Brightness.dark,
         ),
         home: _WebHome(role: role, client: client),
       );

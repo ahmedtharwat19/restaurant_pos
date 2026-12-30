@@ -16,6 +16,7 @@ import '../../core/utils/amount_in_words.dart';
 import '../../core/widgets/app_brand.dart';
 import '../../core/utils/money.dart';
 import '../../core/utils/toast.dart';
+import 'finance_math.dart';
 
 /// Financial overview: sales, refunds, expenses, cash drops, shift totals,
 /// income statement, cash-flow breakdown, expense categories, and period
@@ -126,13 +127,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                   t.status.isIn(['served', 'ready', 'cooking', 'pending'])))
             .get();
 
-    // aggregate
-    int grossSales = 0;
-    final byMethod = <String, int>{};
-    for (final p in pays) {
-      grossSales += p.amount;
-      byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount;
-    }
+    final cashChange = await _cashChangeFor(pays, db);
+    final byMethod = salesByMethod(pays, cashChange);
+    int grossSales = byMethod.values.fold<int>(0, (a, v) => a + v);
     int refundsTotal = 0;
     for (final r in refs) {
       refundsTotal += r.amount;
@@ -151,14 +148,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       expensesTotal += e.amount;
       catMap[e.category] = (catMap[e.category] ?? 0) + e.amount;
     }
-    int dropsTotal = 0;
-    for (final d in drops) {
-      dropsTotal += d.amount;
-    }
+    final dropsTotal = netCashDrops(drops);
 
     final netSales = grossSales - refundsTotal;
     final grossProfit = netSales - cogs;
-    final netProfit = grossProfit - expensesTotal - dropsTotal;
+    final netProfit = grossProfit - expensesTotal;
     final orderIds = pays.map((p) => p.orderId).toSet();
     final avgTicket = paidOrders.isEmpty
         ? 0
@@ -227,15 +221,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           ..where((t) => t.createdAt
               .isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
         .get();
-    final prevDrops = await (db.select(db.cashDrops)
-          ..where((t) => t.createdAt.isBiggerOrEqualValue(prevStart))
-          ..where((t) => t.createdAt
-              .isSmallerThanValue(prevEnd.add(const Duration(days: 1)))))
-        .get();
+    final prevChange = await _cashChangeFor(prevPays, db);
     final prevNetSales = prevPays.fold<int>(0, (a, p) => a + p.amount) -
+        prevChange -
         await prevRefsTotal(prevStart, prevEnd, db);
     final prevExpenses = prevExps.fold<int>(0, (a, e) => a + e.amount);
-    final prevDropsTotal = prevDrops.fold<int>(0, (a, d) => a + d.amount);
 
     // Shift info for expected/actual cash (computed before setState to avoid await inside setState)
     final userId = ref.read(currentUserIdProvider);
@@ -278,26 +268,17 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         _dropRows = drops;
         _prevNetSales = prevNetSales;
         _prevExpenses = prevExpenses;
-        _prevNetProfit = prevNetSales - prevExpenses - prevDropsTotal; // rough
+        _prevNetProfit = prevNetSales - prevExpenses;
 
         // Z-Report today (from today's data already loaded)
-        int zCash = 0, zCard = 0, zWallet = 0;
-        for (final p in pays) {
-          if (p.method == 'cash') {
-            zCash += p.amount;
-          } else if (p.method == 'card') {
-            zCard += p.amount;
-          } else if (p.method == 'wallet') {
-            zWallet += p.amount;
-          }
-        }
+        int zCash = byMethod['cash'] ?? 0;
+        int zCard = byMethod['card'] ?? 0;
+        int zWallet = byMethod['wallet'] ?? 0;
         int zRef = refs.fold<int>(0, (a, r) => a + r.amount);
         int zExp = exps.fold<int>(0, (a, e) => a + e.amount);
-        int zDrop = drops
-            .where((d) => d.type == 'drop')
-            .fold<int>(0, (a, d) => a + d.amount);
+        int zDrop = dropsTotal;
         int zTax = paidOrders.fold<int>(0, (a, o) => a + o.tax);
-        int zNet = grossSales - zRef;
+        int zNet = zCash + zCard + zWallet - zRef;
         int zOrderCount = orderIds.length;
 
         _zCashSales = zCash;
@@ -318,6 +299,25 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       });
     }
   }
+
+  Future<int> _cashChangeFor(List<Payment> pays, AppDatabase db) async {
+    final ids = pays.map((p) => p.orderId).toSet();
+    if (ids.isEmpty) return 0;
+    final ords = await (db.select(db.orders)..where((t) => t.id.isIn(ids))).get();
+    final allPays = await (db.select(db.payments)
+          ..where((t) => t.orderId.isIn(ids)))
+        .get();
+    return cashChangeFor(pays, ords, allPays);
+  }
+
+  String _dropLabel(String type) => switch (type) {
+        'drop' => 'finance.movement_drop'.tr(),
+        'pickup' => 'finance.movement_pickup'.tr(),
+        _ => type,
+      };
+
+  String _dropSignedAmount(CashDrop d) =>
+      '${d.type == 'pickup' ? '+' : '-'}${Money.format(d.amount)}';
 
   Future<int> prevRefsTotal(DateTime from, DateTime to, AppDatabase db) async {
     final refs = await (db.select(db.refunds)
@@ -418,8 +418,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       return;
     }
     if (!mounted) return;
-    final typeCtrl =
-        TextEditingController(text: 'finance.cash_drawer_withdrawal'.tr());
+    String type = 'drop';
     final amountCtrl = TextEditingController();
     final reasonCtrl = TextEditingController();
     final ok = await showDialog<bool>(
@@ -431,10 +430,20 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                  controller: typeCtrl,
-                  decoration:
-                      InputDecoration(labelText: 'finance.movement_type'.tr())),
+              DropdownButtonFormField<String>(
+                initialValue: type,
+                decoration:
+                    InputDecoration(labelText: 'finance.movement_type'.tr()),
+                items: [
+                  DropdownMenuItem(
+                      value: 'drop',
+                      child: Text('finance.movement_drop'.tr())),
+                  DropdownMenuItem(
+                      value: 'pickup',
+                      child: Text('finance.movement_pickup'.tr())),
+                ],
+                onChanged: (v) => type = v ?? 'drop',
+              ),
               const SizedBox(height: 10),
               TextField(
                   controller: amountCtrl,
@@ -470,9 +479,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     await db.into(db.cashDrops).insert(CashDropsCompanion.insert(
           id: const Uuid().v4(),
           shiftId: shiftId,
-          type: typeCtrl.text.trim().isEmpty
-              ? 'finance.movement_type'.tr()
-              : typeCtrl.text.trim(),
+          type: type,
           amount: amount,
           reason: reasonCtrl.text.trim(),
           userId: userId,
@@ -1032,15 +1039,18 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     itemBuilder: (context, i) {
                       final d = _dropRows[i];
                       return ListTile(
-                        leading: const Icon(Icons.money_off_csred_outlined),
-                        title: Text(d.type),
+                        leading: Icon(d.type == 'pickup'
+                            ? Icons.attach_money_outlined
+                            : Icons.money_off_csred_outlined),
+                        title: Text(_dropLabel(d.type)),
                         subtitle: Text('${d.reason} • ${_fmt(d.createdAt)}'),
                         trailing: Text(
-                            'finance.negative_amount_egp'.tr(
-                                namedArgs: {'amount': Money.format(d.amount)}),
-                            style: const TextStyle(
+                            _dropSignedAmount(d),
+                            style: TextStyle(
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFFB3261E))),
+                                color: d.type == 'pickup'
+                                    ? const Color(0xFF2E7D5B)
+                                    : const Color(0xFFB3261E))),
                       );
                     },
                   ),
@@ -1088,13 +1098,13 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final now = DateTime.now();
     final dateStr =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final netCash = _zCashSales - _zRefunds - _zCashDrops;
+    final netCash = _zCashSales - _zRefunds - _zCashDrops - _zExpenses;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('finance.z_report_date'.tr(namedArgs: {'0': dateStr}),
+          Text('finance.z_report_date'.tr(namedArgs: {'date': dateStr}),
               style: Theme.of(context)
                   .textTheme
                   .titleMedium
@@ -1186,9 +1196,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.file_download),
                 label: Text('finance.save_as_text'.tr()),
-                onPressed: () {
+                onPressed: () async {
                   final report = _zReportText(dateStr, netCash);
-                  _showReportDialog(report);
+                  await _saveZReportText(report);
                 },
               ),
             ],
@@ -1200,7 +1210,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
   String _zReportText(String dateStr, int netCash) {
     final buf = StringBuffer();
-    buf.writeln('finance.z_report_date'.tr(namedArgs: {'0': dateStr}));
+    buf.writeln('finance.z_report_date'.tr(namedArgs: {'date': dateStr}));
     buf.writeln('=' * 40);
     buf.writeln('finance.z_orders_count'.tr(namedArgs: {'0': _zOrderCount.toString()}));
     buf.writeln('');
@@ -1266,6 +1276,24 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _saveZReportText(String report) async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final now = DateTime.now();
+      final stamp = '${now.year}${now.month.toString().padLeft(2, '0')}'
+          '${now.day.toString().padLeft(2, '0')}_'
+          '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+      final file = File(p.join(dir.path, 'pos_z_report_$stamp.txt'));
+      await file.writeAsString(report);
+      if (mounted) {
+        AppToast.success(
+            context, 'finance.report_saved'.tr(namedArgs: {'path': file.path}));
+      }
+    } catch (e) {
+      if (mounted) _snack('$e');
+    }
   }
 
   String _csvCell(String? value) {
@@ -1383,9 +1411,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         row([
           drops,
           d.createdAt.toLocal().toIso8601String(),
-          d.type,
+          _dropLabel(d.type),
           d.reason,
-          _egpCsv(d.amount)
+          _egpCsv(d.type == 'pickup' ? -d.amount : d.amount)
         ]);
       }
       row([]);
@@ -1432,7 +1460,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         build: (ctx) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Text('finance.z_report_date'.tr(namedArgs: {'0': dateStr}),
+            pw.Text('finance.z_report_date'.tr(namedArgs: {'date': dateStr}),
                 style:
                     pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 8),
@@ -1442,11 +1470,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             pw.Text('finance.z_sales_by_method'.tr(),
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
             pw.Text(
-                '${'  finance.payment_cash'.tr()} ${Money.format(_zCashSales)}'),
+                '  ${'finance.payment_cash'.tr()} ${Money.format(_zCashSales)}'),
             pw.Text(
-                '${'  finance.payment_card'.tr()} ${Money.format(_zCardSales)}'),
+                '  ${'finance.payment_card'.tr()} ${Money.format(_zCardSales)}'),
             pw.Text(
-                '${'  finance.payment_wallet'.tr()} ${Money.format(_zWalletSales)}'),
+                '  ${'finance.payment_wallet'.tr()} ${Money.format(_zWalletSales)}'),
             pw.Text(
                 '  ${'finance.z_total_sales'.tr()}: ${Money.format(_zCashSales + _zCardSales + _zWalletSales)}',
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
@@ -1462,18 +1490,18 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             pw.Text('finance.z_shift_cash'.tr(),
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
             pw.Text(
-                '${'  finance.z_opening_cash'.tr()}: ${Money.format(_zOpeningCash)}'),
+                '  ${'finance.z_opening_cash'.tr()}: ${Money.format(_zOpeningCash)}'),
             pw.Text(
                 '${'finance.z_cash_drops'.tr()}: -${Money.format(_zCashDrops)}'),
             pw.Text(
                 '${'finance.z_expenses'.tr()}: -${Money.format(_zExpenses)}'),
             pw.Text(
-                '${'  finance.z_expected_cash'.tr()}: ${Money.format(_zExpectedCash)}',
+                '  ${'finance.z_expected_cash'.tr()}: ${Money.format(_zExpectedCash)}',
                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
             pw.Text(
-                '${'  finance.z_actual_cash'.tr()}: ${Money.format(_zActualCash)}'),
+                '  ${'finance.z_actual_cash'.tr()}: ${Money.format(_zActualCash)}'),
             pw.Text(
-                '${'  finance.z_net_cash_daily'.tr()}: ${Money.format(netCash)}',
+                '  ${'finance.z_net_cash_daily'.tr()}: ${Money.format(netCash)}',
                 style: pw.TextStyle(
                     fontWeight: pw.FontWeight.bold,
                     color: PdfColor.fromInt(
@@ -1499,7 +1527,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('finance.report_exported'.tr()),
-        content: Text('finance.report_saved'.tr(namedArgs: {'0': file.path})),
+        content:
+            Text('finance.report_saved'.tr(namedArgs: {'path': file.path})),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),

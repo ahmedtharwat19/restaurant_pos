@@ -394,7 +394,7 @@ class _ModifierGroupsScreenState extends ConsumerState<ModifierGroupsScreen> {
                                   ),
                                 ),
                                 subtitle: Text(
-                                  '${g['minSelection']}–${g['maxSelection']} ${g['isRequired'] == true ? 'modifier.required'.tr() : 'modifier.optional'.tr()} • $optCount خيارات • $linkedCount أصناف',
+                                  '${g['minSelection']}–${g['maxSelection']} ${g['isRequired'] == true ? 'modifier.required'.tr() : 'modifier.optional'.tr()} • ${'modifier.options_count'.tr(namedArgs: {'count': '$optCount'})} • ${'modifier.items_count'.tr(namedArgs: {'count': '$linkedCount'})}',
                                   style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                                 ),
                                 trailing: Row(

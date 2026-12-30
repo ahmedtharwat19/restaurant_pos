@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' hide Column;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,7 +35,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
           ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
         .get();
     final printers = await (db.select(db.printers)
-          ..where((t) => t.type.equals('network')))
+          ..where((t) => t.isActive.equals(true)))
         .get();
     final tables = await db.select(db.diningTables).get();
     final tableNames = {for (final t in tables) t.id: t.name};
@@ -83,10 +85,23 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
       AppToast.error(context, 'order_history.print_service_unavailable'.tr());
       return;
     }
+    final db = ref.read(databaseProvider);
+    final cpRow = await (db.select(db.settings)
+          ..where((t) => t.key.equals('cashierPrinterId')))
+        .getSingleOrNull();
+    String? cpId;
+    if (cpRow != null) {
+      try {
+        cpId = jsonDecode(cpRow.valueJson) as String;
+      } catch (_) {}
+    }
     String? printerId;
-    if (_printers.length == 1) {
+    if (cpId != null && _printers.any((p) => p['id'] == cpId)) {
+      printerId = cpId;
+    } else if (_printers.length == 1) {
       printerId = _printers.first['id'] as String;
     } else {
+      if (!mounted) return;
       printerId = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(

@@ -1,10 +1,8 @@
 import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 export 'core/auth/auth_service.dart';
@@ -18,6 +16,7 @@ import 'core/printing/print_service.dart';
 import 'core/session.dart';
 
 export 'core/session.dart';
+export 'core/utils/theme_mode.dart';
 
 final hostServerProvider = Provider<HostServer?>((ref) => null);
 
@@ -65,41 +64,6 @@ class LocalClient {
                                   : raw.replaceFirst('Bad state: ', '');
       return {'error': friendly};
     }
-  }
-}
-
-final themeModeProvider =
-    StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
-  return ThemeModeNotifier();
-});
-
-class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  ThemeModeNotifier() : super(ThemeMode.system) {
-    _load();
-  }
-
-  static const _key = 'theme_mode_v1';
-
-  Future<void> _load() async {
-    final p = await SharedPreferences.getInstance();
-    final v = p.getString(_key);
-    state = switch (v) {
-      'light' => ThemeMode.light,
-      'dark' => ThemeMode.dark,
-      _ => ThemeMode.system,
-    };
-  }
-
-  Future<void> set(ThemeMode mode) async {
-    state = mode;
-    final p = await SharedPreferences.getInstance();
-    await p.setString(
-        _key,
-        switch (mode) {
-          ThemeMode.light => 'light',
-          ThemeMode.dark => 'dark',
-          _ => 'system',
-        });
   }
 }
 

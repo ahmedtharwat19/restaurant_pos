@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'outbox.dart';
+import 'protocol.dart';
 
 class WsClient {
   final ValueNotifier<Map<String, dynamic>?> snapshot = ValueNotifier(null);
@@ -173,7 +174,9 @@ class WsClient {
     }
     if (m['kind'] == 'error' && m['requestId'] != null) {
       final reqId = m['requestId'] as String;
-      await outbox.remove(reqId);
+      if (m['error'] != 'login_required') {
+        await outbox.remove(reqId);
+      }
       final c = _pending.remove(reqId);
       if (c != null && !c.isCompleted) {
         c.complete({'error': m['error'] ?? 'unknown'});
@@ -291,7 +294,9 @@ class WsClient {
   }
 
   Future<Map<String, dynamic>> sendCommand(String msg, String requestId) async {
-    await outbox.enqueue(requestId, msg);
+    final isLogin =
+        (jsonDecode(msg) as Map<String, dynamic>)['type'] == Cmd.login;
+    if (!isLogin) await outbox.enqueue(requestId, msg);
     final completer = Completer<Map<String, dynamic>>();
     _pending[requestId] = completer;
     sendRaw(msg);

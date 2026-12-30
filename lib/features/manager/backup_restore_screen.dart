@@ -38,7 +38,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       });
       return;
     }
-    final files = backupDir.listSync()
+    final files = backupDir
+        .listSync()
+        .where((f) => f is File && f.path.endsWith('.sqlite.bak'))
+        .toList()
       ..sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
     if (!mounted) return;
     setState(() {
@@ -103,10 +106,11 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
   Future<void> _pickAndRestore() async {
     final result = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['bak', 'sqlite', 'sqlite3'],
+      allowedExtensions: ['bak'],
     );
-    if (result.single.path == null) return;
-    await _restoreBackup(File(result.single.path!));
+    final path = result.single.path;
+    if (path == null || !path.endsWith('.sqlite.bak')) return;
+    await _restoreBackup(File(path));
   }
 
   @override

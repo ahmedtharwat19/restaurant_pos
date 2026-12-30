@@ -742,6 +742,8 @@ data:image/png;base64,iVBORw0KGgoAAA...
 
 ## 17. قائمة العيوب المعروفة المتبقية (لم تُصلح في جولة 2026-12-29)
 
+> **تحديث 30 ديسمبر 2026:** معظم البنود أدناه أُصلحت في جولة الإصلاحات الجديدة — راجع **القسم 20** للتفاصيل والحالة النهائية لكل بند. القسم محفوظ هنا كسجل تاريخي لمراجعة 29 ديسمبر.
+
 هذه قائمة شفافة بما وجدناه في الكود الفعلي وتركناه كما هو تجنبًا لتغيير سلوك الأعمال دون قرار من المالك:
 
 1. **زر تنفيذ المرتجع في شاشة المحاسب معطوب:** يرسل `'REFUND'` (`Cmd.refund`) بدل `'CREATE_REFUND'` (`Cmd.createRefund`) وبدون `paymentId` → يفشل دائمًا برسالة «فشل المرتجع». المطلوب لإصلاحه: تحويل الواجهة لاستدعاء `Cmd.createRefund` مع حقل اختيار الدفعة من دفعات الطلب المدفوع والمبلغ والسبب.
@@ -836,3 +838,28 @@ data:image/png;base64,iVBORw0KGgoAAA...
 
 1. **أغلق جميع نوافذ `restaurant_pos.exe` نهائيًا ثم افتح البرنامج من جديد** (عملية كانت مفتوحة من قبل البناء ما زالت تحمل `kernel_blob.bin` القديم في الذاكرة).
 2. **حدّث تبويبات المتصفح بـ `Ctrl+F5`** (Hard Reload) على أجهزة الكاشير/الويتر/التسليم لتحميل `main.dart.js` الجديد بدل النسخة المخزنة في ذاكرة الصفحة.
+
+---
+
+## 20. جولة إصلاح العيوب (2026-12-30) — حالة بنود القسم 17
+
+التعديلات التالية مطبّقة في working tree فوق `911ae30` (**بلا commit أو push أو revert**)، ومُثبتة بـ `flutter analyze lib test` (نظيف)، `flutter test` (**161 ناجح / 1 متخطّى / 0 فاشل**)، `flutter build windows --debug` و`flutter build web` (كلاهما نجح).
+
+### أُصلحت بالكامل
+- **بنود 1، 2، 3 (المرتجعات والنقدية وتقرير Z):** `AccountantScreen` يرسل `Cmd.createRefund` مع اختيار الدفعة؛ `createRefund` يمنع تجاوز إجمالي المرتجعات لقيمة الطلب (`order.total - refundedOnOrder`)؛ `cashDrops` بنوع ثابت `drop` (سحب)/`pickup` (إيداع) بقائمة منسدلة؛ الباقي النقدي للعميل يُطرح من `grossSales` و`byMethod['cash']` و`prevNetSales` وتقرير Z؛ السحوبات لا تدخل في `netProfit`؛ زر «حفظ كنص» يكتب ملفًا فعليًا (`_saveZReportText`)؛ وأُصلحت `'  finance.payment_cash'.tr()` وكل مفاتيح `namedArgs` الموضعية.
+- **بنود 5، 6، 7، 8 جزئيًا، 9، 13، 18، 19 جزئيًا، 21 جزئيًا (الواجهة والطباعة):** `_testPrint` يرسل `Cmd.testPrinter`؛ `OrderHistoryScreen` يفضّل `cashierPrinterId` والطابعات النشطة؛ `tables_nav_native.dart` يمرر `tableId`؛ `PosScreen` فيه أزرار إلغاء الصنف (`voidItem`) وإلغاء الطلب (`cancelOrder`) ونافذة الإضافات تحترم `minSelect`/`maxSelection`؛ لوحة المدير فيها بطاقات `StockScreen` و`PrintQueueScreen` و`AuditLogScreen` و`MobileScannerScreen`؛ استعادة النسخة تقبل `.sqlite.bak` فقط؛ الإضافات وأسعار الوحدة المعدّلة تظهر في الإيصال وتذكرة المطبخ والفاتورة المؤقتة؛ `_recalc` و`_deductIngredientsForOrder` يتجاهلان `cancelled`؛ `_publicSettingKeys` و`_eventForCommand` و`_orderJson` و`PosScreen._taxMode`/الإضافات المجانية و`splitOrder.itemId` و`moveTable` و`ui_command.dart` (`insufficient_stock`) كلها مضبوطة.
+- **طباعة العربية الحرارية:** أُضيف `thermal_codepage.dart` (ترميز CP1256 بخانة تبديل حرفية `ESC t 50`) وإعداد جديد في «الإعدادات ← الطابعات»: `thermalArabicCodePage` باختيار `CP1256` (افتراضي لمعظم طابعات 80 مم العربية) أو `utf8` (لطابعات تدعم العربية مباشرة). المطعم بيحدد ترميز طابعته حسب الموديل.
+- **البناء والأمان:** نقل `ThemeModeNotifier` إلى `lib/core/utils/theme_mode.dart` فأصبح `flutter build web` ينجح بدون سحب `dart:ffi` عبر `bootstrap.dart`؛ وحماية `LocalTestMode` بـ `kDebugMode` فلا يعمل في نسخة الإنتاج؛ و`Cmd.login` لا يُخزَّن أبدًا في `Outbox` مع إجبار تفريغ الطابور بعد الدخول (`force: true`) وحفظ `login_required` للطلب المؤجَّل.
+- **الخادم (`host_server.dart`):** تصفية أحداث `refundCreated`/`expenseUpdated` حسب الدور في اللقطات (`_authedRoles`/`_canSeeEvent`)؛ نسخة احتياطية تلقائية بعد دقيقة عند التشغيل ثم كل 24 ساعة؛ إعادة محاولة مهام الطباعة المعلّقة كل 15 ثانية وإلغاء المؤقت في `stop()`؛ تحرير الطاولة المصدر في `cancelOrder`/`payOrder`/`moveTable` فقط عند عدم وجود طلب مفتوح آخر؛ `stockOut` يرفض النقص بـ `insufficient_stock:...` بدل تصفير الرصيد؛ `_emitPrinterAlert`، وإصلاح `_eventForCommand` لعدم إطلاق `orderUpdated` على أوامر القراءة.
+- **الترجمة:** أُضيفت 9 مفاتيح لكل لغة في `ar.json`/`en.json`، واستُبدل النص العربي الثابت في `modifier_groups_screen.dart` بمفتاح ترجمة، وكل مفاتيح `.tr()` الـ 839 موجودة في اللغتين.
+
+### متبقٍ (عتاد / قرارات تصميمية)
+- **بند 4:** الشاشات التي تقرأ `databaseProvider` المحلي تعمل بدقة على المضيف فقط؛ على عميل بعيد/ويب قد تظهر بيانات غير لحظية (ولا يُنصح بإدخال مصروفات من غير المضيف).
+- **بند 8 جزئيًا:** لا يوجد حقل باركود يدوي داخل `PosScreen` (متاح عبر `MobileScannerScreen` من لوحة المدير، والخادم يدعم `lookupBarcode`/`scanAddItem`).
+- **بند 10، 11، 12، 14، 15، 16، 17، 19 جزئيًا، 20، 21 جزئيًا:** الطباعة USB/Bluetooth غير مدعومة (TCP 9100 فقط)؛ `openDrawer` تدقيق فقط؛ كميات الإضافات لا تُخصم من مكونات الوصفة (`order_item_modifiers` بلا عمود `qty`) و7 أصناف فقط لها وصفات؛ المرتجع لا يُعيد الخامات للمخزون؛ KDS المطبخ يعرض `openOrders` فقط واختفاء السطور عند الدفع سلوك تصميمي مقصود؛ `mergeTables` يُبقي الطلبات منفصلة ولا تُبث أحداث `orderMoved`/`tablesMerged`/`orderSplit`؛ ثوابت `Evt.*` المذكورة في بند 20 لا تزال غير مُصدَرة؛ رسائل الأخطاء الإنجليزية الخام في بعض مسارات `default` من `uiErrorText` لم تُترجم كلها.
+- **ملاحظات أمنية عامة:** بروتوكول HTTP/ws على الشبكة المحلية لا يشفّر الـ PIN أثناء النقل؛ مفتاح تشفير الترخيص موجود في المستودع العام؛ بنية عميل سطح المكتب تعتمد قاعدة محلية وخادم مضيف.
+
+### التحقق من قاعدة البيانات الحية
+القاعدة `build/windows/x64/runner/Debug/resturant_databse.sqlite` **لم تُفتح إلا بوضع القراءة فقط (`mode=ro` / `uri=True`)** ولم تُعدَّل في هذه الجولة. الحجم `823296` بايت، وآخر تعديل لها `'12/30/2026 8:53:50 AM'` (قبل بدء التعديلات)، وSHA256 الحالي `4a7bae4057b22ab8b955d6f27e84a820ceaff5c5d6e6bd7f0221bff4c239dfe8` (يختلف عن بصمة 29 ديسمبر `c78341df…` بسبب تشغيل التطبيق صباح اليوم قبل الجولة، دون أي كتابة من هذه الجولة). لا توجد ملفات `.sqlite-wal` أو `.sqlite-shm` أو `.tmp` في مجلد التشغيل.
+
+الدليل ثنائي اللغة المُحدَّث (`docs/PURESIP_POS_USER_GUIDE.pdf` و`docs/guide.html`) أُضيفت له **الصفحة 21 / الملحق ج** بملخص هذه الجولة (21 صفحة A4، فحص التخطيط `BAD PAGES 0` وفحص PDF `ERRORS 0`).

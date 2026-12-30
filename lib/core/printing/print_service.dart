@@ -119,6 +119,19 @@ class PrintService {
         items = items.where((i) => ids.contains(i.id)).toList();
       }
     }
+    final itemIds = items.map((i) => i.id).toList();
+    final modRows = await (db.select(db.orderItemModifiers)
+          ..where((t) => t.orderItemId.isIn(itemIds)))
+        .get();
+    final optionIds = modRows.map((m) => m.modifierOptionId).toSet();
+    final optionNames = optionIds.isEmpty
+        ? <String, String>{}
+        : {
+            for (final opt in await (db.select(db.modifierOptions)
+                  ..where((t) => t.id.isIn(optionIds)))
+                .get())
+              opt.id: opt.name,
+          };
     String? tableName;
     if (o.tableId != null) {
       final tRow = await (db.select(db.diningTables)
@@ -144,10 +157,29 @@ class PrintService {
                 'qty': i.qty,
                 'notes': i.notes,
                 'status': i.status,
+                'modifiers': [
+                  for (final m in modRows.where((m) => m.orderItemId == i.id))
+                    {
+                      'name': optionNames[m.modifierOptionId] ?? '',
+                      'priceAdjustment': m.priceAdjustment,
+                    },
+                ],
               })
           .toList(),
     };
-    final b = ReceiptBuilder();
+    final cpRow = await (db.select(db.settings)
+          ..where((t) => t.key.equals('thermalArabicCodePage')))
+        .getSingleOrNull();
+    String codePage = 'CP1256';
+    if (cpRow != null) {
+      try {
+        final saved = jsonDecode(cpRow.valueJson);
+        if (saved is String && (saved == 'CP1256' || saved == 'utf8')) {
+          codePage = saved;
+        }
+      } catch (_) {}
+    }
+    final b = ReceiptBuilder(codePage: codePage);
     if (job.kind == 'proforma') {
       return b.proforma(info, order, tableName: tableName);
     }

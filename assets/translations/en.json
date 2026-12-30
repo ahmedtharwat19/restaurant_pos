@@ -220,7 +220,14 @@
     "station_kitchen": "Kitchen",
     "discount_not_allowed": "Discount is not allowed for this user",
     "discount_exceeds_limit": "Discount exceeds the cashier allowed limit",
-    "underpayment": "Amount paid is less than order total — check payments or discount"
+    "underpayment": "Amount paid is less than order total — check payments or discount",
+    "void": "Void",
+    "void_item": "Void Item",
+    "void_line": "Void",
+    "void_confirm": "Void {name} from this order?",
+    "item_voided": "Item voided",
+    "cancel_confirm": "Cancel order {orderNo}?",
+    "order_cancelled": "Order cancelled"
   },
   "order": {
     "dine_in": "Dine-in",
@@ -347,7 +354,11 @@
     "open_shift_shortcut": "Open/Close Shift",
     "takeaway_handover": "Takeaway Handover",
     "takeaway_handover_subtitle": "Ready takeaway orders for pickup",
-    "drinks_bar_subtitle": "Prepare coffee, hot drinks and juices separately from the food kitchen"
+    "drinks_bar_subtitle": "Prepare coffee, hot drinks and juices separately from the food kitchen",
+    "stock_card_subtitle": "Ingredient balances and stock movements",
+    "print_queue_card_subtitle": "Print queue and retry status",
+    "audit_log_card_subtitle": "Audit trail and change history",
+    "scanner_card_subtitle": "Scan barcodes and add items"
   },
   "backup": {
     "title": "Backup",
@@ -390,7 +401,8 @@
     "costs_title": "Cost & Recipe Management",
     "costs_subtitle": "Item ingredients and profitability per item",
     "status_open": "Open",
-    "status_label": "Status:"
+    "status_label": "Status:",
+    "no_payments_for_order": "No payments recorded for this order"
   },
   "bootstrap": {
     "title": "Initial Manager Setup",
@@ -448,7 +460,10 @@
     "error_printer_name": "Enter printer name",
     "error_printer_address": "Invalid IP address — example: 192.168.1.50:9100",
     "language_hint": "Language changes immediately and is saved on this device/browser.",
-    "manager_only_note": "Read-only — editing restaurant details and printers is for manager accounts only."
+    "manager_only_note": "Read-only — editing restaurant details and printers is for manager accounts only.",
+    "thermal_encoding": "Arabic thermal printer encoding",
+    "thermal_cp1256": "CP1256 (common Arabic printers)",
+    "thermal_utf8": "UTF-8 (printers with native Arabic)"
   },
   "devices": {
     "pending": "Pending Devices",
@@ -646,7 +661,9 @@
       "description": "Description",
       "order": "Order",
       "method": "Method"
-    }
+    },
+    "movement_drop": "Drawer Withdrawal (Drop)",
+    "movement_pickup": "Drawer Deposit (Pickup)"
   },
   "stock": {
     "title": "Inventory Management",
@@ -663,7 +680,8 @@
     "quantity_hint": "Enter add or deduct quantity",
     "low_stock_warning": "Items below minimum level appear in warning color",
     "unit_cost": "Unit: {unit} • Unit Cost: {cost}",
-    "low_stock_alert": "Warning: Below minimum stock level"
+    "low_stock_alert": "Warning: Below minimum stock level",
+    "insufficient": "Insufficient stock available"
   },
   "recipe": {
     "title": "Costs & Recipes",
@@ -756,7 +774,8 @@
     "table": "Table",
     "total": "Total",
     "reprint": "Reprint",
-    "subtitle": "View past orders and reprint receipts"
+    "subtitle": "View past orders and reprint receipts",
+    "select_printer": "Select printer"
   },
   "mobile_scanner": {
     "title": "Barcode Scanner",
@@ -995,7 +1014,9 @@
     "unlink": "Unlink",
     "item_unlinked": "Item unlinked from group",
     "linked_items": "Linked Items",
-    "options": "Options"
+    "options": "Options",
+    "options_count": "{count} options",
+    "items_count": "{count} items"
   },
   "handover": {
     "title": "Takeaway Handover",

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 
 import 'local_test_mode_web.dart' if (dart.library.io) 'dart:io';
 
@@ -21,7 +21,7 @@ class LocalTestMode {
 
   static bool get isEnabled {
     if (_enabledOverride != null) return _enabledOverride!;
-    if (kIsWeb) return false;
+    if (kIsWeb || !kDebugMode) return false;
     try {
       return Platform.environment[envVar] == '1';
     } catch (_) {

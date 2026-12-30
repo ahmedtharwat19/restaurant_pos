@@ -121,9 +121,9 @@ class _State extends ConsumerState<ShiftScreen> {
       if (res != null) {
         final diff = (res['difference'] as int?) ?? 0;
         _snack('shift.shift_closed_detail'.tr(namedArgs: {
-          '0': Money.format(res['expectedCash'] as int),
-          '1': Money.format(res['actualCash'] as int),
-          '2': Money.format(diff),
+          'expected': Money.format(res['expectedCash'] as int),
+          'actual': Money.format(res['actualCash'] as int),
+          'difference': Money.format(diff),
         }));
         setState(() {});
       }

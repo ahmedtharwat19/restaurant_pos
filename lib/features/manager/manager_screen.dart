@@ -14,14 +14,18 @@ import '../../core/utils/toast.dart';
 import '../../core/widgets/app_brand.dart';
 import '../../core/widgets/language_button.dart';
 import '../../core/widgets/session_actions.dart';
+import '../accountant/audit_log_screen.dart';
 import '../finance/finance_screen.dart';
 import '../kds/kds_screen.dart';
+import '../pos/mobile_scanner_screen.dart';
 import '../pos/order_history_screen.dart';
+import '../pos/print_queue_screen.dart';
 import '../pos/pos_screen.dart';
 import '../pos/shift_screen.dart';
 import '../pos/tables_screen.dart';
 import '../pos/takeaway_handover_screen.dart';
 import '../setup/recipe_screen.dart';
+import '../setup/stock_screen.dart';
 import '../staff/staff_screen.dart';
 import 'backup_restore_screen.dart';
 import 'central_sync_screen.dart';
@@ -325,6 +329,32 @@ class _ManagerScreenState extends ConsumerState<ManagerScreen> {
           title: 'manager.backup_restore_title'.tr(),
           subtitle: 'manager.backup_restore_subtitle'.tr(),
           page: const BackupRestoreScreen(),
+        ),
+      ],
+      [
+        _Destination(
+          icon: Icons.inventory_2_outlined,
+          title: 'stock.title'.tr(),
+          subtitle: 'manager.stock_card_subtitle'.tr(),
+          page: const StockScreen(),
+        ),
+        _Destination(
+          icon: Icons.print_outlined,
+          title: 'print_queue.title'.tr(),
+          subtitle: 'manager.print_queue_card_subtitle'.tr(),
+          page: const PrintQueueScreen(),
+        ),
+        _Destination(
+          icon: Icons.history_edu_outlined,
+          title: 'audit_log.title'.tr(),
+          subtitle: 'manager.audit_log_card_subtitle'.tr(),
+          page: const AuditLogScreen(),
+        ),
+        _Destination(
+          icon: Icons.qr_code_scanner_outlined,
+          title: 'mobile_scanner.title'.tr(),
+          subtitle: 'manager.scanner_card_subtitle'.tr(),
+          page: const MobileScannerScreen(),
         ),
       ],
     ];

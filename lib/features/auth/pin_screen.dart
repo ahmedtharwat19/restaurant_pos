@@ -63,6 +63,7 @@ class _State extends ConsumerState<PinScreen> {
           }
           return;
         }
+        await ws.outbox.flush(ws.sendRaw, force: true);
         userId = res['id'] as String;
         role = (res['role'] as String?) ?? 'cashier';
       } else {

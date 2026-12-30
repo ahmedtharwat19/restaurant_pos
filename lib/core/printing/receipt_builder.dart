@@ -1,24 +1,50 @@
-import 'dart:convert';
-
 import 'package:easy_localization/easy_localization.dart';
 
 import '../settings/restaurant_info.dart';
 import '../utils/amount_in_words.dart';
 import '../utils/money.dart';
+import 'thermal_codepage.dart';
 
 /// ESC/POS receipt + kitchen ticket builder (80mm = 48 chars, 58mm = 32).
-/// NOTE: Arabic on thermal printers needs printer codepage or raster/image mode;
-/// numbers, totals and layout below are printer-safe.
+/// Arabic uses the configured thermal code page (CP1256 by default, selectable
+/// in Settings > Printers) so printer firmware renders shaping and RTL.
 class ReceiptBuilder {
-  ReceiptBuilder({this.width = 48});
+  ReceiptBuilder({this.width = 48, this.codePage = 'utf8'});
   final int width;
+  final String codePage;
+
+  List<int> get _init {
+    final codeId = thermalCodePageIds[codePage];
+    return [0x1B, 0x40, if (codeId != null) ...[0x1B, 0x74, codeId]];
+  }
 
   List<int> _cmd(List<int> b) => b;
-  List<int> _line(String t) => [...utf8.encode(t), '\n'.codeUnitAt(0)];
+  List<int> _line(String t) => [...encodeThermal(t, codePage), '\n'.codeUnitAt(0)];
 
   String _row(String a, String b) {
     final gap = width - a.length - b.length;
     return gap > 0 ? '$a${' ' * gap}$b' : '$a $b';
+  }
+
+  int _unitPrice(Map<String, dynamic> item) {
+    var price = (item['price'] as num?)?.toInt() ?? 0;
+    for (final raw in (item['modifiers'] as List? ?? const [])) {
+      if (raw is Map) {
+        price += (raw['priceAdjustment'] as num?)?.toInt() ?? 0;
+      }
+    }
+    return price;
+  }
+
+  void _appendModifiers(List<int> out, Map<String, dynamic> item) {
+    for (final raw in (item['modifiers'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      final name = '${raw['name'] ?? ''}'.trim();
+      final adj = (raw['priceAdjustment'] as num?)?.toInt() ?? 0;
+      if (name.isEmpty && adj == 0) continue;
+      final suffix = adj == 0 ? '' : ' (${adj > 0 ? '+' : '-'}${Money.format(adj.abs())})';
+      out.addAll(_line('   + $name$suffix'));
+    }
   }
 
   String get _sep => '-' * width;
@@ -28,9 +54,7 @@ class ReceiptBuilder {
     Map<String, dynamic> order, {
     List<Map<String, dynamic>> payments = const [],
   }) {
-    final out = <int>[
-      ..._cmd([0x1B, 0x40])
-    ]; // init
+    final out = <int>[..._init]; // init
     out.addAll(_cmd([0x1B, 0x61, 1])); // center
     out.addAll(_cmd([0x1B, 0x45, 1]));
     out.addAll(_line(info.name));
@@ -54,9 +78,10 @@ class ReceiptBuilder {
     for (final raw in (order['items'] ?? const [])) {
       final i = Map<String, dynamic>.from(raw as Map);
       if (i['status'] == 'cancelled') continue;
-      final price = i['price'] as int;
+      final price = _unitPrice(i);
       final qty = i['qty'] as int;
       out.addAll(_line(_row('$qty x ${i['name']}', Money.format(price * qty))));
+      _appendModifiers(out, i);
       if (i['notes'] != null) out.addAll(_line('   * ${i['notes']}'));
     }
     out.addAll(_line(_sep));
@@ -106,7 +131,7 @@ class ReceiptBuilder {
     List<Map<String, dynamic>> newItems,
   ) {
     final out = <int>[
-      ..._cmd([0x1B, 0x40]),
+      ..._init,
       ..._cmd([0x1B, 0x61, 1]),
       ..._cmd([0x1B, 0x45, 1]),
     ];
@@ -120,6 +145,7 @@ class ReceiptBuilder {
     for (final i in newItems) {
       if (i['status'] == 'cancelled') continue;
       out.addAll(_line('${i['qty']} x ${i['name']}'));
+      _appendModifiers(out, i);
       if (i['notes'] != null) out.addAll(_line('   * ${i['notes']}'));
     }
     out.addAll(_line('\n\n'));
@@ -135,9 +161,7 @@ class ReceiptBuilder {
     Map<String, dynamic> order, {
     String? tableName,
   }) {
-    final out = <int>[
-      ..._cmd([0x1B, 0x40])
-    ]; // init
+    final out = <int>[..._init]; // init
     out.addAll(_cmd([0x1B, 0x61, 1])); // center
     out.addAll(_cmd([0x1B, 0x45, 1]));
     out.addAll(_line(_trOr('proforma.title', 'PROFORMA BILL')));
@@ -177,10 +201,11 @@ class ReceiptBuilder {
     ].where((i) => i['status'] != 'cancelled').toList();
     var fallbackSubtotal = 0;
     for (final i in items) {
-      final price = (i['price'] as num?)?.toInt() ?? 0;
+      final price = _unitPrice(i);
       final qty = (i['qty'] as num?)?.toInt() ?? 0;
       fallbackSubtotal += price * qty;
       out.addAll(_line(_row('$qty x ${i['name']}', Money.format(price * qty))));
+      _appendModifiers(out, i);
       if (i['notes'] != null && '${i['notes']}'.isNotEmpty) {
         out.addAll(_line('   * ${i['notes']}'));
       }

@@ -403,6 +403,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       for (final o in options) {
         if (o.isDefault) selected.add(o.id);
       }
+      final maxSelect = mg.maxSelection > 0 ? mg.maxSelection : options.length;
+      final minSelect = mg.isRequired
+          ? (mg.minSelection > 0 ? mg.minSelection : 1)
+          : mg.minSelection;
       final result = await showModalBottomSheet<Map<String, int>>(
         context: context,
         isScrollControlled: true,
@@ -428,15 +432,17 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                     return ListTile(
                       leading: Checkbox(
                           value: isSel,
-                          onChanged: mg.isRequired && isSel && selected.length <= 1
+                          onChanged: isSel && selected.length <= minSelect
                               ? null
                               : (_) {
                                   setModalState(() {
                                     if (isSel) {
                                       selected.remove(o.id);
                                     } else {
-                                      if (mg.maxSelection == 1) {
+                                      if (maxSelect == 1) {
                                         selected.clear();
+                                      } else if (selected.length >= maxSelect) {
+                                        return;
                                       }
                                       selected.add(o.id);
                                     }
@@ -463,13 +469,16 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                           child: Text('common.cancel'.tr())),
                       const SizedBox(width: 12),
                       FilledButton(
-                        onPressed: () {
-                          for (final oid in selected) {
-                            final opt = options.firstWhere((o) => o.id == oid);
-                            selections[oid] = opt.priceAdjustment;
-                          }
-                          Navigator.pop(ctx, selections);
-                        },
+                        onPressed: selected.length < minSelect
+                            ? null
+                            : () {
+                                for (final oid in selected) {
+                                  final opt =
+                                      options.firstWhere((o) => o.id == oid);
+                                  selections[oid] = opt.priceAdjustment;
+                                }
+                                Navigator.pop(ctx, selections);
+                              },
                         child: Text('common.ok'.tr()),
                       ),
                     ],
@@ -511,7 +520,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('pos.note_label'.tr(namedArgs: {
-          '0': itemDisplayName(line.menuItemId, line.name, ctx.locale.languageCode)
+          'itemName':
+              itemDisplayName(line.menuItemId, line.name, ctx.locale.languageCode)
         })),
         content: TextField(
           controller: ctrl,
@@ -1060,20 +1070,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   Future<void> _testPrint() async {
-    final printSvc = ref.read(printServiceProvider);
-    if (printSvc == null) {
-      _showSnack('order_history.print_service_unavailable'.tr());
-      return;
-    }
-    if (_activeOrderId == null) {
-      _showSnack('pos.test_print_no_orders'.tr());
-      return;
-    }
     if (_receiptPrinterId == null) {
       _showSnack('pos.no_receipt_printer'.tr());
       return;
     }
-    await printSvc.enqueueReceipt(_activeOrderId!, _receiptPrinterId!);
+    final res = await _sendCommand(Cmd.testPrinter, {
+      'id': _receiptPrinterId,
+    });
+    if (res == null) return;
     _showSnack('pos.test_print_sent'.tr());
   }
 
@@ -1325,7 +1329,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             if (_selectedTableId != null)
               ListTile(
                 leading: const Icon(Icons.check_circle),
-                title: Text('pos.current_table'.tr(namedArgs: {'0': currentTableLabel})),
+                title: Text(
+                    'pos.current_table'.tr(namedArgs: {'tableName': currentTableLabel})),
                 onTap: () => Navigator.pop(ctx),
               ),
           ],
@@ -1497,7 +1502,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   itemCount: _cart.length,
                   itemBuilder: (context, i) {
                     final line = _cart[i];
-                    final isSel = selected.contains(line.itemId ?? line.menuItemId);
+                    final isSel =
+                        line.itemId != null && selected.contains(line.itemId);
                     return CheckboxListTile(
                       title: Text(itemDisplayName(
                           line.menuItemId, line.name, ctx.locale.languageCode)),
