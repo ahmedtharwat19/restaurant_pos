@@ -2,11 +2,10 @@
 
 نظام نقاط بيع مكتبي (Windows) وويب وويب/موبايل للعملاء مبني بـ **Flutter**، يعمل بمعمارية **خادم مضيف واحد (Host) + عملاء متصلون عبر WebSocket**، مع قاعدة بيانات **SQLite** محلية على الخادم عبر **Drift** (`schemaVersion = 9`). الواجهة ثنائية اللغة (العربية افتراضية RTL / الإنجليزية LTR) مع تبديل فوري للغة.
 
-> **حالة المستودع الحالية (2026-12-29):**
+> **حالة المستودع الحالية (2026-12-30):**
 > - `flutter analyze lib` → **0 issues**، و`flutter test` → **153 ناجحًا، 1 متخطّى، 0 فاشل**.
 > - بُني Windows Debug (`kernel_blob.bin`) وWeb (`build/web`) بنجاح بعد آخر تعديلات الكود.
-> - آخر commit هو `ff50480` (`feat: multi-order support - new order + open orders dialog`) وفوقه **تعديلات محلية غير مُودعة (uncommitted)** كثيرة وملفات جديدة untracked (مثل `takeaway_handover_screen.dart` و`web_cashier_screen.dart` و`ui_command.dart`).
-> - **تحذير قاطع:** لا تشغّل `git checkout -- .` أو `git reset --hard` أو `git clean -fd` — ستفقد تعديلات وميزات غير مُودعة.
+> - آخر commit هو `f57b3d5` (`fix: POS dropdown width overflow in dark mode`) وفوقه `73f386b` (dark mode)، `f454505` (مفاتيح ترجمة مفقودة)، `d2b0705` و`b1f028f` (إدارة مجموعات التعديلات). كل التعديلات مودعة ومُرفعة على `origin/main`، وworking tree نظيف.
 > - قاعدة البيانات الحية للتشغيل المكتبي هي `build/windows/x64/runner/Debug/resturant_databse.sqlite` (اسم الملف بحرف `resturant` كما هو فعليًا). لا تفتحها بأداة تكتب عليها أثناء العمل ولا تعدّلها يدويًا.
 
 ---
@@ -279,7 +278,7 @@ flutter build web
 
 - مصادر القراءة المحلية: الفئات والأصناف (`_loadPrepStations`)، الوردية المفتوحة (`_loadShift`)، الطاولات (`_pickTable`)، إعداد `cashierPrinterId` وطابعة `_testPrint` — كلها تُقرأ من `databaseProvider` المحلي. على المضيف هذه هي قاعدة الخادم الحقيقية ومتزامنة؛ **على عميل مكتبي بعيد أو في الويب قاعدة `databaseProvider` المحلية ليست لحظية من الخادم**، لذا استخدم الشاشات عبر WS على المضيف أو استخدم `WebCashierScreen` على المتصفح.
 - السلة والإضافات:
-  - الضغط على الصنف يضيفه للسلة، وإن كانت له مجموعات إضافات (`menuItemModifierGroups`) يفتح حوار الإضافات `_showModifierDialog` (قراءة من القاعدة المحلية) ويُرسل `modifiers` مع السطر. **لا توجد واجهة إدارة لإنشاء مجموعات الإضافات حاليًا**، ولا تظهر نافذة الإضافات في سلتي الويب والويتر.
+   - الضغط على الصنف يضيفه للسلة، وإن كانت له مجموعات إضافات (`menuItemModifierGroups`) يفتح حوار الإضافات `_showModifierDialog` (قراءة من القاعدة المحلية) ويُرسل `modifiers` مع السطر. **واجهة إدارة كاملة للمجموعات والأصناف والربط موجودة في `ModifierGroupsScreen`** (`lib/features/manager/modifier_groups_screen.dart`، تُفتح من لوحة المدير تحت قسم "إدارة الأصناف")، وهي مقتصرة على دور المدير، وتُدرج بيانات المجموعات في اللقطات الحية.
   - شارة محطة ملوّنة على كل سطر في السلة: «مباشر» (`pos.station_direct`) / «بار» (`pos.station_drinks`) / «مطبخ» (`pos.station_kitchen`).
   - ارتباط بصنف موجود في طلب مفتوح أو إضافات جديدة يُميَّز بعدد غير المُرسل `unsentQty`.
 - الأزرار العلوية وخيارات الطاولة:
@@ -532,7 +531,7 @@ data:image/png;base64,iVBORw0KGgoAAA...
 
 - لوحة تحكم تعتمد على القراءات المحلية (`databaseProvider` / اللقطات) لحساب مؤشرات KPI: المبيعات الصافية (`kpi_net_sales`)، الطلبات المفتوحة (`kpi_open_orders`)، الطاولات (`kpi_tables`)، حالة الوردية (`kpi_shift` — مفتوحة/مغلقة)، الأجهزة المعلّقة (`kpi_pending_devices`).
 - بطاقات الإجراءات السريعة (`quick_actions`): فتح نقطة البيع (`open_pos` → `PosScreen`)، الورديات (`shifts` → `ShiftScreen`)، الموظفون (`staff.title` → `StaffScreen`)، الأصناف (`menu_mgmt.title` → `MenuItemsScreen`)، الطاولات (`tables.title` → `TablesScreen`)، الفواتير/سجل الطلبات (`order_history.title` → `OrderHistoryScreen`)، الإعدادات (`settings.title` → `RestaurantSettingsScreen`)، الطابعات/الأجهزة والأجهزة المعلّقة (`PendingDevicesScreen`)، المالية (`finance.title` → `FinanceScreen`)، التكاليف والوصفات (`manager.costs_card_title` → `RecipeScreen`)، النسخ الاحتياطي والاستعادة (`manager.backup_restore_title` → `BackupRestoreScreen`)، المزامنة المركزية (`central.title` → `CentralSyncScreen`)، شاشة الشيف KDS والبار (`kds.drinks_title`)، وبطاقة **«تسليم التيك أواي»** (`manager.takeaway_handover` → `TakeawayHandoverScreen`).
-- تفعيل/حالة الترخيص (الخطة، الأجهزة، المستخدمون، الأيام المتبقية أو غير محدود)، تبديل الوضع الليلي (**مُطبَّق فعلًا** عبر `ThemeModeNotifier` في `bootstrap.dart`، مفتاح التفضيل `theme_mode_v1` بقيم `light`/`dark`/`system`، ومفتاح `Switch` في `ManagerScreen._toggleTheme` مع `manager.dark_mode`، ولون البذرة `0xFF1F4E5F` في `app.dart`؛ **على المضيف الأصلي فقط** لأن `main_web.dart` لا يضبط `darkTheme` ولا `themeMode`)، وشارة وضع الاختبار المحلي عند `PURESIP_TEST_MODE`.
+- تفعيل/حالة الترخيص (الخطة، الأجهزة، المستخدمون، الأيام المتبقية أو غير محدود)، تبديل الوضع الليلي (**مُطبَّق فعلًا** عبر `ThemeModeNotifier` في `bootstrap.dart`، مفتاح التفضيل `theme_mode_v1` بقيم `light`/`dark`/`system`، ومفتاح `Switch` في `ManagerScreen._toggleTheme` مع `manager.dark_mode`، ولون البذرة `0xFF1F4E5F` في `app.dart`؛ شاشات `PosScreen` و`WebCashierScreen` مُحوَّلة بالكامل للألوان المستندة للسمة (`Theme.of(context).colorScheme`) وتستجيب للوضع الليلي على المضيف والويب على حد سواء)، وشارة وضع الاختبار المحلي عند `PURESIP_TEST_MODE`.
 - تنبيه بنيوي: أجزاء من لوحة المدير وبعض الشاشات المفتوحة منها تقرأ من `databaseProvider` المحلي؛ على المضيف هي مباشرة ودقيقة، أما على متصفح الويب فتقرأ SQLite محليًا داخل المتصفح لا قاعدة الخادم. **لإدارة النظام افتح `restaurant_pos.exe` على المضيف** — وعلى الويب مع دور `manager` ستدخل أصلًا إلى `WebCashierScreen` (الكاشير) لا `ManagerScreen`.
 
 ### الموظفون (`StaffScreen` — `staff_screen.dart`)
@@ -721,7 +720,7 @@ data:image/png;base64,iVBORw0KGgoAAA...
    - الخادم يدعم `voidItem` و`cancelOrder` بقواعد صارمة (الكاشير يحتاج `canVoid` والسطر `pending` وطلب `open`؛ المدير وحده لغير `pending` و`cancelOrder`)، لكن **لا يوجد زر في واجهة الكاشير لإرسال `voidItem` أو `cancelOrder`**. عمليًا إذا أُرسل صنف خطأ إلى المطبخ لا يوجد زر إلغاء له في `PosScreen` حاليًا!
    - لا يوجد إدخال باركود مرئي في `PosScreen` رغم وجود `lookupBarcode` و`scanAddItem` في الخادم.
 9. **الشاشات غير القابلة للوصول:** `StockScreen` (إدارة المخزون/الرصيد)، `PrintQueueScreen` (طابور الطباعة وإعادة المحاولة)، `AuditLogScreen` (سجل التدقيق)، و`MobileScannerScreen` (المسح بالكاميرا) غير موصولة بأي زر أو قائمة تنقل. أما المرتجعات فمكانها تبويب في `AccountantScreen`، والمخزون والوصفات في `RecipeScreen`، والوضع الليلي في `ManagerScreen` (خريطة كاملة في القسم 13).
-10. **مجموعات الإضافات (Modifiers):** الاختيار منها يعمل في `PosScreen` عندما توجد مجموعات في قاعدة البيانات، لكن لا توجد شاشة إنشاء/تعديل لها، ولا تظهر في سلتي `WebCashierScreen` و`WaiterScreen`.
+10. **مجموعات الإضافات (Modifiers):** الاختيار منها يعمل في `PosScreen` عندما توجد مجموعات في قاعدة البيانات، وتم إضافة شاشة إدارة كاملة (`ModifierGroupsScreen` في `lib/features/manager/modifier_groups_screen.dart`) لإنشاء/تعديل/حذف المجموعات والأصناف والربط بالأصناف، مقتصرة على دور المدير، ومُدرَجة في اللقطات الحية.
 11. **طباعة USB/Bluetooth غير مدعومة فعليًا:** المدعوم طباعة الشبكة TCP 9100 فقط.
 12. **خصم المخزون معطوب منطقيًا وغير شامل:** يقتصر في `payOrder` على السطور التي ما زالت `status == 'pending'` لحظة الدفع — فيفوّت السطور التي وصلت لـ `cooking`/`ready` قبل الدفع، ويفوّت كل أصناف `direct` (لأنها `ready` منذ الإنشاء)، ولا يحسب كميات الإضافات رغم التعليق، ونقص المخزون يمنع الدفع برسالة خام `insufficient_stock:...`، و7 أصناف فقط لها وصفات من أصل 32، والمرتجع (`createRefund`) لا يعيد الخامات للمخزون.
 13. **عناصر نائبة مسماة تُستدعى بمعاملات موضعية (`args:` بدل `namedArgs`)** فتظهر حرفيًا في الواجهة: `PosScreen` (`pos.opening_cash_pos`، `pos.note_label`، `pos.current_table`)، `ShiftScreen` (`shift.shift_closed_detail`)، `FinanceScreen` (`finance.z_report_date` في 3 مواضع، `finance.report_saved`)، `PrintQueueScreen` (`print_queue.status`، `print_queue.order`)، `StockScreen` (`stock.edit_stock`، `stock.current_stock`)، `MobileScannerScreen` (`mobile_scanner.price`، `mobile_scanner.barcode`). (**سليم عكس ذلك:** `kds.show_served` و`pos.open_order_subtitle` و`finance.amount_in_words_ar`/`_en` تستخدم `namedArgs`.)
