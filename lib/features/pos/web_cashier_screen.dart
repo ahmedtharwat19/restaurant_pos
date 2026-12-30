@@ -208,9 +208,9 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F6F9),
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         title: Row(children: [
@@ -225,7 +225,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFFE6F5EC),
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -248,7 +248,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
             icon: const Icon(Icons.takeout_dining_outlined),
             label: Text('handover.title'.tr()),
             style:
-                TextButton.styleFrom(foregroundColor: const Color(0xFF1A2B3C)),
+                TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
           ),
           if (ref.watch(currentUserRoleProvider) == 'manager') ...[
             IconButton(
@@ -318,7 +318,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
 
   Widget _buildManagerBar() => Container(
         width: double.infinity,
-        color: const Color(0xFFF2F7F8),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Wrap(
           spacing: 8,
@@ -395,11 +395,11 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
-      color: selected ? const Color(0xFFE6F1F4) : Colors.white,
+      color: selected ? Theme.of(context).colorScheme.surfaceContainerHighest : Theme.of(context).colorScheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-            color: selected ? _brand : const Color(0xFFE1E6EC),
+            color: selected ? _brand : Theme.of(context).colorScheme.outlineVariant,
             width: selected ? 1.8 : 1),
       ),
       child: ListTile(
@@ -414,7 +414,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(tableStatusLabel(status),
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             if (open != null)
               Text(
                 '${'cashier_live.items_count'.tr(namedArgs: {
@@ -440,7 +440,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
-      color: selected ? const Color(0xFFE6F1F4) : Colors.white,
+      color: selected ? Theme.of(context).colorScheme.surfaceContainerHighest : Theme.of(context).colorScheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: selected ? _brand : const Color(0xFFE1E6EC)),
@@ -454,7 +454,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
             style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(
             '${_itemCount(o)} • ${Money.format(((o['total'] as num?) ?? 0).toInt())}',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         trailing:
             const Icon(Icons.shopping_bag_outlined, size: 18, color: _brand),
       ),
@@ -469,7 +469,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
           padding: const EdgeInsets.all(24),
           child: Text('cashier_live.select_table'.tr(),
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: Colors.grey.shade600)),
+              style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ),
       );
     }
@@ -480,7 +480,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
 
     return Column(children: [
       Container(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(children: [
           Expanded(
@@ -498,7 +498,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
                   '${'cashier_live.order_no'.tr(namedArgs: {
                         'orderNo': '${order['orderNo']}'
                       })} • ${order['orderType'] == 'takeaway' ? 'order.takeaway'.tr() : 'order.dine_in'.tr()}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
             ]),
           ),
@@ -522,10 +522,10 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
             ? Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.receipt_outlined,
-                      size: 52, color: Colors.grey.shade400),
+                      size: 52, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   const SizedBox(height: 12),
                   Text('pos.no_open_orders'.tr(),
-                      style: TextStyle(color: Colors.grey.shade600)),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 ]),
               )
             : _buildItemsAndTotals(order),
@@ -562,9 +562,9 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xFFE3E8EE)),
+            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
           ),
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(children: [
@@ -581,7 +581,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
                           style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: Colors.grey.shade700))),
+                              color: Theme.of(context).colorScheme.onSurfaceVariant))),
                   SizedBox(
                       width: 92,
                       child: Text('proforma.total_col'.tr(),
@@ -589,7 +589,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
                           style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: Colors.grey.shade700))),
+                              color: Theme.of(context).colorScheme.onSurfaceVariant))),
                   SizedBox(
                       width: 112,
                       child: Text(
@@ -600,7 +600,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
                           style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: Colors.grey.shade700))),
+                              color: Theme.of(context).colorScheme.onSurfaceVariant))),
                 ]),
               ),
               const Divider(height: 8),
@@ -623,7 +623,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
                           if (i['notes'] != null && '${i['notes']}'.isNotEmpty)
                             Text('* ${i['notes']}',
                                 style: TextStyle(
-                                    fontSize: 11, color: Colors.grey.shade600)),
+                                    fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           const SizedBox(height: 4),
                           _statusChip('${i['status'] ?? 'pending'}'),
                         ],
@@ -653,10 +653,10 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
         const SizedBox(height: 10),
         Card(
           elevation: 0,
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xFFE3E8EE)),
+            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
           ),
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -715,7 +715,7 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
       'ready' => const Color(0xFF2E7D5B),
       'served' => const Color(0xFF1F4E5F),
       'cancelled' => const Color(0xFFC62828),
-      _ => Colors.grey,
+      _ => Theme.of(context).colorScheme.onSurfaceVariant,
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -738,9 +738,9 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
     return Container(
       constraints:
           BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.38),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFDDE3EA))),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
       ),
       child: Column(children: [
         Expanded(
@@ -765,11 +765,11 @@ class _WebCashierScreenState extends ConsumerState<WebCashierScreen> {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: qty > 0
-                        ? const Color(0xFFE6F1F4)
-                        : const Color(0xFFF7F9FB),
+                        ? Theme.of(context).colorScheme.surfaceContainerHighest
+                        : Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                        color: qty > 0 ? _brand : const Color(0xFFE3E8EE)),
+                        color: qty > 0 ? _brand : Theme.of(context).colorScheme.outlineVariant),
                   ),
                   child: Row(children: [
                     MenuItemImage(
