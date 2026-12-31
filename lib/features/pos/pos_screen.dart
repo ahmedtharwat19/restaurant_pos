@@ -2242,18 +2242,22 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 child: DropdownButton<String>(
                   value: _discountType,
                   isDense: true,
+                  isExpanded: true,
                   items: [
                     DropdownMenuItem(
                         value: 'fixed',
                         child: Text('pos.discount_fixed'.tr(),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis)),
                     DropdownMenuItem(
                         value: 'percent',
                         child: Text('pos.discount_percent'.tr(),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis)),
                     DropdownMenuItem(
                         value: 'complimentary',
                         child: Text('pos.discount_complimentary'.tr(),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: _busy || _activeOrderId == null
