@@ -14,8 +14,10 @@ class PendingDevicesScreen extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<PendingDevicesScreen> {
   List<Map<String, dynamic>> _items = [];
+  List<Map<String, dynamic>> _approved = [];
   StreamSubscription<void>? _sub;
   String? _err;
+  String? _actionErr;
   @override
   void initState() {
     super.initState();
@@ -36,7 +38,39 @@ class _State extends ConsumerState<PendingDevicesScreen> {
       return;
     }
     final items = await server.pendingDevices();
-    if (mounted) setState(() => _items = items);
+    final approved = await server.approvedDevices();
+    if (mounted) {
+      setState(() {
+        _items = items;
+        _approved = approved;
+      });
+    }
+  }
+
+  Future<void> _revoke(String id, String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('devices.revoke'.tr()),
+        content: Text('devices.revoke_confirm'.tr(namedArgs: {'name': name})),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('common.cancel'.tr())),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text('devices.revoke'.tr())),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(hostServerProvider)!.revokeDevice(id);
+      setState(() => _actionErr = null);
+      await _load();
+    } on StateError catch (e) {
+      if (mounted) setState(() => _actionErr = e.message.tr());
+    }
   }
 
   @override
@@ -52,9 +86,32 @@ class _State extends ConsumerState<PendingDevicesScreen> {
       ])),
       body: _err != null
           ? Center(child: Text(_err!))
-          : _items.isEmpty
-              ? Center(child: Text('devices.none'.tr()))
-              : ListView(children: [
+          : ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                if (_actionErr != null)
+                  Card(
+                    color: Colors.red.shade50,
+                    child: ListTile(
+                      leading:
+                          const Icon(Icons.error_outline, color: Colors.red),
+                      title: Text(_actionErr!,
+                          style: const TextStyle(color: Colors.red)),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() => _actionErr = null),
+                      ),
+                    ),
+                  ),
+                Text('devices.pending'.tr(),
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                if (_items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text('devices.none'.tr()),
+                  )
+                else
                   for (final d in _items)
                     Card(
                       child: ListTile(
@@ -77,10 +134,12 @@ class _State extends ConsumerState<PendingDevicesScreen> {
                                               const Uuid().v4(),
                                               pairingCode:
                                                   d['pairingCode'] as String?);
+                                      setState(() => _actionErr = null);
                                       await _load();
                                     } on StateError catch (e) {
                                       if (mounted) {
-                                        setState(() => _err = e.message.tr());
+                                        setState(
+                                            () => _actionErr = e.message.tr());
                                       }
                                     }
                                   },
@@ -98,7 +157,28 @@ class _State extends ConsumerState<PendingDevicesScreen> {
                         ]),
                       ),
                     ),
-                ]),
+                const SizedBox(height: 20),
+                Text('devices.approved'.tr(),
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Text('devices.approved_hint'.tr(),
+                    style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 8),
+                for (final d in _approved)
+                  Card(
+                    child: ListTile(
+                      title: Text('${d['name']} (${d['role']})'),
+                      subtitle: Text(d['id'] as String),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.link_off, color: Colors.orange),
+                        tooltip: 'devices.revoke'.tr(),
+                        onPressed: () =>
+                            _revoke(d['id'] as String, d['name'] as String),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

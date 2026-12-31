@@ -142,63 +142,101 @@ class _PairingGate extends StatelessWidget {
                   return ValueListenableBuilder<bool>(
                     valueListenable: client.tokenRejected,
                     builder: (context, rejected, _) {
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Center(
-                              child: AppLogo(size: 64, showWordmark: true)),
-                          const SizedBox(height: 24),
-                          if (code != null) ...[
-                            Text('pairing.title'.tr(),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    color: brand)),
-                            const SizedBox(height: 14),
-                            Text(code,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    fontSize: 48,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 8,
-                                    color: brand)),
-                            const SizedBox(height: 16),
-                            Text('web.pairing_hint'.tr(),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 14,
-                                    height: 1.5,
-                                    color: Colors.grey.shade700)),
-                            const SizedBox(height: 20),
-                            Align(
-                              child: TextButton(
-                                onPressed: client.repairPairing,
-                                child: Text('web.repair_pairing'.tr()),
-                              ),
-                            ),
-                          ] else if (rejected) ...[
-                            const Icon(Icons.link_off,
-                                size: 44, color: Colors.orange),
-                            const SizedBox(height: 12),
-                            Text('web.token_rejected'.tr(),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 14)),
-                            const SizedBox(height: 18),
-                            FilledButton.icon(
-                              onPressed: client.repairPairing,
-                              icon: const Icon(Icons.sync),
-                              label: Text('web.repair_pairing'.tr()),
-                            ),
-                          ] else ...[
-                            const Center(child: CircularProgressIndicator()),
-                            const SizedBox(height: 20),
-                            Text('web.connecting'.tr(),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: Colors.grey.shade700)),
-                          ],
-                        ],
+                      return ValueListenableBuilder<String?>(
+                        valueListenable: client.pairingError,
+                        builder: (context, pairingError, _) {
+                          if (pairingError != null) {
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Center(child: AppLogo(size: 64)),
+                                const SizedBox(height: 20),
+                                const Icon(Icons.error_outline,
+                                    size: 44, color: Colors.red),
+                                const SizedBox(height: 12),
+                                Text('pairing.failed'.tr(),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        color: brand)),
+                                const SizedBox(height: 10),
+                                Text(pairingError.tr(),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        color: Colors.grey.shade800)),
+                                const SizedBox(height: 20),
+                                FilledButton.icon(
+                                  onPressed: client.repairPairing,
+                                  icon: const Icon(Icons.sync),
+                                  label: Text('web.repair_pairing'.tr()),
+                                ),
+                              ],
+                            );
+                          }
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Center(
+                                  child: AppLogo(size: 64, showWordmark: true)),
+                              const SizedBox(height: 24),
+                              if (code != null) ...[
+                                Text('pairing.title'.tr(),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        color: brand)),
+                                const SizedBox(height: 14),
+                                Text(code,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        fontSize: 48,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 8,
+                                        color: brand)),
+                                const SizedBox(height: 16),
+                                Text('web.pairing_hint'.tr(),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        height: 1.5,
+                                        color: Colors.grey.shade700)),
+                                const SizedBox(height: 20),
+                                Align(
+                                  child: TextButton(
+                                    onPressed: client.repairPairing,
+                                    child: Text('web.repair_pairing'.tr()),
+                                  ),
+                                ),
+                              ] else if (rejected) ...[
+                                const Icon(Icons.link_off,
+                                    size: 44, color: Colors.orange),
+                                const SizedBox(height: 12),
+                                Text('web.token_rejected'.tr(),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 14)),
+                                const SizedBox(height: 18),
+                                FilledButton.icon(
+                                  onPressed: client.repairPairing,
+                                  icon: const Icon(Icons.sync),
+                                  label: Text('web.repair_pairing'.tr()),
+                                ),
+                              ] else ...[
+                                const Center(
+                                    child: CircularProgressIndicator()),
+                                const SizedBox(height: 20),
+                                Text('web.connecting'.tr(),
+                                    textAlign: TextAlign.center,
+                                    style:
+                                        TextStyle(color: Colors.grey.shade700)),
+                              ],
+                            ],
+                          );
+                        },
                       );
                     },
                   );

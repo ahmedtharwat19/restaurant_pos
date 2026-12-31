@@ -33,6 +33,7 @@ class WsClient {
   final ValueNotifier<bool> authenticated = ValueNotifier(false);
   final ValueNotifier<String?> pairingCode = ValueNotifier(null);
   final ValueNotifier<DateTime?> pairingExpiry = ValueNotifier(null);
+  final ValueNotifier<String?> pairingError = ValueNotifier(null);
   final ValueNotifier<bool> tokenRejected = ValueNotifier(false);
   String? _name, _role;
   final _ctrl = StreamController<Map<String, dynamic>>.broadcast();
@@ -56,6 +57,7 @@ class WsClient {
     authenticated.dispose();
     pairingCode.dispose();
     pairingExpiry.dispose();
+    pairingError.dispose();
     tokenRejected.dispose();
     snapshot.dispose();
   }
@@ -141,6 +143,7 @@ class WsClient {
     if (_host == null || _deviceId == null || _disposed) return;
     _reconnectTimer?.cancel();
     tokenRejected.value = false;
+    pairingError.value = null;
     _retry = 0;
     _repairMode = true;
     await connect(_host!, _port, _deviceId!, '',
@@ -186,8 +189,13 @@ class WsClient {
     if (m['kind'] == 'token_rejected') {
       authenticated.value = false;
       pairingCode.value = null;
+      pairingError.value = null;
       tokenRejected.value = true;
       _reconnectTimer?.cancel();
+      return;
+    }
+    if (m['kind'] == 'pairing_error') {
+      pairingError.value = m['error'] as String?;
       return;
     }
     if (m['type'] == 'DEVICE_REVOKED') {
@@ -205,6 +213,7 @@ class WsClient {
       pendingApproval = true;
       authenticated.value = false;
       tokenRejected.value = false;
+      pairingError.value = null;
       pairingCode.value = m['pairingCode'] as String?;
       pairingExpiry.value = DateTime.now()
           .add(Duration(minutes: (m['expiresInMinutes'] as int?) ?? 5));
@@ -216,6 +225,7 @@ class WsClient {
       _revoked = false;
       pendingApproval = false;
       tokenRejected.value = false;
+      pairingError.value = null;
       pairingCode.value = null;
       pairingExpiry.value = null;
       authenticated.value = false;
@@ -245,6 +255,7 @@ class WsClient {
     }
     if (m['kind'] == 'welcome') {
       pendingApproval = false;
+      pairingError.value = null;
       _repairMode = false;
       tokenRejected.value = false;
       authenticated.value = true;

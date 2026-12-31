@@ -235,7 +235,8 @@ class HostServer {
     _retryingPrints = true;
     try {
       final jobs = await (db.select(db.printQueue)
-            ..where((t) => t.status.equals('pending') & t.retries.isBiggerThanValue(0)))
+            ..where((t) =>
+                t.status.equals('pending') & t.retries.isBiggerThanValue(0)))
           .get();
       if (jobs.isEmpty) return;
       final ps = PrintService(
@@ -660,8 +661,8 @@ class HostServer {
   Future<void> _deductIngredientsForOrder(String orderId) async {
     await db.transaction(() async {
       final items = await (db.select(db.orderItems)
-            ..where(
-                (t) => t.orderId.equals(orderId) & t.status.isNotIn(['cancelled'])))
+            ..where((t) =>
+                t.orderId.equals(orderId) & t.status.isNotIn(['cancelled'])))
           .get();
       if (items.isEmpty) return;
       for (final item in items) {
@@ -1847,7 +1848,7 @@ class HostServer {
                   .write(
                 OrdersCompanion(
                   tableId: Value(primaryTableId),
-                updatedAt: Value(DateTime.now()),
+                  updatedAt: Value(DateTime.now()),
                 ),
               );
               mergedOrderIds.add(ord.id);
@@ -2341,7 +2342,9 @@ class HostServer {
           final max = (pl['maxSelection'] as int?) ?? 0;
           final required = pl['isRequired'] == true;
           final active = pl['isActive'] != false;
-          await db.into(db.modifierGroups).insert(ModifierGroupsCompanion.insert(
+          await db
+              .into(db.modifierGroups)
+              .insert(ModifierGroupsCompanion.insert(
                 id: id,
                 name: name.trim(),
                 minSelection: Value(min),
@@ -2369,7 +2372,8 @@ class HostServer {
                 ..where((t) => t.id.equals(id)))
               .getSingleOrNull();
           if (exists == null) throw StateError('modifier group not found');
-          await (db.update(db.modifierGroups)..where((t) => t.id.equals(id))).write(
+          await (db.update(db.modifierGroups)..where((t) => t.id.equals(id)))
+              .write(
             ModifierGroupsCompanion(
               name: pl['name'] == null
                   ? const Value.absent()
@@ -2389,7 +2393,8 @@ class HostServer {
             ),
           );
           final g = await (db.select(db.modifierGroups)
-                ..where((t) => t.id.equals(id))).getSingle();
+                ..where((t) => t.id.equals(id)))
+              .getSingle();
           return {
             'id': g.id,
             'name': g.name,
@@ -2405,16 +2410,17 @@ class HostServer {
           if (id == null || id.isEmpty) {
             throw StateError('modifier group id required');
           }
-          await (db.select(db.modifierGroups)
-                ..where((t) => t.id.equals(id)))
+          await (db.select(db.modifierGroups)..where((t) => t.id.equals(id)))
               .getSingleOrNull();
           // cascade: delete linked options and menu item links
           await (db.delete(db.menuItemModifierGroups)
-                ..where((t) => t.modifierGroupId.equals(id))).go();
+                ..where((t) => t.modifierGroupId.equals(id)))
+              .go();
           await (db.delete(db.modifierOptions)
-                ..where((t) => t.groupId.equals(id))).go();
-          await (db.delete(db.modifierGroups)
-                ..where((t) => t.id.equals(id))).go();
+                ..where((t) => t.groupId.equals(id)))
+              .go();
+          await (db.delete(db.modifierGroups)..where((t) => t.id.equals(id)))
+              .go();
           return {'id': id, 'deleted': true};
         }
       case Cmd.createModifierOption:
@@ -2433,7 +2439,9 @@ class HostServer {
           final isDefault = pl['isDefault'] == true;
           final active = pl['isActive'] != false;
           final sort = (pl['sortOrder'] as int?) ?? 0;
-          await db.into(db.modifierOptions).insert(ModifierOptionsCompanion.insert(
+          await db
+              .into(db.modifierOptions)
+              .insert(ModifierOptionsCompanion.insert(
                 id: id,
                 groupId: groupId,
                 name: name.trim(),
@@ -2462,7 +2470,8 @@ class HostServer {
                 ..where((t) => t.id.equals(id)))
               .getSingleOrNull();
           if (exists == null) throw StateError('modifier option not found');
-          await (db.update(db.modifierOptions)..where((t) => t.id.equals(id))).write(
+          await (db.update(db.modifierOptions)..where((t) => t.id.equals(id)))
+              .write(
             ModifierOptionsCompanion(
               name: pl['name'] == null
                   ? const Value.absent()
@@ -2485,7 +2494,8 @@ class HostServer {
             ),
           );
           final o = await (db.select(db.modifierOptions)
-                ..where((t) => t.id.equals(id))).getSingle();
+                ..where((t) => t.id.equals(id)))
+              .getSingle();
           return {
             'id': o.id,
             'groupId': o.groupId,
@@ -2502,9 +2512,10 @@ class HostServer {
           if (id == null || id.isEmpty) {
             throw StateError('modifier option id required');
           }
-          await (db.select(db.modifierOptions)
-                ..where((t) => t.id.equals(id))).getSingleOrNull();
-          await (db.delete(db.modifierOptions)..where((t) => t.id.equals(id))).go();
+          await (db.select(db.modifierOptions)..where((t) => t.id.equals(id)))
+              .getSingleOrNull();
+          await (db.delete(db.modifierOptions)..where((t) => t.id.equals(id)))
+              .go();
           return {'id': id, 'deleted': true};
         }
       case Cmd.linkModifierGroup:
@@ -2515,10 +2526,12 @@ class HostServer {
             throw StateError('menuItemId and modifierGroupId required');
           }
           final mi = await (db.select(db.menuItems)
-                ..where((t) => t.id.equals(menuItemId))).getSingleOrNull();
+                ..where((t) => t.id.equals(menuItemId)))
+              .getSingleOrNull();
           if (mi == null) throw StateError('menu item not found');
           final g = await (db.select(db.modifierGroups)
-                ..where((t) => t.id.equals(modifierGroupId))).getSingleOrNull();
+                ..where((t) => t.id.equals(modifierGroupId)))
+              .getSingleOrNull();
           if (g == null) throw StateError('modifier group not found');
           final existing = await (db.select(db.menuItemModifierGroups)
                 ..where((t) =>
@@ -2526,13 +2539,23 @@ class HostServer {
                     t.modifierGroupId.equals(modifierGroupId)))
               .getSingleOrNull();
           if (existing != null) {
-            return {'menuItemId': menuItemId, 'modifierGroupId': modifierGroupId, 'linked': false};
+            return {
+              'menuItemId': menuItemId,
+              'modifierGroupId': modifierGroupId,
+              'linked': false
+            };
           }
-          await db.into(db.menuItemModifierGroups).insert(MenuItemModifierGroupsCompanion.insert(
+          await db
+              .into(db.menuItemModifierGroups)
+              .insert(MenuItemModifierGroupsCompanion.insert(
                 menuItemId: menuItemId,
                 modifierGroupId: modifierGroupId,
               ));
-          return {'menuItemId': menuItemId, 'modifierGroupId': modifierGroupId, 'linked': true};
+          return {
+            'menuItemId': menuItemId,
+            'modifierGroupId': modifierGroupId,
+            'linked': true
+          };
         }
       case Cmd.unlinkModifierGroup:
         {
@@ -2544,8 +2567,13 @@ class HostServer {
           await (db.delete(db.menuItemModifierGroups)
                 ..where((t) =>
                     t.menuItemId.equals(menuItemId) &
-                    t.modifierGroupId.equals(modifierGroupId))).go();
-          return {'menuItemId': menuItemId, 'modifierGroupId': modifierGroupId, 'unlinked': true};
+                    t.modifierGroupId.equals(modifierGroupId)))
+              .go();
+          return {
+            'menuItemId': menuItemId,
+            'modifierGroupId': modifierGroupId,
+            'unlinked': true
+          };
         }
       // Cmd.refund (legacy) removed — use Cmd.createRefund which validates
       // paymentId and prevents over-refunding.
@@ -3220,7 +3248,8 @@ class HostServer {
     bool force = false,
   }) async {
     final role = _authedRoles[ch] ??
-        (await _roleForUser(_authed[ch]?.userId ?? '')) ?? '';
+        (await _roleForUser(_authed[ch]?.userId ?? '')) ??
+        '';
     if (role.isEmpty) {
       ch.sink.add(jsonEncode({
         'kind': 'sync_complete',
@@ -3538,15 +3567,51 @@ class HostServer {
     ];
   }
 
+  void _notifyPairingError(String deviceId, String message) {
+    final key = message == 'pairing code expired'
+        ? 'error.pairing_expired'
+        : message == 'invalid pairing code'
+            ? 'error.pairing_invalid'
+            : message == 'pairing code locked'
+                ? 'error.pairing_locked'
+                : message;
+    for (final e in _pendingChannels.entries
+        .where((e) => e.value == deviceId)
+        .toList()) {
+      try {
+        e.key.sink.add(jsonEncode({'kind': 'pairing_error', 'error': key}));
+      } catch (_) {}
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> approvedDevices() async {
+    final rows = await (db.select(db.devices)
+          ..where((t) => t.status.equals('approved')))
+        .get();
+    return [
+      for (final d in rows)
+        {
+          'id': d.id,
+          'name': d.name,
+          'role': d.role,
+          'lastSeenAt': d.lastSeenAt?.toIso8601String(),
+        }
+    ];
+  }
+
   Future<void> approveDevice(
     String id,
     String token, {
     String? pairingCode,
   }) async {
     final pc = _pairingCodes[id];
-    if (pc == null) throw StateError('no pending pairing');
+    if (pc == null) {
+      _notifyPairingError(id, 'no pending pairing');
+      throw StateError('no pending pairing');
+    }
     if (DateTime.now().isAfter(pc.expiry)) {
       _pairingCodes.remove(id);
+      _notifyPairingError(id, 'pairing code expired');
       throw StateError('pairing code expired');
     }
     if (pairingCode != pc.code) {
@@ -3555,8 +3620,10 @@ class HostServer {
       if (fails >= 5) {
         _pairingCodes.remove(id);
         _pairingFailures.remove(id);
+        _notifyPairingError(id, 'pairing code locked');
         throw StateError('pairing code locked');
       }
+      _notifyPairingError(id, 'invalid pairing code');
       throw StateError('invalid pairing code');
     }
     _pairingFailures.remove(id);
@@ -3564,7 +3631,12 @@ class HostServer {
           ..where((t) => t.id.equals(id)))
         .getSingleOrNull();
     if (existing == null || existing.status != 'approved') {
-      await _license.ensureDeviceSlotAvailable();
+      try {
+        await _license.ensureDeviceSlotAvailable();
+      } on StateError catch (e) {
+        _notifyPairingError(id, e.message);
+        rethrow;
+      }
     }
     await (db.update(db.devices)..where((t) => t.id.equals(id))).write(
       DevicesCompanion(status: const Value('approved'), token: Value(token)),

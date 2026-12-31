@@ -61,7 +61,9 @@ class LocalClient {
                               ? 'error.pairing_expired'.tr()
                               : raw.contains('invalid pairing code')
                                   ? 'error.pairing_invalid'.tr()
-                                  : raw.replaceFirst('Bad state: ', '');
+                                  : raw.contains('pairing code locked')
+                                      ? 'error.pairing_locked'.tr()
+                                      : raw.replaceFirst('Bad state: ', '');
       return {'error': friendly};
     }
   }

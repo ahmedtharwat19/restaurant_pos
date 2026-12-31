@@ -473,11 +473,16 @@
     "disconnected": "Disconnected",
     "approve": "Approve",
     "reject": "Reject",
-    "host_only": "Available on cashier host only"
+    "host_only": "Available on cashier host only",
+    "approved": "Approved Devices",
+    "approved_hint": "Revoking old devices frees a slot under the license limit",
+    "revoke": "Revoke",
+    "revoke_confirm": "Revoke device {name}? It will need to be paired again."
   },
   "pairing": {
     "title": "Pair Device",
     "hint": "Show this code to the cashier for approval",
+    "failed": "Device pairing failed",
     "connecting": "Connecting...",
     "expires_in": "Expires in",
     "expired": "Code expired, requesting a new one..."
@@ -866,6 +871,7 @@
     "payments_required": "Payment details are required",
     "pairing_expired": "Pairing code expired",
     "pairing_invalid": "Invalid pairing code",
+    "pairing_locked": "Pairing code locked after too many wrong attempts — request a new code",
     "timeout": "Request timed out — the host did not respond. Check network and retry",
     "offline": "Not connected to the host right now — retry in a moment"
   },
